@@ -1,28 +1,53 @@
 """Geometry for seated portraits. Finish the silhouette before placing props."""
+import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw
 from portrait_edges import blend
+from desk_face import detect
 
 
-def _face(fg, bounds):
-    """Use the local frontal cascade when present. No model downloads."""
+def _detector(gray, qc_python):
+    """Prefer matting's OpenCV, then try the configured local QC environment.
+
+    Pass a grayscale thumbnail via stdin, never a file or an untrusted command.
+    No second run for a legitimate zero-face result.
+    """
     try:
-        import cv2
-        detector = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-        if detector.empty():
-            return None
-    except (ImportError, AttributeError, OSError):
-        # Some OpenCV builds have data files but no CascadeClassifier.
-        return None
-    gray = fg.convert("L")
-    gray.thumbnail((840, 1000))
+        return detect(np.asarray(gray)), "matte"
+    except Exception:
+        # Missing CascadeClassifier, missing XML, or an incompatible native DLL.
+        pass
     try:
-        faces = detector.detectMultiScale(np.array(gray), 1.10, 6, minSize=(40, 40))
-    except cv2.error:
-        return None
-    faces = sorted(faces, key=lambda rect: rect[2], reverse=True)
+        exe = Path(qc_python or "")
+        if (not exe.is_absolute() or exe == Path(sys.executable) or
+                (os.name == "nt" and (len(exe.drive) != 2 or exe.suffix.lower() != ".exe")) or
+                not exe.is_file()):
+            return [], "unavailable"
+        result = subprocess.run(
+            [str(exe), "-I", "-B", str(Path(__file__).with_name("desk_face.py")),
+             str(gray.width), str(gray.height)], check=True, capture_output=True,
+            input=gray.tobytes(), timeout=12,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        rects = json.loads(result.stdout)
+        if not isinstance(rects, list) or len(rects) > 2:
+            return [], "unavailable"
+        for rect in rects:
+            x, y, w, h = rect
+            if (not all(type(v) is int for v in rect) or min(x, y) < 0 or min(w, h) < 1 or
+                    x+w > gray.width or y+h > gray.height):
+                return [], "unavailable"
+        return rects, "qc"
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        return [], "unavailable"
+
+
+def _face(fg, bounds, gray, faces):
     if not faces or (len(faces) > 1 and faces[1][2] > .78 * faces[0][2]):
         return None
     left, top, right, bottom = bounds
@@ -94,11 +119,14 @@ def _microphone(base, mouth, span, rig):
     return {"micTip": [x + width, y + round(.20*mic.height)], "micWidth": width}
 
 
-def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(0, 0)):
+def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(0, 0), qc_python=None):
     w, h = base.size
     l, t, r, b = bounds
     alpha = fg.getchannel("A")
-    cx, cy, span, method = _face(fg, bounds) or _silhouette(alpha, bounds)
+    gray = fg.convert("L")
+    gray.thumbnail((840, 1000))
+    faces, detector = _detector(gray, qc_python)
+    cx, cy, span, method = _face(fg, bounds, gray, faces) or _silhouette(alpha, bounds)
     zoom = rig["zoom"][shot]
     # Never enlarge low-resolution faces. Fill to the bottom edge when
     # possible, even if the supplied portrait is cut short at the waist.
@@ -123,7 +151,7 @@ def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(
     base = blend(base, visible, (x+round(x0*scale), y+round(y0*scale)),
                  face=(*mouth, span*scale), source=source,
                  origin=(origin[0]+x0, origin[1]+y0), extent=extent)
-    stats = {"desk":desk, "landmarkMethod":method, "mouthEstimate":list(mouth),
+    stats = {"desk":desk, "landmarkMethod":method, "faceDetector":detector, "mouthEstimate":list(mouth),
              "edgeBlend":"natural-v1",
              "centerXPct":round(100*mouth[0]/w,1), "scale":round(scale,4)}
     if desk == "creator":

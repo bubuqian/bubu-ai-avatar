@@ -43,6 +43,12 @@ export function setupReadiness(report){
     t('无须抠图模型','No matting model needed'),true);
   add('qc',t('人脸质检工具','Face check tools'),[probeIssue,python(qc)&&'Python: OpenCV / NumPy'],
     t('人脸检测器检查通过','Detector checked'),true);
+  const detector=matte.deskDetector;
+  add('deskFace',t('桌前机位人脸定位','Desk portrait positioning'),[
+    !matte.alphaReady&&'Python: NumPy / Pillow',
+    detector!=='matte'&&detector!=='qc'&&t('未验证人脸定位；使用轮廓估算时请检查构图和麦克风位置。可补装人脸质检工具。',
+      'Face detection not verified; check estimated framing and mic placement. Install face checks if needed.')],
+    detector==='qc'?t('复用人脸质检环境','Using the face check runtime'):t('抠图环境可定位人脸','Using the matting runtime'),true);
   add('comfy','ComfyUI API',[offline],t('本机接口已响应','Local API responded'),true);
   const graphs={
     video:t('FastH3 基础口播','FastH3 presenter'),

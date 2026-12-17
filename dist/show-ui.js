@@ -55,7 +55,7 @@ export function settingsFromDraft(type,draft,looks){
       themeScope:draft.themeScope==='show'?'show':'graphics'}:{}),
     caption:draft.captions===false?'off':s.captionTrack?.style||draft.showDefaults?.caption||'classic',
     delivery:(draft.showDefaults?.delivery??s.voiceDelivery)==='steady'?'steady':'natural',
-    presenterId:look?.id||'',orientation:draft.outputFormat==='portrait'?'portrait':'landscape',
+    presenterId:look?.id||'',orientation:draft.outputFormat||'landscape',
     mode:type==='presentation'?draft.presentation?.mode||w.mode||'slides':draft.mode,
     presenterSide:draft.presentation?.presenterSide||w.presenterSide||'left',
     seconds:type==='presentation'?w.runtime:d.seconds,audience:type==='presentation'?w.audience:d.audience,
@@ -107,7 +107,7 @@ export function openShows({request,upload,record,draft,openProject,info,themePac
   const summary=show=>()=>[
     t('type.'+show.type),
     show.mode&&PRESENTATION_MODES[show.mode]?uiCopy(PRESENTATION_MODES[show.mode].label):
-      show.type==='manuscript'?(show.orientation==='portrait'?'9:16':'4:3'):null,
+      show.type==='manuscript'||show.mode==='talk'?(show.orientation==='portrait'?'9:16':show.orientation==='wide'?'16:9':'4:3'):null,
     themePackaging&&visualTemplate(show.graphicStyle)?.[uiLanguage()],
     themePackaging&&show.themeScope&&t(show.themeScope==='show'?'project.themeShow':'project.themeGraphics'),
     show.language==='en'?tr('英语','English'):tr('普通话','Mandarin'),
@@ -166,8 +166,8 @@ export function openShows({request,upload,record,draft,openProject,info,themePac
     const themeFields=pair(theme,scope);
     const side=field('presenterSide',['人物位置','Presenter position'],item.presenterSide||'left',[['left',['左侧','Left']],['right',['右侧','Right']]]);
     const free=field('freeMode',['自由编排形式','Free editing format'],item.type==='free'?item.mode:'talk',[['talk',['口播','Talking head']],['lecture',['图文讲解','Illustrated talk']]]);
-    const frame=field('orientation',['成片画幅','Aspect ratio'],item.orientation||'landscape',
-      [['landscape',['横屏','Landscape']],['portrait',['竖屏','Portrait']]]);
+    const frame=field('orientation',['成片画幅','Aspect ratio'],item.orientation||(item.id?'landscape':'wide'),
+      [['wide',['宽屏 16:9','Widescreen 16:9']],['landscape',['原幅 4:3','Original 4:3']],['portrait',['竖屏 9:16','Portrait 9:16']]]);
     const director=field('director',['分镜起点','Storyboard mode'],item.director?'on':'off',
       [['off',['手动 / 本地规则','Manual / local rules']],['on',['AI 导演（需自行接入）','AI Director (requires setup)']]]);
     const seconds=field('seconds',['目标秒数','Target seconds'],item.seconds??60);
@@ -188,7 +188,7 @@ export function openShows({request,upload,record,draft,openProject,info,themePac
       showField(mode,deck);showField(side,deck&&mode.input.value==='side-by-side');
       themeFields.hidden=!themePackaging||!(deck||explain);
       theme.input.disabled=scope.input.disabled=themeFields.hidden;
-      showField(free,kind==='free');showField(frame,kind==='manuscript');showField(director,explain);
+      showField(free,kind==='free');showField(frame,kind==='manuscript'||kind==='free'&&free.input.value==='talk');showField(director,explain);
       showField(seconds,explain||deck);seconds.input.min=deck?'15':'8';seconds.input.max=deck?'300':'180';
       showField(audience,explain||deck);showField(style,explain||studio);showField(editorial,studio);
       audience.input.maxLength=deck?120:240;style.input.maxLength=deck?240:500;

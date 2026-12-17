@@ -167,6 +167,17 @@ async function main(){
   const ambiguous=!api.chosen&&endpoints.length>1&&!api.requested;
   state.comfy={selected:api.chosen?.url||null,reachable:endpoints,ambiguous};
   state.readiness=probe.readiness?.rows??null;
+  // Separate optional, individually approved downloads from connection actions.
+  if(probe.pdf?.ready===false){
+    const distribution=existsSync(join(root,'setup-language.mjs'));
+    state.recommendations=[{component:'pdf',requiresConsent:true,blocking:false,
+      missing:probe.pdf.missing??[...(!probe.pdf.canRender?['pdfinfo','pdftoppm']:[]),...(!probe.pdf.canExtractText?['pdftotext']:[])],
+      source:'WinGet: oschwartz10612.Poppler',
+      message:tr('建议首次配置时单独询问是否安装 PDF 页面和文字工具。跳过不影响口播或基础 PPTX，旧版 PPT 转换按需配置。',
+        'Offer PDF pages and text tools separately at first setup. Skipping is fine for presenter videos and basic PPTX. Legacy PPT conversion is on demand.'),
+      afterApproval:distribution?['node','setup-windows.mjs','-InstallComponents','pdf','-ConfirmInstall','-Language',language]:
+        ['winget','install','--id','oschwartz10612.Poppler','--exact','--source','winget','--no-upgrade']}];
+  }
   if(ambiguous&&!before.running)throw Error(tr('发现多个 ComfyUI，请用 --comfy-url 指定。','Multiple ComfyUI servers found. Specify --comfy-url.'));
   if(installed&&url&&url!==saved.variables?.AVATAR_COMFY_URL)
     throw Error(tr('已有配置不会被覆盖。请用首次配置向导修改地址，再重试。','Existing configuration preserved. Change the address in the setup wizard first.'));

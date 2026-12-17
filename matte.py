@@ -105,7 +105,7 @@ def comfy_matte(rgb, comfy, weights, device):
         return model.encode_image(image)[0].float().cpu().numpy()
 
 
-def compose(foreground, background, stage, shot, position, desk=None, rig=None):
+def compose(foreground, background, stage, shot, position, desk=None, rig=None, qc_python=None):
     w, h = SIZE
     alpha = foreground.getchannel("A")
     box = alpha.point(lambda x: 255 if x >= 128 else 0).getbbox()
@@ -128,7 +128,7 @@ def compose(foreground, background, stage, shot, position, desk=None, rig=None):
         from desk_foreground import composite
         base = ImageOps.fit(load_rgba(background), SIZE, method=Image.Resampling.LANCZOS)
         bounds = (l-crop[0], t-crop[1], r-crop[0], b-crop[1])
-        return composite(base, fg, bounds, desk, rig, shot, POSITION[position], foreground, crop[:2])
+        return composite(base, fg, bounds, desk, rig, shot, POSITION[position], foreground, crop[:2], qc_python)
     scale = min(1., SHOT[shot] * h / bh, (w - 32) / fg.width, (h - 24) / fg.height)
     size = (max(1, round(fg.width * scale)), max(1, round(fg.height * scale)))
     extent = fg.size
@@ -164,6 +164,7 @@ def main():
     p.add_argument("--background", type=Path)
     p.add_argument("--desk", choices=("desk", "reading", "creator"))
     p.add_argument("--rig")
+    p.add_argument("--qc-python")
     p.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
     args = p.parse_args()
     if args.stage == "studio" and not args.background:
@@ -188,7 +189,7 @@ def main():
     if args.desk and (not args.background or not args.rig):
         raise ValueError("缺少桌面背景配置 / Missing desk backdrop configuration")
     rig = json.loads(base64.b64decode(args.rig, validate=True)) if args.desk else None
-    result, stats = compose(src, args.background, args.stage, args.shot, args.position, args.desk, rig)
+    result, stats = compose(src, args.background, args.stage, args.shot, args.position, args.desk, rig, args.qc_python)
     phase("save")
     for path, im in [(args.cutout, src), (args.output, result)]:
         with path.open("xb") as file:

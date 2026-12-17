@@ -34,7 +34,8 @@ export function showSettings(raw,defaults){
     delivery:one(raw.delivery??'natural',['natural','steady']),presenterId:raw.presenterId??''};
   if(typeof out.presenterId!=='string'||out.presenterId&&!person.test(out.presenterId))fail('invalid');
   if(type==='free')out.mode=one(raw.mode??'talk',['talk','lecture']);
-  if(type==='manuscript')out.orientation=one(raw.orientation??'landscape',['landscape','portrait']);
+  if(type==='manuscript'||type==='free'&&out.mode==='talk')
+    out.orientation=one(raw.orientation??defaults?.orientation??(raw.id?'landscape':'wide'),['wide','landscape','portrait']);
   if(deck){
     out.mode=one(raw.mode??'slides',Object.keys(PRESENTATION_MODES));
     if(out.mode==='side-by-side')out.presenterSide=one(raw.presenterSide??'left',['left','right']);
@@ -100,10 +101,8 @@ function blankEpisode(show,title,look,profile){
   if(look)Object.assign(draft,{anchor:look.anchor,anchorApproved:true,anchorApprovedMethod:look.method,
     anchorApprovedShot:look.shot,anchorApprovedPosition:look.position,anchorTab:'existing',anchorSize:look.size,
     stage:look.stage,voiceRef:look.voiceRef||''});
-  if(type==='manuscript'){
-    draft.manuscriptLanguage=language;
-    if(show.orientation==='portrait')draft.outputFormat='portrait';
-  }
+  if(type==='manuscript')draft.manuscriptLanguage=language;
+  if(draft.mode==='talk'&&['portrait','wide'].includes(show.orientation))draft.outputFormat=show.orientation;
   if(type==='presentation')draft.deckWork={mode:show.mode,language,pages:[],pageNotes:{},preview:null,
     ...(show.presenterSide?{presenterSide:show.presenterSide}:{})};
   if(type==='explainer')draft.explainerDraft={language,text:'',resources:''};

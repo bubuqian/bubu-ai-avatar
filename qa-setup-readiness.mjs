@@ -7,7 +7,7 @@ function snapshot(language='en'){
   return {language,node:{version:'v22.19.0'},ffmpeg:{ready:true,missing:[]},
     office:'soffice',pdf:{canRender:true,canExtractText:true},
     motion:{cli:'hyperframes',gsap:'gsap',found:true,browser:'browser'},
-    voice:{...python},matte:{...python,alphaReady:true},qc:{...python},
+    voice:{...python},matte:{...python,alphaReady:true,deskDetector:'matte'},qc:{...python},
     comfy:{includeH3Image:true,chosen:{url:'http://localhost:8188'},graphs:Object.fromEntries(
       ['video','tailVideo','motion','image','sceneAnchor','background'].map(name=>[name,{status:'api-verified'}])
     )}};
@@ -71,6 +71,18 @@ test('Missing ComfyUI blocks previews and H3 even with working FFmpeg',()=>{
   for(const key of ['image','sceneAnchor','background']){
     assert.equal(result[key].status,'optional');
     assert.match(result[key].detail,/ComfyUI/u);
+  }
+});
+test('Desk positioning confirms the active detector separately from matting',()=>{
+  for(const locale of ['en','zh']){
+    const data=snapshot(locale);
+    data.matte.deskDetector='qc';
+    assert.equal(rows(data).deskFace.status,'available');
+    assert.match(rows(data).deskFace.detail,locale==='en'?/face check runtime/u:/复用人脸质检/u);
+    data.matte.deskDetector='unavailable';
+    assert.equal(rows(data).deskFace.status,'blocked');
+    assert.match(rows(data).deskFace.detail,locale==='en'?/mic placement/u:/麦克风位置/u);
+    assert.equal(rows(data).matte.status,'untested');
   }
 });
 test('Optional H3 Image weights do not count as missing video dependencies',()=>{

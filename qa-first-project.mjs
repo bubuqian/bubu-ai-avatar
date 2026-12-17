@@ -81,6 +81,37 @@ test('first-run sample is opt-in, bilingual and opens an editable three-scene pr
     assert.equal(writes.filter(p=>p==='/api/projects').length,1);
     assert(!writes.some(p=>/^\/api\/(?:jobs|director|voice|ai)\b/.test(p)),writes.join(','));
     await checkBackdropPicker({page,click,show,writes,base});
+    // Exercise the public create and edit paths, including the legacy 4:3 choice.
+    for(const kind of ['free','manuscript']){
+      await page.goto(base);
+      await click('#project-new');
+      await click('#project-type-options input[value="'+kind+'"]');
+      await show('#project-talk-format');
+      assert.equal(await page.$eval('#project-talk-format',e=>e.value),'wide');
+      if(kind==='manuscript')await page.select('#project-talk-format','landscape');
+      await Promise.all([page.waitForNavigation(),click('#project-create button[type=submit]')]);
+      const url=page.url(),p=new URL(url).searchParams.get('project');
+      const saved=await (await fetch(base+'/api/projects/'+p)).json();
+      assert.equal(saved.draft.outputFormat,kind==='free'?'wide':undefined);
+      if(kind==='manuscript')continue;
+      await click('[data-workspace=materials]');
+      await show('#talk-wide-fit');
+      await page.select('#talk-wide-fit','crop');await show('#talk-wide-top');
+      await page.$eval('#talk-wide-top',e=>{e.value=80;e.dispatchEvent(new Event('input',{bubbles:true}));});
+      await page.waitForFunction(async path=>(await (await fetch(path)).json()).draft.wideCropTop===80,{},'/api/projects/'+p);
+      await click('header [data-ui-language=en]');
+      assert.match(await page.$eval('#talk-wide-hint',e=>e.textContent),/head and shoulders/);
+      await page.select('#talk-format','portrait');await show('#talk-portrait-settings');
+      await page.select('#talk-format','landscape');
+      assert(await page.$eval('#talk-wide-settings',e=>e.hidden));
+      await page.select('#talk-format','wide');await show('#talk-wide-top');
+      assert.equal(await page.$eval('#talk-wide-top',e=>e.value),'80');
+      await page.select('#talk-wide-fit','contain');
+      await page.waitForFunction(async path=>{
+        const {draft}=await (await fetch(path)).json();
+        return draft.outputFormat==='wide'&&!('wideCropTop' in draft);
+      },{},'/api/projects/'+p);
+    }
     assert.deepEqual(faults,[]);
   }
 });
@@ -235,8 +266,12 @@ async function checkBackdropPicker({page,click,show,writes,base}){
   assert(!submissions[1].background);
   assert.equal(writes.filter(p=>p==='/api/backdrops').length,1);
   await page.goto(base);
+  await show('#project-new');
+  await page.waitForFunction(()=>typeof document.querySelector('#preflight')?.onclick==='function');
   await click('#preflight');
-  await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('视频工作流已匹配'));
+  await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('视频工作流已匹配')).catch(async error=>{
+    throw Error('Compatibility check: '+await page.$eval('#message',e=>e.textContent)+' · '+checks.join(', '),{cause:error});
+  });
   assert.doesNotMatch(await page.$eval('#message',e=>e.textContent),/H3 Image/);
   assert.equal(await page.$eval('#message',e=>e.classList.contains('error')),false);
   await click('header [data-ui-language=en]');

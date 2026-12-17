@@ -7,6 +7,7 @@ import {client} from './agent-client.mjs';
 import {validate,toolsFor} from './agent-contract.mjs';
 import {pipeline} from './agent-pipeline.mjs';
 import {normalizePlan} from './profile.mjs';
+import {performanceInput,parsePerformanceResult} from './performance.mjs';
 
 const projectId='p-'+'e'.repeat(24),jobId='j-'+'1'.repeat(16);
 const html='h-'+'a'.repeat(16)+'.html',image='a-'+'a'.repeat(16)+'.png';
@@ -132,10 +133,45 @@ test('motion and text changes require fresh approval; even reapproved edits cann
   assert.equal((await run('render',reference(motion))).ready,false);
   const reviewed=await approve(motion);
   assert.equal((await run('render',reference(reviewed))).reason,'changedTake');
-  const changed=await edit(reviewed,{text:'这一段是重新编写的台词。'});
+  await assert.rejects(edit(reviewed,{text:'这一段是重新编写的台词。'}),/phrase.*cues:\[\]/u);
+  const changed=await edit(reviewed,{text:'这一段是重新编写的台词。',cues:[]});
   assert.equal(changed.scenes[0].jobId,jobId);assert.equal(changed.scenes[0].captionTrack,undefined);
   assert.equal(changed.scenes[0].audioApproved,false);assert.deepEqual(changed.tracks,[]);
   await assert.rejects(approve(changed),/Stale/u);
   assert.equal((await run('render',reference(changed))).ready,false);
   assert.equal(f.calls.filter(([r])=>r==='jobs').length,1);
+});
+
+test('shortening text retains opening, unique phrase and closing gestures; ambiguous anchors fail atomically',async()=>{
+  const f=fixture(),{run,edit}=f;
+  const cues=[{when:'opening',kind:'palm',cue:''},{when:'phrase',kind:'compare',cue:'两个版本'},
+    {when:'closing',kind:'nod',cue:''}];
+  const p=await run('create',{...base,type:'manuscript',scenes:[{text:'今天我们一起看一下这两个版本，看看有什么不同。',cues}]});
+  const changed=await edit(p,{text:'看看这两个版本，有什么不同？'});
+  assert.deepEqual(changed.scenes[0].cues,cues);
+  assert.deepEqual(normalizePlan(f.project.draft).scenes[0].actionPlan.cues.map(c=>c.kind),['palm','compare','nod']);
+  assert.deepEqual(changed.production.scenes[0].gestures.map(g=>g.when),['opening','phrase','closing']);
+  const previous=structuredClone(f.project);
+  await assert.rejects(edit(changed,{text:'两个版本之外，还有两个版本。'}),/unique/u);
+  await assert.rejects(edit(changed,{text:'这里没有锚词。'}),/gestur/u);
+  assert.deepEqual(f.project,previous);
+  const cleared=await edit(changed,{cues:[]});
+  assert.equal(cleared.scenes[0].cues,undefined);
+  assert.ok(cleared.production.scenes[0].gestures.some(g=>g.kind==='natural'));
+});
+
+test('revalidates a saved web performance plan against revised dialogue instead of dropping it',async()=>{
+  const f=fixture(),{edit}=f;
+  const p=await f.run('create',{...base,type:'manuscript',scenes:[{text:'看看这两个版本，有什么不同？'}]});
+  const scene=f.project.draft.scenes[0];
+  scene.directionMode='ai';
+  const beat={anchor:'两个版本',timing:'on_phrase',hand:'compare',head:'none',gaze:'none',face:'none'};
+  scene.performancePlan=parsePerformanceResult(JSON.stringify({beats:[beat]}),performanceInput(scene));
+  const updated=await edit(p,{text:'两个版本，对比一下。'});
+  const approved=normalizePlan(f.project.draft).scenes[0];
+  assert.equal(approved.directionMode,'ai');
+  assert.deepEqual(approved.performancePlan.beats,[beat]);
+  await assert.rejects(edit(updated,{text:'只有一个。'}),/phrase/u);
+  await edit(updated,{cues:[]});
+  assert.equal(normalizePlan(f.project.draft).scenes[0].performancePlan,undefined);
 });

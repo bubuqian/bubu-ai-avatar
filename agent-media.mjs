@@ -97,7 +97,7 @@ async function captions(ctx,draft,scene,change,uploaded){
   requireInput(ctx,!(change.align&&change.cues)&&(change.align||change.cues||change.style&&prior),
     '请选择自动对齐或提交完整的毫秒字幕列表。','Choose automatic alignment or provide a full cue list in milliseconds.');
   let track;
-  if(change.align)track=(await ctx.api('captions/align',context)).track;
+  if(change.align)track=(await ctx.api('captions/align',{...context,reviewed:prior??undefined})).track;
   else if(change.cues){
     const timing=uploaded??await ctx.api('audio/info',{asset:context.audio});
     track={v:1,...context,durationMs:Math.round(timing.seconds*1000),cues:change.cues};

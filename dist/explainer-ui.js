@@ -1,5 +1,6 @@
 import {bindAttr,setText,t} from './ui-language.js';
 import {makeSceneTimeline} from './scene-timeline.js';
+import {estimateSpeechSeconds} from './audio-review.js';
 import {makeDirectorPlanner,addDirectionFields} from './director-ui.js';
 
 const VERSION='avatar-explainer@0.1.0';
@@ -109,7 +110,8 @@ export function makeExplainerUI({request,getData,isActive,canApply,save,onApply,
       item.className='explainer-segment';head.className='section-head';fields.className='explainer-segment-fields';timing.className='quiet';
       caption.id=prefix+'-title';item.setAttribute('aria-labelledby',caption.id);
       setText(caption,()=>t('explainer.segment',{num:index+1}));
-      if(Number.isFinite(scene.estimateSeconds))setText(timing,()=>t('explainer.estimate',{seconds:scene.estimateSeconds}));
+      const showTiming=()=>setText(timing,()=>Number.isFinite(scene.estimateSeconds)?t('explainer.estimate',{seconds:scene.estimateSeconds}):'');
+      showTiming();
       head.append(caption,timing);
 
       const dialogue=textarea(prefix+'-text','explainer.dialogue','',scene.text,4,240);
@@ -132,7 +134,12 @@ export function makeExplainerUI({request,getData,isActive,canApply,save,onApply,
       };
       const edit=(name,control)=>{control.oninput=()=>{
         if(!current()||!editing()||operation)return;
-        scene[name]=control.value;message=null;reflect();save();sync();
+        scene[name]=control.value;
+        if(name==='text'){
+          scene.estimateSeconds=hasSpeech(scene.text)?Math.round(estimateSpeechSeconds(scene.text)*10)/10:null;
+          showTiming();
+        }
+        message=null;reflect();save();sync();
       };};
       edit('text',dialogue.control);edit('kind',kind);edit('title',title);edit('body',body.control);edit('source',evidence.control);reflect();
     }

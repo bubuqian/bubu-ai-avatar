@@ -136,7 +136,7 @@ export function validateStudioEvidence(scene,deck,pageNotes){
   return evidence.map(({page,quote})=>({page,quote}));
 }
 
-export function parsePresentation(value,input,deck){
+export function parsePresentation(value,input,deck,{planning=false}={}){
   const fail=(why)=>{throw Error(why);};
   const result=typeof value==='string'?JSON.parse(value):value;
   const title=literal(result?.title,60),outline=literal(result?.outline,300),segments=result?.segments;
@@ -145,7 +145,9 @@ export function parsePresentation(value,input,deck){
   const sources=new Map(input.pages.map(p=>[p.n,p])),covered=new Set();let last=0;
   const scenes=segments.map((segment,i)=>{
     const pages=segment?.pages,text=literal(segment?.text,180),sec=text?estimateSeconds(text,input.language):Infinity;
-    if(!text||sec>14.4||sec<1.7)fail('第 '+(i+1)+' 段台词预估 '+sec.toFixed(1)+' 秒，请按语义调整到可生成范围');
+    if(!text||!/[\p{L}\p{N}]/u.test(text))fail('第 '+(i+1)+' 段需要有效台词（最多 180 字）。 / Segment '+(i+1)+' needs dialogue (up to 180 characters).');
+    // Estimates constrain an automatic first draft, not a supplied segment.
+    if(planning&&(sec>14.4||sec<1.7))fail('第 '+(i+1)+' 段台词预估 '+sec.toFixed(1)+' 秒，请按语义调整到可生成范围');
     if(!Array.isArray(pages)||!pages.length||pages.length>4||new Set(pages).size!==pages.length||pages.some(n=>!sources.has(n)))fail('第 '+(i+1)+' 段引用了无效页码');
     if(original&&(pages.length!==1||pages[0]<last))fail('原页模式须按原页顺序，每段只展示一页');
     last=pages[0];for(const n of pages)covered.add(n);

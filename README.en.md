@@ -1,6 +1,6 @@
 # Bubu AI Avatar · Local AI avatar video generator
 
-[中文](README.md) · [Agent setup](INSTALL.md#english) · [Manual setup](FIRST-RUN.en.md#manual-setup) · [System requirements](SYSTEM-REQUIREMENTS.md#english) · [User guide](START.md#english) · [v1.0.0-rc.12](CHANGELOG.md)
+[中文](README.md) · [Agent setup](INSTALL.md#english) · [Manual setup](FIRST-RUN.en.md#manual-setup) · [System requirements](SYSTEM-REQUIREMENTS.md#english) · [User guide](START.md#english) · [v1.0.0-rc.13](CHANGELOG.md)
 
 Turn a script, slide deck or idea into a video with your face and voice. **Generate avatar footage on your Windows PC without paying for a cloud video API or video credits.**
 
@@ -69,6 +69,8 @@ Show me the script and storyboard first. Don't generate media yet.
 2. Run setup again. It checks local ports `8188` and `8000`. For another port, enter the actual local URL. Save, then run **Compatibility check** in the app. A successful API check does not guarantee a successful render.
 
 ## First video
+
+New presenter-only projects default to **16:9 widescreen** with soft side fill. You can preview a full-bleed crop, keep the original 4:3 frame or choose phone-friendly 9:16. Existing projects keep their framing. Audition before shortening a script; the recorded length is what counts.
 
 Open the local app (default `http://127.0.0.1:8193/`) and choose **Projects → Guided sample → Create editable sample**. The first segment features a presenter, the second adds a visual and the third is a full-screen graphic. The sample includes no recordings or real identities.
 

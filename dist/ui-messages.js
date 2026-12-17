@@ -205,11 +205,21 @@ studio.preview¦先预览一段¦Preview one segment
 studio.render¦渲染整片新版本¦Render a new full version
 studio.progress¦后期渲染进度¦Post-production render progress
 output.layout¦成片版式¦Output layout
-output.talk¦纯口播 · 1024 × 768¦Presenter only · 1024 × 768
+output.talk¦纯口播¦Presenter only
 output.lecture¦知识讲解 · 1280 × 720¦Explainer · 1280 × 720
 output.orientation¦成片方向¦Output orientation
 output.direction¦方向¦Orientation
-output.landscape¦横屏 · 1024 × 768¦Landscape · 1024 × 768
+output.landscape¦原幅 4:3 · 1024 × 768¦Original 4:3 · 1024 × 768
+output.wide¦宽屏 16:9 · 1280 × 720（推荐）¦Widescreen 16:9 · 1280 × 720 (recommended)
+output.frame¦口播画幅¦Presenter video format
+output.wideFit¦宽屏构图¦Widescreen framing
+output.wideSafe¦保留全高 · 两侧虚化延展¦Keep full height · soft side fill
+output.wideFill¦铺满画面 · 裁切上下¦Fill frame · crop vertically
+output.wideAdjust¦裁切窗口上下位置¦Move crop window vertically
+output.widePreview¦宽屏构图预览¦Widescreen framing preview
+output.wideSafeHint¦保留原片的头顶和手势，用同一镜头的虚化背景填满两侧。¦Keeps the entire shot, including headroom and gestures. Blurred footage fills both sides.
+output.wideFillHint¦先检查头顶和肩部。画面按预览固定裁切，靠近底部的手势可能不入镜。¦Check the head and shoulders. The crop stays fixed; gestures near the bottom may be cut off.
+output.needsRestart¦当前服务不支持此画幅。请在任务空闲时重启 Bubu AI Avatar，再刷新页面。¦This service does not support this format. Restart Bubu AI Avatar when idle and refresh.
 output.portrait¦竖屏全屏 · 720 × 1280（9:16）¦Portrait · 720 × 1280 (9:16)
 output.personPosition¦人物在原图的位置¦Presenter position in the source
 output.framing¦竖屏景别¦Portrait framing
@@ -318,7 +328,7 @@ script.backup¦下载应用前的项目备份¦Download the previous project bac
 script.applyHint¦应用时只替换当前片段列表，并保留上一版项目备份。¦Only replaces the segment list and retains a backup of the previous version.
 script.batch¦批量制作纯口播¦Batch presenter-only production
 script.batchHint¦批量配音统一使用自然原声和默认参数，不覆盖已采用的音轨。如需自定义语气，请在片段内单独生成并试听。¦Batch narration uses the natural delivery and default settings. Approved audio is kept. Generate a single segment for custom delivery.
-script.timeHint¦片段时长在下方试听区显示。超出 2–14.8 秒的音轨不会进入视频生成。¦Segment durations appear below. Clips outside 2–14.8 seconds are not sent to video generation.
+script.timeHint¦估时仅供参考，不必据此删稿。请先生成配音，在试听区核对实际时长；每段人物口播需 2–14.8 秒。¦Estimates are for planning only. Generate speech before shortening your script. Check the recording: each presenter take needs 2–14.8 seconds.
 scene.title¦制作片段¦Production segments
 scene.add¦新增片段¦Add segment
 scene.remove¦移除此段¦Remove segment
@@ -1012,6 +1022,8 @@ jobs.unreadable¦任务暂不可读取：{detail}¦Cannot read jobs right now: {
 errors.projectFirst¦请先新建或打开项目，再提交任务。¦Create or open a project before submitting a job.
 anchor.approvedStatus¦已验收 · {method} · {stage}{size}¦Approved · {method} · {stage}{size}
 anchor.compositeStats¦{method} · 原照未重绘 · 人物占画高 {height}% · 人物横向中心 {center}% · {seconds} 秒¦{method} · original photo unchanged · presenter height {height}% · horizontal center {center}% · {seconds} s
+anchor.estimateMic¦人脸未能准确定位，已按轮廓估算。请检查麦克风是否遮住嘴或下巴。¦Face position estimated from the silhouette. Check that the mic clears the mouth and chin.
+anchor.estimateDesk¦人脸未能准确定位，已按轮廓估算。请检查头顶和桌面位置。¦Face position estimated from the silhouette. Check headroom and desk height.
 anchor.inheritedStage¦背景类型：{stage}（继承本次生成设置）¦Background: {stage} (from generation settings)
 anchor.framingResult¦本次构图：{shot} / {position}¦Framing: {shot} / {position}
 anchor.styleResult¦风格：{style}¦Style: {style}
@@ -1110,7 +1122,7 @@ explainer.board¦纯图解＋旁白¦Full-screen visual with narration
 explainer.production¦知识讲解制作¦Explainer production
 explainer.batch¦逐段生成、试听并采用音轨¦Generate, review, and select narration tracks
 explainer.segment¦片段 {num}¦Segment {num}
-explainer.estimate¦原始分段约 {seconds} 秒¦Original draft: about {seconds} s
+explainer.estimate¦当前台词约 {seconds} 秒，以录音为准¦~{seconds} s · confirm with the actual recording
 explainer.count¦{count} 段 · 本地规则¦{count} segments · local rules
 explainer.dialogue¦本段口播台词¦Segment dialogue
 explainer.visual¦画面类型¦Visual treatment

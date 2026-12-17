@@ -1,6 +1,7 @@
 import {guideOptions} from './dist/guide.js';
 import {BACKDROPS,backdropById} from './dist/backdrops.js';
 import {PROJECT_TYPES} from './dist/project-types.js';
+import {WIDE_MAX_TOP} from './dist/output-options.js';
 import {FOLIO_STYLE,PRESENTATION_MODES,VISUAL_TEMPLATES,visualTemplate} from './dist/presentation-options.js';
 const txt={type:'string'},bool={type:'boolean'},positive={type:'integer',minimum:1},choice=values=>({...txt,enum:values});
 const object=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false});
@@ -96,15 +97,18 @@ const catalog={
  portrait:['优先复用已验收的定妆照。制作新定妆照首选本地抠图，换背景不重绘人像。用 backdropId（见 backdrops）或 background 本机图片路径，二选一。仅生成待验收草稿。',
    'Reuse an approved look first. For a new look prefer local cutout from an authorized photo; never redraw just to change backgrounds. Use backdropId (see backdrops) OR a local background path. Review before use.',
  {title:txt,photo:txt,background:txt,backdropId,stage:choice(['plain','studio','green']),shot:choice(['wide','medium','close']),position:choice(['center','left','right']),consent:bool},['photo','consent']],
- create:['新建项目，输入定妆照和音色或已保存形象。知识讲解和所有演示版式可从 templates 选择 graphicStyle。themeScope 可选 show（整片主题，需 themePackaging:1）或 graphics（仅图解）。',
- 'Create a project from an approved look and a script, scenes or deck; local paths must be absolute. Explainers and all presentation modes accept graphicStyle from templates and themeScope: show (whole video, requires themePackaging:1) or graphics (graphics only).',
+ create:['新建项目。验收本次定妆后从 inspect 原样传入 portraitDraft、anchorAsset 和 stage，继续同一项目。口播默认 wide 16:9，landscape 4:3，portrait 9:16。知识讲解和所有演示版式可从 templates 选择 graphicStyle。themeScope 可选 show（整片主题，需 themePackaging:1）或 graphics（仅图解）。',
+ 'Create from an approved look and a script, scenes or deck; use absolute paths. For a new portrait pass portraitDraft, anchorAsset and stage from inspect to continue in place. Talk: wide 16:9 (default), landscape 4:3, portrait 9:16. Explainers and all presentation modes accept graphicStyle from templates and themeScope: show (whole video, requires themePackaging:1) or graphics (graphics only).',
  {type:template,title:txt,language:lang,consent:bool,anchorApproved:bool,presenterId:txt,anchor:txt,anchorAsset:txt,voiceRef:txt,graphicStyle,themeScope,
+ portraitDraft:object({...project,jobId,rev:positive},['projectId','jobId','rev']),
  showId:{...txt,pattern:'^show-[a-f0-9]{24}$'},showRev:positive,
- stage:txt,centered:bool,captions:bool,orientation:choice(guideOptions.orientation),script:txt,scenes,
+ stage:txt,centered:bool,captions:bool,orientation:choice(guideOptions.orientation),
+ wideCropTop:{type:'integer',minimum:0,maximum:WIDE_MAX_TOP,multipleOf:2,
+   description:'仅宽屏口播：不传保留全高，传偶数像素则满幅裁切。 / Wide talk only. Omit for full height, or set the even-pixel top of a full-bleed crop.'},script:txt,scenes,
  mode:choice([...Object.keys(PRESENTATION_MODES),'lecture','talk']),deck:txt,...options},['type','title','consent','anchorApproved']],
  apply:['应用课件讲稿与逐页证据','Apply presentation scenes with exact supporting quotes',{...write,scenes,deck:txt,...options},['projectId','rev']],
- edit:['按最新 rev 修改一段，不生成。素材传本地绝对路径；动画取用 start/end 与展示 at/until 用秒，字幕 cues 用毫秒。改词或动作后须重新试听。',
- 'Patch one scene at its latest rev without rendering. Use local absolute paths, source start/end and display at/until in seconds, caption cues in ms. Review audio again after speech or performance changes.',
+ edit:['按最新 rev 修改一段，不生成。省略动作 cues 保留编排，明确传 cues:[] 才清除。素材传本地绝对路径；动画取用 start/end 与展示 at/until 用秒，字幕 cues 用毫秒。改词或动作后须重新试听。',
+ 'Patch one scene at its latest rev without rendering. Omit gesture cues to keep them, send cues:[] to clear. Use local absolute paths, source start/end and display at/until in seconds, caption cues in ms. Review audio again after speech or performance changes.',
  {...write,scene:positive,patch:object({...fields,clearVisual:bool})},['projectId','rev','scene','patch']],
  preview:['仅预览 HTML 动画源：提供本地 animationHtml 文件或 projectId 和 scene。可指定 start、seconds 和透明棋盘格预览。',
  'Preview HTML animation only. Supply a local animationHtml file or projectId and scene. Optional start, seconds and transparent checkerboard.',
@@ -118,7 +122,7 @@ const catalog={
  voices:['用已确认音色生成候选','Generate voice candidates using a local reference',{...write,voiceRef:txt,scene:positive,regenerate:bool},['projectId','rev']],
  approve:['仅采用已试听的指定音轨','Approve explicitly reviewed tracks, never guessed assets',
  {...write,jobId,listened:bool,tracks:list(object({scene:positive,asset:txt},['scene','asset']))},['projectId','rev','listened','tracks']],
- report:['检查生成条件和可复用项','Check readiness, costs and reusable takes',{...write,scene:positive,regenerate:bool},['projectId']],
+ report:['核对 production 中的画幅、定妆、动作、音轨和首尾帧，再检查生成条件和可复用项。','Review production format, portrait, gestures, narration and frame locks; check readiness, cost and reuse.',{...write,scene:positive,regenerate:bool},['projectId']],
  render:['提交单段或整片，实际调用本机模型','Start a local take or full production after review. Consumes GPU time.',
  {...write,scene:positive,regenerate:bool},['projectId','rev']]
 };
@@ -145,7 +149,7 @@ export function validate(cmd,input){
    }else if(s.type==='array'){
      if(!Array.isArray(v)||v.length<s.minItems||v.length>s.maxItems)err();
      v.forEach((x,i)=>walk(x,s.items,path+'['+i+']'));
-   }else if(s.type==='integer'){if(!Number.isSafeInteger(v)||v<s.minimum)err()}
+   }else if(s.type==='integer'){if(!Number.isSafeInteger(v)||v<s.minimum||v>s.maximum||s.multipleOf&&v%s.multipleOf!==0)err()}
    else if(typeof v!==s.type||s.type==='number'&&!Number.isFinite(v)||s.enum&&!s.enum.includes(v)||s.pattern&&!new RegExp(s.pattern).test(v))err();
  };
  walk(input,spec.inputSchema,cmd);

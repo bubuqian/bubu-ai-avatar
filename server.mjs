@@ -16,7 +16,7 @@ import {createShowShelf} from './show-shelf.mjs';
 import {showExporter} from './show-export.mjs';
 import {createReadStream,createWriteStream} from 'node:fs';
 import {access,copyFile,mkdir,mkdtemp,readFile,readdir,rename,stat,unlink,writeFile} from 'node:fs/promises';
-import {basename,extname,join,resolve} from 'node:path';
+import {basename,extname,isAbsolute,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomBytes} from 'node:crypto';
 import {Transform} from 'node:stream';
@@ -202,7 +202,11 @@ async function runCutout(s,dir,photo,background,body){
   const weights=nativeSetting('AVATAR_MATTE_MODEL')||(comfy?join(comfy,'models','background_removal','birefnet-hr-matting.safetensors'):'.');
   const argv=[script,photo,out,cutout,comfy||'.',weights,body.anchorStage,body.framing.shot,body.framing.position,...(background?['--background',background]:[])];
   const desk=backdropById(body.backdropId);
-  if(desk?.framing&&background)argv.push('--desk',desk.id,'--rig',Buffer.from(JSON.stringify(body.rig||DESK_RIG[desk.id])).toString('base64'));
+  const deskQC=process.env.AVATAR_QC_PYTHON||'';
+  if(desk?.framing&&background){
+    argv.push('--desk',desk.id,'--rig',Buffer.from(JSON.stringify(body.rig||DESK_RIG[desk.id])).toString('base64'));
+    if(deskQC&&deskQC!==bin&&isAbsolute(deskQC))argv.push('--qc-python',deskQC);
+  }
   // If ComfyUI is not idle (or not started), use the same HR model on CPU.
   if(!await queueIdle().catch(()=>false))argv.push('--device','cpu');
   await update(s,{phase:'reference',step:'正在载入原照；透明 PNG 会直接复用原透明度',...stepUI('jobs.loadPhoto')});
@@ -707,7 +711,7 @@ const server=http.createServer(async(req,res)=>{
       return await serve(req,res,join(home,'dist',basename(path)));
     if(path!=='/api/operations')trackOperation(req,res,path);
     if(post&&path==='/api/agent/guide')return response(res,200,recommend(await readBody(req,16384)));
-    if(path==='/api/agent/identity')return response(res,200,{protocol:1,instance:sha(home+'\n'+root),profile:PROFILE.id,nativeDirector:1,visualTemplates:1,themePackaging:1,backdrops:1,deskRig:1,releaseVersion:RELEASE_VERSION});
+    if(path==='/api/agent/identity')return response(res,200,{protocol:1,instance:sha(home+'\n'+root),profile:PROFILE.id,nativeDirector:1,visualTemplates:1,themePackaging:1,backdrops:1,deskRig:1,talkFormats:1,portraitDraft:1,releaseVersion:RELEASE_VERSION});
     if(path==='/api/author-film')return response(res,200,{
       available:await exists(join(root,'author','intro.mp4')),english:await exists(join(root,'author','intro.en.vtt'))
     });
@@ -793,6 +797,15 @@ const server=http.createServer(async(req,res)=>{
         queued:new Map((await operations.handle({action:'list'})).items?.filter(row=>row.job).map(row=>[row.job,row.rev])),
         statusFile,active,looks:()=>shelf({action:'list'}),selected:(pid,job)=>editions.activeOutput(pid,job)
       }));
+    }
+    const continuePortrait=/^\/api\/projects\/(p-[a-f0-9]{24})\/continue-portrait$/u.exec(path);
+    if(post&&continuePortrait){
+      const pid=continuePortrait[1],input=await readBody(req,2*1024*1024);
+      const busy=()=>activeProject===pid||movingToTrash.has(pid)||editions.busy(pid)||operations.hasPending(pid);
+      if(restoringDraft.has(pid)||busy())throw new ProjectError('项目正忙，请稍后检查。 / Project busy. Inspect later.',409);
+      restoringDraft.add(pid);
+      try{return response(res,200,await projects.continuePortrait(pid,input,{statusFile,busy}));}
+      finally{restoringDraft.delete(pid);}
     }
     const projectPath=/^\/api\/projects\/(p-[a-f0-9]{24})(?:\/(archive|attach|trash))?$/u.exec(path);
     if(projectPath){
@@ -1097,7 +1110,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(post)return response(res,404,{error:'未知操作'});
     if(!['GET','HEAD'].includes(req.method))return response(res,405,{error:'不支持该请求'});
-    if(path==='/api/config')return response(res,200,{profile:PROFILE,serviceVersion:RELEASE_VERSION,serviceInstance,motion:MOTION,stage:STAGE,manuscript:MANUSCRIPT_PROFILE,videoTail:VIDEO_TAIL,presentationComposition:PRESENTATION_COMPOSITION,presentationModes:Object.keys(PRESENTATION_MODES),projectTrash:true,studioVersions:true,studioStyleFreeform:true,visualTemplates:true,themePackaging:true,backdrops:true,deskRig:1,...studioMotionStatus(),uiLanguageDefault:process.env.AVATAR_SETUP_UI_LANGUAGE==='en'?'en':'zh',actionPlanner:{version:ACTION_VERSION,kinds:ACTIONS,moments:MOMENTS,max:MAX_CUES,providers:ACTION_PROVIDER_LABELS,defaultModel:DEFAULT_ACTION_MODEL}});
+    if(path==='/api/config')return response(res,200,{profile:PROFILE,serviceVersion:RELEASE_VERSION,serviceInstance,motion:MOTION,stage:STAGE,manuscript:MANUSCRIPT_PROFILE,videoTail:VIDEO_TAIL,presentationComposition:PRESENTATION_COMPOSITION,presentationModes:Object.keys(PRESENTATION_MODES),projectTrash:true,studioVersions:true,studioStyleFreeform:true,visualTemplates:true,themePackaging:true,backdrops:true,deskRig:1,talkFormats:1,...studioMotionStatus(),uiLanguageDefault:process.env.AVATAR_SETUP_UI_LANGUAGE==='en'?'en':'zh',actionPlanner:{version:ACTION_VERSION,kinds:ACTIONS,moments:MOMENTS,max:MAX_CUES,providers:ACTION_PROVIDER_LABELS,defaultModel:DEFAULT_ACTION_MODEL}});
     if(path==='/api/health'){
       try{const sys=(await api('/system_stats')).system;const idle=await queueIdle();return response(res,200,{online:true,idle,version:sys.comfyui_version,torch:sys.pytorch_version,active});}
       catch(e){return response(res,200,{online:false,message:`请核对并启动本机现有 ComfyUI（${ORIGIN}）`,active});}

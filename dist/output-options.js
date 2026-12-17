@@ -1,6 +1,13 @@
 // The mobile delivery recipe is post-processing. FastH3 keeps its native 4:3 framing.
 export const MOBILE_OUTPUT=Object.freeze({id:'avatar-mobile-layout@1.0.0',width:720,height:1280});
 export const NATIVE_AVATAR=Object.freeze({width:1024,height:768});
+// Wide is a delivery choice only. Never infer it from a missing field:
+// legacy takes and imported projects without a format are native 4:3.
+export const WIDE_OUTPUT=Object.freeze({id:'avatar-wide-layout@1.0.0',width:1280,height:720});
+export const WIDE_CROP_HEIGHT=NATIVE_AVATAR.width*WIDE_OUTPUT.height/WIDE_OUTPUT.width;
+export const WIDE_MAX_TOP=NATIVE_AVATAR.height-WIDE_CROP_HEIGHT;
+export const validWideTop=y=>Number.isInteger(y)&&y>=0&&y<=WIDE_MAX_TOP&&y%2===0;
+export const talkFormat=draft=>['wide','portrait'].includes(draft?.outputFormat)?draft.outputFormat:'landscape';
 export const PORTRAIT_ALIGN=Object.freeze({
   center:Object.freeze({label:'居中（推荐）',center:.5}),
   left:Object.freeze({label:'人物偏左',center:.38}),

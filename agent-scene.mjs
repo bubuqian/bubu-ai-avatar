@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {PROFILE,MANUSCRIPT_PROFILE,MOTION,STAGE,normalizePlan} from './profile.mjs';
 import {ACTION_VERSION,normalizeActionPlan} from './actions.mjs';
+import {normalizePerformancePlan,parsePerformanceResult,performanceInput} from './performance.mjs';
 import {estimateSeconds,manuscriptInput,ruleManuscript} from './manuscript.mjs';
 import {EXPLAINER_VERSION,planExplainer,validateExplainerStoryboard} from './explainer.mjs';
 import {parsePresentation,presentationInput} from './presentation-plan.mjs';
@@ -14,6 +15,7 @@ import {PRESENTATION_MODES,CORNERS,PRESENTER_SIDES,isCollectionStyle} from './di
 import {portraitStage,projectTheme} from './agent-contract.mjs';
 import {studioDesign} from './dist/studio-design.js';
 import {hasProjectType} from './dist/project-types.js';
+import {validWideTop,WIDE_MAX_TOP} from './dist/output-options.js';
 import {voiceContext,keepVoiceCandidate,hasApprovedAudio} from './dist/audio-review.js';
 import {applyMedia,requireInput} from './agent-media.mjs';
 export {requireInput};
@@ -151,19 +153,37 @@ export async function bindScenes(ctx,type,draft,raw,deck){
   return draft;
 }
 
-function reviseDelivery(ctx,scene,patch){
+function reviseDelivery(ctx,scene,patch,hasVideo){
   const line=speak(ctx,{text:patch.text??scene.text,motion:patch.motion??scene.motion,cues:patch.cues},scene.language);
   const rewritten=line.text!==voiceContext(scene).text;
   const directed=patch.motion!==undefined&&line.motion!==scene.motion||
-    patch.cues!==undefined&&!isDeepStrictEqual(scene.actionPlan??undefined,line.actionPlan);
+    patch.cues!==undefined&&(Boolean(scene.performancePlan)||!isDeepStrictEqual(scene.actionPlan??undefined,line.actionPlan));
   if(rewritten||directed){
     requireInput(ctx,!scene.avatar||scene.videoSource==='new',
       '已绑定口播视频，请先在编辑器里切换为新生成。','Switch from reused footage to a new take in the editor first.');
+    // Omitting cues means "keep", even after a text edit. Validate against
+    // both lines before rebinding a fingerprinted performance. An invalid
+    // phrase must not silently turn a directed segment into a generic take.
+    if(patch.cues===undefined&&(scene.actionPlan||scene.performancePlan)){
+      try{
+        if(scene.directionMode==='ai'||(!scene.directionMode&&scene.performancePlan&&!scene.actionPlan)){
+          const verified=normalizePerformancePlan(scene.performancePlan,{...scene,hasVideo});
+          if(verified){
+            line.performancePlan=parsePerformanceResult(JSON.stringify({beats:verified.beats}),performanceInput({...line,hasVideo}));
+            line.directionMode='ai';
+          }
+        }else line.actionPlan=normalizeActionPlan(scene.actionPlan,line.text);
+      }catch{
+        requireInput(ctx,false,'改稿后有动作找不到唯一对应的台词或不再适用，未保存。请保留原句、重新指定 cues，或明确传 cues:[] 清除动作。',
+          'The existing gesture or its phrase no longer fits the script. Nothing saved. Keep each phrase unique, supply revised cues, or explicitly clear with cues:[].');
+      }
+    }
     // Never discard the old take: render must check against that snapshot
     // before it can submit another GPU request.
     for(const key of ['actionPlan','actionDraft','performancePlan','performanceSummary','performanceResult'])delete scene[key];
     for(const key of ['text','estimateSeconds','motion','directionMode'])scene[key]=line[key];
     if(line.actionPlan)scene.actionPlan=line.actionPlan;
+    if(line.performancePlan)scene.performancePlan=line.performancePlan;
   }
   if(rewritten||directed||patch.audio!==undefined){
     if(scene.audioApproval?.asset)keepVoiceCandidate(scene,{...scene.audioApproval,source:'adopted'});
@@ -236,7 +256,7 @@ export async function editScene(ctx,p,index,patch){
     (explainer||free||patch.title===undefined&&patch.body===undefined)&&
     (deck||patch.graphic===undefined&&patch.corner===undefined)&&(free||deck||patch.layout===undefined),
     '所选项目不支持这种画面调整。','This project does not support the requested visual change.');
-  if(['text','motion','cues','audio'].some(key=>patch[key]!==undefined))reviseDelivery(ctx,s,patch);
+  if(['text','motion','cues','audio'].some(key=>patch[key]!==undefined))reviseDelivery(ctx,s,patch,Boolean(draft.motionRef));
   if(explainer&&['kind','title','body','source','text','directorBrief','motion'].some(key=>patch[key]!==undefined))reviseStoryboard(ctx,draft,s,patch);
   if(deck)await reviseSlide(ctx,p,s,patch);
   if(free){
@@ -293,8 +313,16 @@ export async function makeDraft(ctx,input){
   const deckMode=type==='presentation'?(input.mode??(orientation==='portrait'?'vertical':'slides')):null;
   requireInput(ctx,type!=='presentation'||(Object.hasOwn(PRESENTATION_MODES,deckMode)&&input.deck),
     '演示讲解需要课件及有效的版式。','A presentation requires a deck and a supported mode.');
-  requireInput(ctx,orientation===undefined||orientation==='portrait'&&(type==='manuscript'||deckMode==='vertical')||
+  requireInput(ctx,orientation===undefined||orientation==='portrait'&&(mode==='talk'||deckMode==='vertical')||
+    orientation==='wide'&&mode==='talk'||
     orientation==='landscape'&&deckMode!=='vertical','画幅与模板不相容。','Orientation conflicts with the template.');
+  if(mode==='talk'&&(orientation==='wide'||orientation===undefined||type==='free'&&orientation==='portrait'))
+    requireInput(ctx,ctx.talkFormats?.()!==0,
+      '当前服务不支持所选口播画幅，请空闲时重启。若要保留 4:3，请明确选择 landscape。',
+      'This server does not support the requested presenter format. Restart it when idle, or explicitly choose landscape for 4:3.');
+  if(input.wideCropTop!==undefined)
+    requireInput(ctx,mode==='talk'&&(orientation??'wide')==='wide'&&validWideTop(input.wideCropTop),
+      `宽屏口播裁切位置须为 0–${WIDE_MAX_TOP} 的偶整数；省略可保留全高。`,`Only widescreen talk accepts wideCropTop: use an even integer from 0 to ${WIDE_MAX_TOP} or omit it to retain full height.`);
   if(deckMode==='vertical')requireInput(ctx,input.centered===true&&!['left','right'].includes(look?.position),
     '竖屏演示请先核实定妆照居中，再传 centered:true。','For vertical presentations confirm the presenter is centered (centered:true).');
   const anchor=look?.anchor||input.anchorAsset||await ctx.asset(input.anchor);
@@ -306,7 +334,8 @@ export async function makeDraft(ctx,input){
     anchorApprovedPosition:look?.position||(input.centered?'center':''),
     motionRef:'',tailAnchor:true,voiceApproved:false,audioReviewMode:'per-scene',captions:input.captions!==false,aiLabel:true};
   Object.assign(draft,theme);
-  if(mode==='talk'&&orientation==='portrait')draft.outputFormat='portrait';
+  if(mode==='talk'&&orientation!=='landscape')draft.outputFormat=orientation??'wide';
+  if(input.wideCropTop!==undefined)draft.wideCropTop=input.wideCropTop;
   if(deckMode){
     if(deckMode==='vertical')draft.verticalAnchorChecked=anchor;
     draft.deckWork={mode:deckMode,language,runtime:60,audience:'',pages:[],pageNotes:{},preview:null};
@@ -349,6 +378,7 @@ export async function portraitDraft(ctx,input){
   requireInput(ctx,[photo,backgroundUpload].filter(Boolean).every(f=>/\.(png|jpg|webp)$/u.test(f)),
     '原照和背景须为静态图片。','Photo and background must be still images.');
   const draft={profile:PROFILE.id,title,mode:'talk',stage,draftStage:stage,photo,anchorFraming,anchorTab:'make',anchorMethod:'cutout',
+    ...(ctx.portraitDraft?.()===1?{agentPortraitDraft:true}:{}),
     ...(backdropId?{backgroundMode:'library',backdropId}:{backgroundMode:backgroundUpload?'upload':'preset'}),
     backgroundUpload,consent:true,anchorApproved:false,
     voiceApproved:false,tailAnchor:true,captions:true,aiLabel:true,

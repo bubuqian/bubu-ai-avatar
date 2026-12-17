@@ -6,6 +6,7 @@ import {dirname,join,resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {findCodex} from './codex-runtime.mjs';
+import {detectPoppler} from './setup-pdf.mjs';
 import {createInterface} from 'node:readline/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {isNativePath} from './runtime-paths.mjs';
@@ -112,13 +113,7 @@ function mediaStatus(opts,vars){
   return {ffmpeg,ffprobe,missing,ready:!missing.length};
 }
 function pdfStatus(vars){
-  const paths=Object.fromEntries(['pdfinfo','pdftoppm','pdftotext'].map(name=>{
-    const key='AVATAR_'+name.toUpperCase(),exe=name+'.exe';
-    return [key,located(vars[key],...queryPath(exe),...packagePaths('oschwartz10612.Poppler',exe))];
-  }));
-  const canRender=Boolean(info(paths.AVATAR_PDFINFO,['-v'])&&info(paths.AVATAR_PDFTOPPM,['-v']));
-  const canExtractText=Boolean(info(paths.AVATAR_PDFTOTEXT,['-v']));
-  return {paths,canRender,canExtractText,ready:canRender&&canExtractText};
+  return detectPoppler(vars,{absolute,exists,queryPath,packagePaths,info});
 }
 const pdfLabel=pdf=>S(pdf.ready?'popplerReady':pdf.canRender?'popplerNoText':'popplerMissing');
 function motionLockReady(dir){
@@ -168,11 +163,17 @@ async function nativeHints(opts,vars){
   const matteManaged=useStandalone&&!mattePinned?[managed.cuda,managed.cpu]
     .filter(exists).find(exe=>runtimeVerified(pythonStatus('matte',exe))):'';
   const mattePython=located(mattePinned,matteManaged,...(useStandalone?[managed.cuda,managed.cpu]:[managed.cpu,managed.cuda]),...nativePython);
-  const qcpy=located(vars.AVATAR_QC_PYTHON,managed.cpu,mattePython,...nativePython);
+  // Reuse a working detector even when the first interpreter has an
+  // incompatible OpenCV build. Never install into an external environment.
+  const qcChoices=[...new Set([vars.AVATAR_QC_PYTHON,managed.cpu,mattePython,managed.cuda,voicePython,...nativePython]
+    .filter(Boolean).map(absolute).filter(path=>/\.exe$/iu.test(path)&&exists(path)))];
+  const qcpy=qcChoices.find(path=>runtimeVerified(pythonStatus('qc',path)))||qcChoices[0]||'';
   const matteProbe=pythonStatus(useStandalone?'matte':'comfyMatte',mattePython);
   const voiceProbe=pythonStatus('vox',voicePython,folder(voiceRuntime)?voiceRuntime:'');
   const qcProbe=pythonStatus('qc',qcpy);
   const alphaReady=runtimeVerified(pythonStatus('alpha',mattePython));
+  const deskDetector=alphaReady&&runtimeVerified(pythonStatus('qc',mattePython))?'matte':
+    alphaReady&&runtimeVerified(qcProbe)?'qc':'unavailable';
   const voiceFiles=await checkModel('vox',voiceModel);
   const matteFiles=useStandalone?await checkModel('matte',standalone):
     {filesFound:Boolean(matteCode&&matteWeight),integrity:matteCode&&matteWeight?'external':'incomplete'};
@@ -191,7 +192,7 @@ async function nativeHints(opts,vars){
     if(folder(voiceRuntime))vars.AVATAR_VOX_RUNTIME=voiceRuntime;
   }
   return {modelRoot,matte:{codeDirectory:comfyRoot,python:mattePython,weight:useStandalone?knownPath(standalone,'model.safetensors'):matteWeight,
-    mode:useStandalone?'standalone':'existing-comfy-library',codeFound:useStandalone?matteFiles.filesFound:matteCode,...matteFiles,alphaReady,...matteProbe},
+    mode:useStandalone?'standalone':'existing-comfy-library',codeFound:useStandalone?matteFiles.filesFound:matteCode,...matteFiles,alphaReady,deskDetector,...matteProbe},
     voice:{modelDirectory:voiceModel,python:voicePython,runtime:folder(voiceRuntime)?voiceRuntime:'',...voiceFiles,...voiceProbe},qc:{python:qcpy,...qcProbe}};
 }
 const install=(bin,args)=>new Promise((resolvePromise,reject)=>{
@@ -287,7 +288,11 @@ async function setup(opts,vars){
     // Only run explicitly approved installers. Neither save the detected configuration nor start services.
     const wants=id=>opts.components.has(id);
     if(wants('ffmpeg')&&!mediaStatus(opts,vars).ready)await winget('Gyan.FFmpeg');
-    if(wants('pdf')&&!pdfStatus(vars).ready)await winget('oschwartz10612.Poppler');
+    if(wants('pdf')&&!pdfStatus(vars).ready){
+      await winget('oschwartz10612.Poppler');
+      const after=pdfStatus(vars);
+      if(!after.ready)throw Error(S('pdfRecheck',{missing:setupList(after.missing)}));
+    }
     if(wants('motion'))await installMotion(await motionStatus(vars));
     if(wants('browser')&&!(await motionStatus(vars)).browser)await winget('Google.Chrome');
     if(['vox','matte','alpha','qc'].some(wants)){

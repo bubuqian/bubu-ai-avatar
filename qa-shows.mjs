@@ -53,6 +53,15 @@ test('series: typed defaults, no source/rights carry-over, concurrent updates an
   await assert.rejects(call({action:'read',id:'../test',rev:1}));
 });
 test('series: four project types, all presentation layouts and portrait restrictions',async()=>{
+  for(const type of ['free','manuscript']){
+    const talk={...seed,type,mode:'talk'};
+    assert.equal(showSettings(talk).orientation,'wide');
+    assert.equal(showSettings({...talk,id:'legacy'}).orientation,'landscape');
+    for(const orientation of ['wide','portrait','landscape']){
+      const show=showSettings({...talk,orientation});
+      assert.equal(episodeInput(show,{type}).orientation,orientation);
+    }
+  }
   const {call,items,state}=await shelfFixture();
   const settings=[...Object.keys(PRESENTATION_MODES).map(mode=>({...seed,type:'presentation',mode,presenterSide:'right',editorial:'Evidence first'})),
     {...seed,type:'free',mode:'lecture'},seed,{...seed,type:'manuscript',orientation:'portrait'}];

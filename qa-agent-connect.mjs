@@ -246,7 +246,7 @@ if(process.platform==='win32'){
     const {dir,profile}=await fixture();
     const local=edition==='local';
     const files=(source,...names)=>Promise.all(names.map(name=>copyFile(join(source,name),join(dir,name))));
-    await files(app,'codex-runtime.mjs','motion-check.mjs','browser-lifecycle.mjs','edge-owner.mjs','connect-agent.mjs','agent-client.mjs');
+    await files(app,'codex-runtime.mjs','motion-check.mjs','browser-lifecycle.mjs','edge-owner.mjs','connect-agent.mjs','agent-client.mjs','setup-pdf.mjs');
     await files(local||packaged?app:join(app,'release',edition),'setup-windows.mjs',
       ...local?[]:['motion-runtime-paths.mjs','setup-language.mjs']);
     await files(local||packaged?app:join(app,'release','windows'),'model-manifest.json','COMFYUI-HANDOFF.md',

@@ -15,6 +15,7 @@ function lineWidth(text){
 }
 const fitsLine=(value,limit)=>typeof value==='string'&&value.length<=100&&
   !/[\u0000-\u001f\u007f\u0085\u2028\u2029]/u.test(value)&&lineWidth(value.trim())<=limit;
+export const fitsCaption=(text,portrait)=>fitsLine(text,portrait?32:44);
 export function captionIssue(track){
   if(track?.v!==1||!presets.includes(track.style)||!Number.isSafeInteger(track.durationMs)||
     track.durationMs<1||track.durationMs>15000||!Array.isArray(track.cues)||
@@ -23,7 +24,7 @@ export function captionIssue(track){
   for(const cue of track.cues){
     if(!cue||!Number.isSafeInteger(cue.start)||!Number.isSafeInteger(cue.end)||
       cue.start<previous||cue.end>track.durationMs||cue.end-cue.start<50)return 'timing';
-    if(!fitsLine(cue.text,track.portrait?32:44)||!cue.text.trim())return 'long';
+    if(!fitsCaption(cue.text,track.portrait)||!cue.text.trim())return 'long';
     if(cue.translation!==undefined&&!fitsLine(cue.translation,track.portrait?44:64))return 'translationLong';
     previous=cue.end;
   }
@@ -45,9 +46,9 @@ const labels={
   outdated:['待重新对齐','Realign to apply'],
   check:['请检查字幕','Check captions'],
   enable:['先采用本段音轨，再按停顿对齐。','Adopt the audio for this segment first.'],
-  intro:['默认按字数分配时间。可根据录音的停顿辅助对齐，再逐句听校；不是逐字语音识别。','By default, timing follows text length. Use pauses in the recording to estimate cue boundaries, then review by ear. This is not word recognition.'],
+  intro:['默认按字数分配时间，尽量合并过短的字幕。可根据录音停顿辅助对齐，再逐句听校；不是逐字语音识别。','Timing follows text length. Short captions are grouped where space allows. Align to recorded pauses, then review by ear. This is not word recognition.'],
   align:['按音轨停顿对齐','Align to pauses'],
-  reAlign:['重新对齐','Realign'],
+  reAlign:['重新对齐时间','Realign timing'],
   measuring:['正在分析本段音轨…','Analyzing the recording…'],
   aligned:['处停顿用于调整句界','pause boundaries used'],
   noSnap:['未匹配到合适的句间停顿，按实际有声区间估算。','No matching pause. Timing is estimated across the audible span.'],
@@ -132,26 +133,21 @@ export function mountCaptionTools(host,{scene,project,req,save,approved,locked=(
   }
   async function analyze(){
     if(running||locked()||!approved())return;
-    const basis=context();
+    const basis=context(),prior=scene.captionTrack;
+    const reviewed=matchingTrack(prior,basis)&&!captionIssue(prior)?prior:undefined;
     running=true;pending(true);message=null;refresh();
     let result;
-    try{result=await req('/api/captions/align',basis);}
+    try{result=await req('/api/captions/align',{...basis,reviewed});}
     catch{message=word('failed');}
     finally{running=false;pending(false);}
     if(!host.isConnected)return;
     if(result&&approved()&&matchingTrack(result.track,context())&&!locked()){
-      const prior=scene.captionTrack;
       if(presets.includes(prior?.style))result.track.style=prior.style;
       else if(presets.includes(project.showDefaults?.caption))result.track.style=project.showDefaults.caption;
-      // Keep reviewed bilingual pairs together when only their timings are being
-      // recalculated. Never carry translations over to a different recording.
-      if(matchingTrack(prior,basis)&&Array.isArray(prior.cues)&&prior.cues.length===result.track.cues.length&&
-        prior.cues.some(c=>typeof c?.translation==='string'&&c.translation.trim())){
-        for(const [i,cue] of result.track.cues.entries()){
-          const old=prior.cues[i];
-          if(typeof old?.text==='string'&&old.text.trim())cue.text=old.text;
-          if(typeof old?.translation==='string'&&old.translation.trim())cue.translation=old.translation;
-        }
+      // Do not lose reviewed lines if an older server regroups them.
+      if(reviewed){
+        if(reviewed.cues.length!==result.track.cues.length){message=word('failed');refresh();return;}
+        result.track.cues=result.track.cues.map(({start,end},i)=>({...reviewed.cues[i],start,end}));
       }
       replace(result.track);
       message=result.snaps?()=>result.snaps+' '+captionLabel('aligned'):word('noSnap');

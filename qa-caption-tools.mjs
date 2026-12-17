@@ -9,7 +9,7 @@ import {normalizePlan,PROFILE,videoPrompt} from './profile.mjs';
 import {samePresenter} from './reuse.mjs';
 import {ass,ff} from './render.mjs';
 import {captureContext,captionIssue,captionLabel,toSrt} from './dist/caption-tools.js';
-import {alignCaptions,trackFromPcm,normalizeCaptions,renderedCaptions,projectSrt} from './caption-tools.mjs';
+import {alignCaptions,trackFromPcm,normalizeCaptions,renderedCaptions,projectSrt,proportionalCues} from './caption-tools.mjs';
 
 const scene={language:'zh',text:'你好，世界。',audio:'a-1234567890abcdef.wav',motion:'steady',layout:'host'};
 const draft={profile:PROFILE.id,mode:'talk',stage:'studio',scenes:[scene]};
@@ -25,6 +25,47 @@ function samples(){
 const edited=()=>({...trackFromPcm(samples(),basis).track,style:'warm',
   cues:[{start:160,end:1190,text:'您好，'},{start:1250,end:2500,text:'世界。'}]});
 
+test('short automatic cues merge by actual time, preserving list items, spaces and landscape/portrait budgets',()=>{
+  for(const portrait of [false,true]){
+    const text='拍摄之前有几件事：架灯、录音、调整机位。准备妥当再开拍。';
+    const cues=proportionalCues(text,portrait,4);
+    assert.deepEqual(cues.map(c=>c.text),['拍摄之前有几件事：','架灯、录音、调整机位。','准备妥当再开拍。']);
+    assert.equal(cues[0].start,0);assert.equal(cues.at(-1).end,4);
+    for(const [i,c] of cues.entries()){
+      assert(c.end-c.start>=.9);
+      if(i)assert.equal(c.start,cues[i-1].end);
+    }
+    const {track}=trackFromPcm(Buffer.alloc(4*96000,12),{...basis,text,portrait});
+    assert.equal(captionIssue(track),'');
+    assert.deepEqual(track.cues.map(c=>c.text),cues.map(c=>c.text));
+    const en='Yes. No. Start over. Every day. The cost is 1.25 dollars.';
+    const english=proportionalCues(en,portrait,6);
+    assert.equal(english.map(c=>c.text).join(' '),en);
+    assert(english[0].text.startsWith('Yes. No.'));
+    assert(english.every(c=>c.text.length<=(portrait?32:44)));
+    const tight='甲、乙、丙、丁、戊、己、庚、辛、壬、癸。';
+    const packed=proportionalCues(tight,portrait,3);
+    assert.equal(packed.map(c=>c.text).join(''),tight);
+    assert(packed.every(c=>c.text.length<=(portrait?16:22)));
+  }
+});
+
+test('saved snapshots retain original SRT timing and new burns match new SRT grouping',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'avatar-caption-versions-'));
+  await writeFile(join(dir,'voice-01.json'),JSON.stringify({frames:96}));
+  const text='开拍前先做准备：架灯、录音、调整机位。然后看效果。';
+  const fresh=normalizePlan({...draft,scenes:[{...scene,text}]});
+  const legacy=structuredClone(fresh);
+  delete legacy.scenes[0].autoCaptionVersion;
+  for(const plan of [legacy,normalizePlan(legacy),fresh,normalizePlan(fresh)]){
+    const line=plan.scenes[0],grouped=!!line.autoCaptionVersion;
+    const srt=await projectSrt(dir,plan),sub=ass(line,plan,1024,768,4);
+    assert.equal(srt.includes('架灯、录音、调整机位。'),grouped);
+    assert.equal(sub.includes('架灯、录音、调整机位。'),grouped);
+    assert.equal(srt.includes('架灯、\r\n'),!grouped);
+  }
+});
+
 test('pause tracking uses real PCM, handles quiet edges, rejects silence and preserves script',()=>{
   const {track,snaps}=trackFromPcm(samples(),basis);
   assert.equal(track.durationMs,3000);
@@ -37,6 +78,19 @@ test('pause tracking uses real PCM, handles quiet edges, rejects silence and pre
   assert.equal(plain.track.cues[1].end,3000);
 });
 
+test('re-alignment keeps the reviewed words and translation even with different automatic line breaks',()=>{
+  const old=edited();
+  old.cues=[{start:600,end:2000,text:'你好，大家！',translation:'Hello, everyone!'}];
+  const {track,snaps}=trackFromPcm(samples(),basis,old);
+  assert.deepEqual(track.cues,[{...old.cues[0],start:200,end:2500}]);
+  assert.equal(track.style,'warm');
+  assert.equal(snaps,0);
+  for(const next of [{audio:'other.wav'},{text:'你好，现在。'},{language:'en'},{portrait:true}]){
+    const newer=trackFromPcm(samples(),{...basis,...next},old);
+    assert(newer.track.cues.every(c=>!c.translation));
+  }
+});
+
 test('audio alignment decodes the same 48 kHz mono recording without changing project assets',async()=>{
   const pcm=samples(),header=Buffer.alloc(44);
   header.write('RIFF');header.writeUInt32LE(36+pcm.length,4);header.write('WAVEfmt ',8);
@@ -46,6 +100,8 @@ test('audio alignment decodes the same 48 kHz mono recording without changing pr
   const dir=await mkdtemp(join(tmpdir(),'avatar-pause-test-')),file=join(dir,scene.audio);
   await writeFile(file,Buffer.concat([header,pcm]));
   assert.deepEqual(await alignCaptions(file,basis),trackFromPcm(pcm,basis));
+  const reviewed=edited();reviewed.cues[0].translation='Hello!';
+  assert.deepEqual(await alignCaptions(file,{...basis,reviewed}),trackFromPcm(pcm,basis,reviewed));
 });
 
 test('normalization drops stale tracks, refuses invalid timing and does not touch H3 or reuse eligibility',()=>{
@@ -246,6 +302,7 @@ test('caption editor: bilingual review, editing, stale completion and reset',
         const fresh=!scene.captionTrack.cues.some(c=>c.translation);
         return {saved,track,text,zh,english,blocked,valid,cleared,restored,disabled,stale,localized,switched,mobile,rejected,single,kept,fresh,media:host.querySelectorAll('audio').length};
       },scene,trackFromPcm(samples(),basis));
+      await page.waitForNetworkIdle({idleTime:600,timeout:5000});
       assert.deepEqual(errors,[]);
       assert.equal(result.zh,'逐句字幕与时间');assert.equal(result.english,'Caption text & timing');
       assert.equal(result.track.cues[0].start,860);

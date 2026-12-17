@@ -5,6 +5,23 @@ import {copyFile,cp,mkdir,mkdtemp,readFile,readdir,rm,stat,symlink,utimes,writeF
 import {tmpdir} from 'node:os';
 import {basename,dirname,join} from 'node:path';
 import test from 'node:test';
+import {detectPoppler} from './setup-pdf.mjs';
+
+test('PDF detection reuses verified tools and ignores an unusable configured binary',()=>{
+  const fixtures={'ok/pdfinfo.exe':'pdfinfo version 24.1','ok/pdftoppm.exe':'pdftoppm version 24.1',
+    'bad/pdftotext.exe':'v24.1','bad/pdfinfo.exe':'pdftotext version 24.1'};
+  const probe=()=>detectPoppler({AVATAR_PDFINFO:'bad/pdfinfo.exe'},{
+    exists:path=>path in fixtures,absolute:path=>path,
+    queryPath:exe=>['bad/'+exe,'ok/'+exe],packagePaths:(_,exe)=>['winget/'+exe],
+    info:(path,flags)=>{assert.deepEqual(flags,['-v']);return fixtures[path];}
+  });
+  const partial=probe();
+  assert.equal(partial.canRender,true);assert.equal(partial.canExtractText,false);
+  assert.equal(partial.ready,false);assert.deepEqual(partial.missing,['pdftotext']);
+  assert.equal(partial.paths.AVATAR_PDFINFO,'ok/pdfinfo.exe');
+  fixtures['winget/pdftotext.exe']='pdftotext version 26.0';
+  assert.equal(probe().ready,true);
+});
 
 const nodeExe=process.platform==='win32'&&/WindowsApps.+OpenAI[.]Codex/iu.test(process.execPath)?
   join(process.env.LOCALAPPDATA,'Programs','nodejs','node.exe'):process.execPath;
@@ -46,7 +63,7 @@ const setup=reachable=>trace+`
   record(mode);
   if(mode==='-CheckOnly'){
     const comfy={chosen:null,requested:'',reachable:${JSON.stringify(reachable)}};
-    console.log(JSON.stringify({version:1,comfy,readiness:{rows:[]},gpuTest:'not-run'}));
+    console.log(JSON.stringify({version:1,comfy,readiness:{rows:[]},gpuTest:'not-run',pdf:{ready:false,missing:['pdftotext']}}));
   }else if(mode==='-SaveDetected'){
     await writeFile(new URL('avatar-studio.local.json',import.meta.url),JSON.stringify({version:1,variables:{}}));
     console.log('Local configuration saved.');
@@ -121,6 +138,10 @@ for(const language of ['zh','en']){
     assert.deepEqual(json.comfy,{selected:null,reachable:[],ambiguous:false});
     assert.deepEqual(calls,['help','doctor','-CheckOnly']);
     assert.deepEqual(json.actions,['save-config','start']);
+    const [pdf]=json.recommendations;
+    assert.equal(pdf.component,'pdf');assert.equal(pdf.requiresConsent,true);assert.equal(pdf.blocking,false);
+    assert.deepEqual(pdf.missing,['pdftotext']);assert.equal(/\p{Script=Han}/u.test(pdf.message),language==='zh');
+    assert(!json.actions.includes('pdf'));
     await unchanged();
   });
   test(language+' installation without --yes cannot write or start',async t=>{

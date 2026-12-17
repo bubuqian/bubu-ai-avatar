@@ -16,13 +16,13 @@ const entry=new Script(`(async()=>{
   ${source.replace(/^import .*$/gmu,'').replaceAll('import.meta.url',"'file:///C:/fixture/setup-windows.mjs'")}
 })()`,{filename:'setup-windows.mjs'});
 
-async function run(locale,args,{python=true,ready=false}={}){
+async function run(locale,args,{python=true,ready=false,brokenPdf=false}={}){
   const calls=[],forbidden=[],out=[],err=[];
   const process={argv:['node','setup-windows.mjs','-Language',locale,...args],platform:'win32',env:{},exitCode:0};
   const block=name=>()=>{forbidden.push(name);throw Error('Unexpected '+name);};
   const status={status:ready?'python-runtime-verified':'python-not-found',filesFound:ready,alphaReady:ready};
   const fixture={
-    mediaStatus:()=>({ready}),pdfStatus:()=>({ready}),motionStatus:()=>({browser:ready}),
+    mediaStatus:()=>({ready}),pdfStatus:()=>({ready:ready||!brokenPdf&&calls.includes('oschwartz10612.Poppler'),missing:['pdftotext']}),motionStatus:()=>({browser:ready}),
     nativeHints:()=>({voice:status,matte:status,qc:status}),
     nativeGpuLooksSuitable:()=>true,basePython311:()=>python?'fixture-python.exe':'',
     winget:id=>{calls.push(id);if(id==='Python.Python.3.11')python=true;},
@@ -86,5 +86,12 @@ for(const locale of ['en','zh']){
     const ready=await run(locale,confirmed('ffmpeg,pdf,browser,python,vox,matte,alpha,qc'),{ready:true});
     assert.equal(ready.code,0,ready.err);
     assert.deepEqual(ready.calls,[]);
+  });
+  test(`${locale}: incomplete PDF installs stop instead of reporting success`,async()=>{
+    const failed=await run(locale,confirmed('pdf'),{brokenPdf:true});
+    assert.deepEqual(failed.calls,['oschwartz10612.Poppler']);
+    assert.equal(failed.code,1);
+    assert.match(failed.err,/pdftotext/u);
+    assert.match(failed.err,locale==='zh'?/未验证/u:/not verified/u);
   });
 }

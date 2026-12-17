@@ -6,6 +6,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {bindScenes,makeDraft,portraitDraft,checkVoiceRef,editScene,requireInput} from './agent-scene.mjs';
 import {previewAnimation,checkPlacement} from './agent-media.mjs';
 import {validate} from './agent-contract.mjs';
+import {productionSummary} from './agent-summary.mjs';
 import {artRole,nextDirection} from './native-director.mjs';
 import {normalizePlan} from './profile.mjs';
 import {samePresenter,sameNarration} from './reuse.mjs';
@@ -106,7 +107,7 @@ function sceneView(s){
     cues:s.captionTrack.cues?.map(c=>pick(c,['start','end','text','translation']))};
   return result;
 }
-function projectState(p){
+function projectState(p,lang){
   const {draft}=p,tracks=[];
   const pending=draft.scenes.some(s=>!hasApprovedAudio(s));
   const scenes=draft.scenes.map((s,i)=>{
@@ -123,7 +124,8 @@ function projectState(p){
   const next=p.type==='presentation'&&!draft.presentation?'apply':
     !pending?(wantsArt?'next_step':'report'):needsFile?(draft.voiceRef?'voices':'voiceRef'):'approve';
   return {...ref(p),...styleOf(p),type:p.type,title:draft.title,captions:draft.captions!==false,
-    mode:draft.presentation?.mode||draft.mode,scenes,tracks,next};
+    mode:draft.presentation?.mode||draft.mode,scenes,tracks,next,
+    ...(lang&&!draft.agentPortraitDraft?{production:productionSummary(draft,lang)}:{})};
 }
 
 async function readProject(ctx,input,write){
@@ -178,15 +180,28 @@ async function voiceTracks(ctx,p,job){
 }
 
 async function inspect(ctx,p,input){
-  const state=projectState(p);
+  const state=projectState(p,ctx.lang);
   if(!input.jobId)return {...state,voiceJobId:p.draft.voiceBatch?.id,portraitJobId:p.draft.stillTasks?.anchor?.id};
   const job=await ownedJob(ctx,p,input.jobId);
   const result={...state,...progress(job)};
   if(job.kind==='anchor'){
-    if(job.status==='done'&&!job.reviewRejected&&job.anchorMethod==='cutout')result.anchorAsset=job.asset;
+    // A portrait-only job is not a chosen delivery format or a video take.
+    delete result.production;
+    if(job.status==='done'&&!job.reviewRejected&&job.anchorMethod==='cutout'){
+      result.anchorAsset=job.asset;
+      if(ctx.portraitDraft?.()===1&&p.draft.agentPortraitDraft===true&&p.rev===2&&p.draft.stillTasks?.anchor?.id===job.id){
+        result.portraitDraft={...ref(p),jobId:job.id};
+        result.createDefaults={portraitDraft:result.portraitDraft,anchorAsset:job.asset,stage:job.anchorStage};
+      }
+    }
     return {...result,stage:job.anchorStage,framing:job.framing,next:job.status==='running'?'inspect':'review'};
   }
-  if(job.kind==='voice-batch')result.tracks=await voiceTracks(ctx,p,job);
+  if(job.kind==='voice-batch'){
+    result.tracks=await voiceTracks(ctx,p,job);
+    if(result.tracks.some(t=>!t.stale&&!Number.isFinite(t.alignedSeconds)))result.warning=ctx.lang==='zh'?
+      '部分实测音轨无法用于单段视频，请查看各段秒数。过长可按原文拆段，过短可合并；不要自行删改台词。':
+      'Some measured tracks do not fit a single take. Check durations, split long segments or combine short ones without cutting copy.';
+  }
   result.next=job.status==='running'?'inspect':job.status!=='done'?'review':
     job.kind==='voice-batch'?(result.tracks.some(t=>t.stale||!Number.isFinite(t.alignedSeconds))?'review':
       result.tracks.some(t=>!t.approved)?'approve':state.next):'review';
@@ -269,7 +284,7 @@ async function approve(ctx,p,input){
     Object.assign(s,adoptAudio(s,{...record,...timing}));
   }
   p.draft.voiceApproved=p.draft.scenes.every(hasApprovedAudio);
-  return projectState(await store(ctx,p));
+  return projectState(await store(ctx,p),ctx.lang);
 }
 
 // This must mirror the server's post-only routes. Matching a scene's visible
@@ -386,7 +401,7 @@ async function attachDeck(ctx,p,input){
     const pages=deck.pages.map(({n,title,text})=>({n,title,text}));
     if(!input.scenes)return {...ref(p),...styleOf(p),pages,next:'apply',fallback:deck.fallback};
     await bindScenes(ctx,p.type,p.draft,input,deck);
-    return projectState(await store(ctx,p));
+    return projectState(await store(ctx,p),ctx.lang);
   }catch(error){
     throw new Error(`${error.message} (apply: projectId=${p.id}, rev=${p.rev})`);
   }
@@ -432,6 +447,18 @@ async function execute(action,input,ctx){
     return submitted(ctx,p,job);
   }
   if(action==='create'){
+    if(input.portraitDraft){
+      requireInput(ctx,ctx.portraitDraft?.()===1&&input.anchorAsset&&input.anchorApproved===true&&input.consent===true,
+        '请确认服务已更新、定妆和授权已确认，并使用本次定妆素材。','Update the server, confirm rights and portrait approval, and use the portrait asset from this draft.');
+      const prior=await readProject(ctx,input.portraitDraft,true);
+      requireInput(ctx,prior.draft.agentPortraitDraft===true&&prior.rev===2&&prior.draft.stillTasks?.anchor?.id===input.portraitDraft.jobId,
+        '定妆项目已变更，请先检查原项目，勿重复新建。','The portrait project changed. Inspect it before trying again.');
+      const job=await ownedJob(ctx,prior,input.portraitDraft.jobId);
+      requireInput(ctx,job.kind==='anchor'&&job.anchorMethod==='cutout'&&job.status==='done'&&!job.reviewRejected&&
+        job.asset===input.anchorAsset&&(!input.stage||job.anchorStage===input.stage),
+        '请使用本次定妆验收的素材和背景类型。','Use the approved asset and stage from this portrait job.');
+      input={...input,stage:job.anchorStage};
+    }
     let selectedShow,helpers;
     if(input.showId){
       helpers=await import('./show-shelf.mjs');
@@ -440,9 +467,11 @@ async function execute(action,input,ctx){
     }
     const draft=await makeDraft(ctx,input);
     if(selectedShow)helpers.episodeDefaults(selectedShow,draft);
-    const p=await ctx.api('projects',{type:input.type,draft});
+    const previous=input.portraitDraft;
+    const p=previous?await ctx.api('projects/'+previous.projectId+'/continue-portrait',
+      {type:input.type,draft,rev:previous.rev,jobId:previous.jobId}):await ctx.api('projects',{type:input.type,draft});
     if(p.type==='presentation')return attachDeck(ctx,p,input);
-    return projectState(p);
+    return projectState(p,ctx.lang);
   }
   if(action==='preview'){
     const local=input.animationHtml!==undefined;
@@ -497,18 +526,27 @@ async function execute(action,input,ctx){
     requireInput(ctx,input.reviewed===true,'请先观看预演，确认采用后传 reviewed:true。','Watch the rehearsal and confirm with reviewed:true.');
     Object.assign(p.draft.scenes[index],result.media,{broll:''});
     normalizePlan(p.draft);
-    return projectState(await store(ctx,p));
+    return projectState(await store(ctx,p),ctx.lang);
   }
   requireInput(ctx,p.type!=='presentation'||p.draft.presentation,'请先 apply 课件分段。','Apply presentation scenes first.');
   if(action==='edit'){
     validate(action,input);
     const [index]=selected(ctx,p,input.scene);
     await editScene(ctx,p,index,input.patch);
-    return projectState(await store(ctx,p));
+    return projectState(await store(ctx,p),ctx.lang);
   }
   if(action==='voices')return voices(ctx,p,input);
   if(action==='approve')return approve(ctx,p,input);
-  if(action==='report'||action==='render')return render(ctx,p,input,action==='render');
+  if(action==='report'||action==='render'){
+    requireInput(ctx,p.draft.outputFormat!=='wide'||ctx.talkFormats?.()!==0,
+      '当前服务不支持宽屏口播。请空闲时重启工作室，未提交生成。','Restart Studio when idle to enable widescreen. No render submitted.');
+    const result=await render(ctx,p,input,action==='render');
+    if(result.report){
+      const indices=selected(ctx,p,input.scene);
+      result.production=productionSummary(recipe(p,indices),ctx.lang,{indices,rows:result.report.rows});
+    }
+    return result;
+  }
   requireInput(ctx,false,'不支持的制作操作。','Unknown production action.');
 }
 

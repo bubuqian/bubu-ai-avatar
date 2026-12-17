@@ -361,10 +361,17 @@ export function projectLibrary({request,upload,defaults,newDefaults=defaults,hyd
   $('project-library-open').onclick=action(async()=>{await leave();navigate();});
   $('project-discard').onclick=action(async()=>{if(record&&trashEnabled)await moveToTrash(record,true);});
   // The chooser only prefills the form. No project write until explicit submit.
-  let recommendation=null;
+  let recommendation=null,talkFormats=false;
+  const format=$('project-talk-format');
+  function setTalkFormats(supported){
+    talkFormats=supported;
+    format.querySelector('[value="wide"]').disabled=!supported;
+    format.value=supported?'wide':'landscape';
+  }
   const clearSuggestion=()=>{recommendation=null;$('help-selection')?.remove();};
   function syncGraphics(){
     const type=form.querySelector('input[name="new-project-type"]:checked')?.value;
+    $('project-talk-format-field').hidden=!talkFormats||PROJECT_TYPES[type]?.mode!=='talk';
     graphics.show(form.hidden?null:type);
   }
   $('project-type-options').addEventListener('change',()=>{clearSuggestion();syncGraphics();});
@@ -374,6 +381,7 @@ export function projectLibrary({request,upload,defaults,newDefaults=defaults,hyd
     form.querySelector('input[name="new-project-type"][value="'+type+'"]').checked=true;
     syncGraphics();
     recommendation={type,mode,orientation};
+    if(talkFormats&&PROJECT_TYPES[type].mode==='talk'&&orientation)format.value=orientation;
     const summary=el('p',note);summary.id='help-selection';summary.className='quiet';
     $('project-type-options').after(summary);
     $('project-new-title').focus();
@@ -406,12 +414,14 @@ export function projectLibrary({request,upload,defaults,newDefaults=defaults,hyd
       await leave();
       const title=$('project-new-title').value.trim()||t('project.untitledType',{type:t('type.'+type)});
       const fresh={...newDefaults(),title,mode:PROJECT_TYPES[type].mode};
+      if(fresh.mode==='talk'&&talkFormats&&['wide','portrait'].includes(format.value))fresh.outputFormat=format.value;
       if(hasGraphics(type)){
         fresh.graphicStyle=graphics.value;
         if(graphics.themePackaging)fresh.themeScope=graphics.themeScope;
       }
       if(recommendation?.type===type){
-        if(type==='manuscript'&&recommendation.orientation==='portrait')fresh.outputFormat='portrait';
+        if(recommendation.mode==='lecture'&&type==='free'){fresh.mode='lecture';delete fresh.outputFormat;}
+        if(!talkFormats&&type==='manuscript'&&recommendation.orientation==='portrait')fresh.outputFormat='portrait';
         if(type==='presentation'&&Object.hasOwn(PRESENTATION_MODES,recommendation.mode)){
           fresh.deckWork={mode:recommendation.mode,runtime:60,language:'zh',audience:'',pages:[],pageNotes:{},preview:null};
         }
@@ -433,6 +443,6 @@ export function projectLibrary({request,upload,defaults,newDefaults=defaults,hyd
   // Back/forward must not revive a cached editor for a trashed project.
   addEventListener('pageshow',event=>{if(event.persisted){if(record)location.reload();else void refreshCards();}});
   return {load,showShell,setHistory,setPlanning,queue,flush,importProject,syncContext,setTrashSupport,suggestProject,setTemplateSupport:graphics.configure,
-    get themePackaging(){return graphics.themePackaging;},
+    setTalkFormats,get themePackaging(){return graphics.themePackaging;},
     get record(){return record;},get history(){return history;},get backup(){return pendingBackup||record?.backup;}};
 }

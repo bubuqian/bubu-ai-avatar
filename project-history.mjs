@@ -23,7 +23,7 @@ export function draftChanges(before,after){
   keys.delete('scenes');
   const groups={
     title:['title'],presenter:['anchor','anchorApproved','photo','anchorFraming','stage','backgroundMode','backdropId','backgroundUpload','generatedBackground','motionRef','voiceRef'],
-    format:['outputFormat','mode','captions','aiLabel','tailAnchor','portraitAlign','portraitFraming'],
+    format:['outputFormat','mode','captions','aiLabel','tailAnchor','portraitAlign','portraitFraming','wideCropTop'],
     plan:['manuscriptText','presentation','deckWork','explainer','explainerDraft']
   };
   for(const [name,fields] of Object.entries(groups)){

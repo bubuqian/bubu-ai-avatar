@@ -128,7 +128,11 @@ test('capabilities distinguish local files, a legacy process and the running rel
     assert.equal(legacy.clientVersion,RELEASE_VERSION);
     assert.equal(legacy.serverVersion,null);
     assert.equal(legacy.next,'restart');
-    const [active]=run(args,'',{nativeDirector:1,releaseVersion:RELEASE_VERSION});
+    assert.equal(legacy.talkFormats,0);
+    assert.equal(legacy.portraitDraft,0);
+    const [active]=run(args,'',{nativeDirector:1,releaseVersion:RELEASE_VERSION,talkFormats:1,portraitDraft:1});
+    assert.equal(active.talkFormats,1);
+    assert.equal(active.portraitDraft,1);
     assert.equal(active.serverVersion,RELEASE_VERSION);
     assert.equal(active.ready,true);
   }

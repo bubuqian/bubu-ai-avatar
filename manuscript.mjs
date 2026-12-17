@@ -1,16 +1,10 @@
 import {MANUSCRIPT_PROFILE as P,PROFILE} from './profile.mjs';
+import {estimateSpeechSeconds as estimate} from './dist/audio-review.js';
 import {PERFORMANCE_SCHEMA,PERFORMANCE_SYSTEM,performanceInput,parsePerformanceResult,performanceInstructions} from './performance.mjs';
 
 const collapse=s=>s.trim().replace(/\s+/gu,' ');
 const spoken=s=>/[\p{L}\p{N}]/u.test(s);
 const segmenter=new Intl.Segmenter(undefined,{granularity:'sentence'});
-const estimate=s=>{
-  const han=(s.match(/\p{Script=Han}/gu)||[]).length;
-  const other=s.replace(/\p{Script=Han}/gu,' ');
-  const words=(other.match(/[\p{L}\p{N}]+(?:[’'.-][\p{L}\p{N}]+)*/gu)||[]).length;
-  const pauses=(s.match(/[，。！？；、：,.!?;:]/gu)||[]).length;
-  return han*.255+words*.43+pauses*.13;
-};
 export const estimateSeconds=estimate;
 const fits=s=>collapse(s).length<=P.maxSceneChars&&estimate(s)<=P.estimatedMaxSeconds;
 

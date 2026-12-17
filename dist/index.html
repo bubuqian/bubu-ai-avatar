@@ -46,6 +46,7 @@
     <form id="project-create" class="project-create" hidden>
       <label><!--i18n:project.name-->项目名称<input id="project-new-title" maxlength="60" placeholder="例如：静摩擦力与动摩擦力" data-i18n-placeholder="project.nameExample"></label>
       <fieldset><legend><!--i18n:project.type-->选择制作类型</legend><div id="project-type-options" class="project-type-options"></div></fieldset>
+      <label id="project-talk-format-field" hidden><!--i18n:output.frame-->口播画幅<select id="project-talk-format"><option value="wide"><!--i18n:output.wide-->宽屏 16:9 · 1280 × 720（推荐）</option><option value="landscape"><!--i18n:output.landscape-->原幅 4:3 · 1024 × 768</option><option value="portrait"><!--i18n:output.portrait-->竖屏全屏 · 720 × 1280（9:16）</option></select></label>
       <div id="project-graphics" hidden>
         <div class="graphic-fields">
           <div class="graphic-heading">
@@ -190,10 +191,21 @@
   <div class="workspace" id="project-workspace" hidden>
     <div class="editor" id="project-editor">
       <section id="ux-materials" aria-labelledby="project-title"><div class="section-head"><h2 id="project-title"><!--i18n:project.assets-->项目与素材</h2><button class="text-button" id="export"><!--i18n:project.export-->导出项目 JSON</button><label class="file small"><!--i18n:project.import-->导入项目 JSON<input type="file" id="import" accept=".json"></label></div>
-      <div class="fields project-basics"><label><!--i18n:project.name-->项目名称<input id="title" value="我的数字人口播" maxlength="60"></label><label id="project-output-layout"><!--i18n:output.layout-->成片版式<select id="mode"><option value="talk"><!--i18n:output.talk-->纯口播 · 1024 × 768</option><option value="lecture"><!--i18n:output.lecture-->知识讲解 · 1280 × 720</option></select></label></div>
+      <div class="fields project-basics"><label><!--i18n:project.name-->项目名称<input id="title" value="我的数字人口播" maxlength="60"></label><label id="project-output-layout"><!--i18n:output.layout-->成片版式<select id="mode"><option value="talk"><!--i18n:output.talk-->纯口播</option><option value="lecture"><!--i18n:output.lecture-->知识讲解 · 1280 × 720</option></select></label></div>
       <section id="talk-output-panel" class="reference-box talk-output" aria-labelledby="talk-output-title" hidden>
         <h3 id="talk-output-title"><!--i18n:output.orientation-->成片方向</h3>
-        <label><!--i18n:output.direction-->方向<select id="talk-format"><option value="landscape"><!--i18n:output.landscape-->横屏 · 1024 × 768</option><option value="portrait"><!--i18n:output.portrait-->竖屏全屏 · 720 × 1280（9:16）</option></select></label>
+        <label><!--i18n:output.direction-->方向<select id="talk-format"><option value="wide"><!--i18n:output.wide-->宽屏 16:9 · 1280 × 720（推荐）</option><option value="landscape"><!--i18n:output.landscape-->原幅 4:3 · 1024 × 768</option><option value="portrait"><!--i18n:output.portrait-->竖屏全屏 · 720 × 1280（9:16）</option></select></label>
+        <div id="talk-wide-settings" hidden>
+          <div>
+            <label><!--i18n:output.wideFit-->宽屏构图<select id="talk-wide-fit"><option value="contain"><!--i18n:output.wideSafe-->保留全高 · 两侧虚化延展</option><option value="crop"><!--i18n:output.wideFill-->铺满画面 · 裁切上下</option></select></label>
+            <label id="talk-wide-adjust" hidden><!--i18n:output.wideAdjust-->裁切窗口上下位置<input id="talk-wide-top" type="range" min="0" max="192" step="2" value="0"></label>
+            <p class="quiet" id="talk-wide-hint"></p>
+          </div>
+          <div class="talk-wide-preview" role="img" aria-label="宽屏构图预览" data-i18n-aria-label="output.widePreview">
+            <img id="talk-wide-room" alt="" hidden><img id="talk-wide-image" alt="" hidden>
+            <span id="talk-wide-empty"><!--i18n:output.previewEmpty-->验收定妆照后预览构图</span>
+          </div>
+        </div>
         <div id="talk-portrait-settings" class="talk-portrait-settings" hidden>
           <div>
             <label><!--i18n:output.personPosition-->人物在原图的位置<select id="talk-portrait-align"></select></label>
@@ -319,7 +331,7 @@
           <p class="quiet"><!--i18n:script.batchHint-->先批量生成自然原声候选，逐段可试听或重做。确认后一起采用并生成整片，不覆盖已采用的音轨。</p>
           <p id="manuscript-batch-state" class="quiet" role="status"></p>
           <div class="row"><button id="manuscript-voice" type="button" class="secondary"><!--i18n:audio.batch-->批量生成缺少的音轨</button><button id="manuscript-film" type="button" class="primary"><!--i18n:audio.confirmRender-->确认采用音轨并生成整片</button></div>
-          <p class="quiet"><!--i18n:script.timeHint-->片段时长在下方试听区显示。超出 2–14.8 秒的音轨不会进入视频生成。</p>
+          <p class="quiet"><!--i18n:script.timeHint-->估时仅供参考，不必据此删稿。请先生成配音，在试听区核对实际时长；每段人物口播需 2–14.8 秒。</p>
         </div>
       </details>
       <div id="scene-timeline"></div>

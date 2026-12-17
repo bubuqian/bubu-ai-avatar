@@ -89,7 +89,7 @@ const imports={vox:'from voxcpm import VoxCPM; import numpy, soundfile, torch, t
   comfyMatte:'from PIL import Image; import numpy, torch',
   matte:'from transformers import AutoModelForImageSegmentation; import torch, torchvision, timm, kornia, PIL, numpy, einops, safetensors',
   alpha:'import numpy; from PIL import Image; assert Image.new("RGBA",(2,2)).mode == "RGBA"',
-  qc:'import cv2, numpy; assert not cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml").empty()'};
+  qc:'import cv2, numpy; detector = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml"); assert not detector.empty(); detector.detectMultiScale(numpy.zeros((64,64), dtype=numpy.uint8), 1.10, 6, minSize=(40,40))'};
 const offlineProbe={...process.env,HF_HUB_OFFLINE:'1',TRANSFORMERS_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1',DO_NOT_TRACK:'1'};
 export const readyCheck=(feature,py,info,external='')=>Boolean(py&&info(py,['-I','-B','-c',
   (external?'import sys; sys.path.insert(0,sys.argv[1]); ':'')+imports[feature]+(feature==='vox'?'; x = torch.ones(2, device="cuda"); assert x.sum().item() == 2':'')+'; print("AVATAR_NATIVE_OK")',external,

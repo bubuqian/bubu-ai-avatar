@@ -96,11 +96,12 @@ assert.equal(optedIn.comfy.includeH3Image,true);
 assert.equal(Object.keys(optedIn.comfy.graphs).length,6);
 assert.deepEqual(optedIn.modelFiles.filter(item=>item.optional==='h3-image').map(item=>item.path),imagePaths);
 assert.equal(optedIn.readiness.counts.optional,3);
-// -v returns a version without launching any real PDF program.
+// A generic executable that accepts -v cannot satisfy a Poppler tool check.
 const renderOnly=report(['-Language','en'],{AVATAR_STUDIO_DATA:custom,AVATAR_PDFINFO:nodeExe,AVATAR_PDFTOPPM:nodeExe});
 assert.equal(renderOnly.dataDirectory,custom);
 assert.equal(renderOnly.reportDirectory,join(custom,'setup'));
-assert.equal(renderOnly.pdf.canRender,true);
+assert.equal(renderOnly.pdf.canRender,false);
+assert.deepEqual(renderOnly.pdf.missing,['pdfinfo','pdftoppm','pdftotext']);
 assert.equal(renderOnly.pdf.canExtractText,false);
 assert.equal(renderOnly.pdf.ready,false);
 assert(!(await readdir(dir)).includes('data-override'));

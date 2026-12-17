@@ -20,7 +20,7 @@
 1. Reuse a matching approved look. For a new portrait **prefer local cutout, even if you can generate images**. Check framing, shoulders, torso and pose against the shot. Changing scenery alone is not a reason to redraw a person.
 2. With rights confirmed, call `portrait` with the original `photo` and either the user's `background` file or a `backdropId` from offline `backdrops` (MCP: `avatar_backdrops`). E.g. `{"photo":"C:/photos/source.jpg","backdropId":"study","consent":true}`. Choose a background matching the light. For a custom setting use your authorized image tool to generate **only an empty 4:3 background**, then pass its local path as `background`.
 3. A headshot cannot supply a missing torso. First offer a closer shot or request a better original. Only propose redrawing if the requested framing is still impossible or the user needs an outfit or pose change. Explain likeness drift and obtain approval. If authorized, use the original once, not a chain of generated portraits. Never transmit personal media to a cloud service without separate permission.
-4. For `portrait`, use `inspect`, show the draft and check face, edges and framing. Only after review pass `anchorAsset` and `stage` to `create`. For a separately approved finished file use `anchor` instead.
+4. For `portrait`, use `inspect`, show the draft and check face, edges and framing. After acceptance, merge `inspect.createDefaults` (including `portraitDraft` when available) with `guide.createDefaults` for `create`. For a separately approved finished file use `anchor` instead.
 
 For a seated presenter, start with a waist-up photo showing the face, shoulders and torso. Check `capabilities.backdrops.deskRig:1` before using these three layouts; if the running Studio lacks it, ask before restarting when idle. Pick by shot, not just decor:
 
@@ -45,6 +45,22 @@ Pass only the chosen ID as `backdropId`; do not send catalog flags as inputs. Cu
 **仅在用户明确要求本机生成背景或重绘时：** 在「从原照制作」中选「AI 生成背景图」或「H3 重绘人物与背景」，再点「配置 H3 Image」。在应用目录阅读 `SYSTEM-REQUIREMENTS.md#h3-image`，用 `node setup-windows.mjs -CheckOnly -IncludeH3Image` 只读检查现有 ComfyUI，核对 `MiniMaxH3ImageConditioning` 节点和 `model-manifest.json` 中标有 `optional=h3-image` 的三项。接口离线或未检查不能当作缺失。说明缺项、授权与磁盘占用；下载和生成分别征得同意。
 
 ## Production · 制作
+
+- `voiceRef` is a 4–15 s sample for voice synthesis. If the user recorded the actual lines, provide each finished take as `scenes[i].audio` (2–14.8 s per talking segment). A submitted file alone is not consent or listening approval.
+- `voiceRef` 是用于合成声音的 4–15 秒音色样本。用户已按台词录好配音时，把每段成片录音交给 `scenes[i].audio`（每段口播 2–14.8 秒）。提供文件不等于授权或试听通过。
+
+**Before you spend time rendering / 生成前**
+
+1. For scripted and free presenter-only videos, new projects default to `orientation:"wide"` (16:9, 1280×720). Use `landscape` for original 4:3 and `portrait` for 9:16. Respect saved choices. Check `capabilities.talkFormats:1`; don't imply an old server can deliver widescreen. Wide preserves full height with soft side fill. Only for an explicitly chosen full bleed, check the head and hands first: `wideCropTop` is the even top offset (0–192 px) of a fixed 1024×576 crop. Slides and explainers use their own guide defaults.
+2. After the user accepts a new portrait, pass the completed portrait inspection's `createDefaults` (including `portraitDraft`, `anchorAsset` and `stage`) into `create` with the actual approvals. This continues that draft. Do not use this shortcut for an unrelated existing portrait. If the revision changed, inspect before proceeding. If mic placement was estimated from the outline, ask the user to check it, not to interpret a detector name.
+3. Text duration is an estimate. Audition the unchanged text first. If measured audio is too long, offer to split at a natural pause; never delete words without permission. When editing, retain valid gestures, re-anchor invalid phrases and check the result. Only use `cues:[]` to intentionally clear gestures.
+4. Read `production` from `inspect` and the final `report`. Check actual framing, portrait, gestures and timing, approved tracks, first/last frames and reuse against the brief. Resolve discrepancies before rendering. Summarize in plain language alongside the relevant review; don't add extra confirmations for unchanged choices. Example: “This take is 10.7 s. Listen below. If it sounds right, I’ll use this voice and the approved portrait for the widescreen video. Use it or try another take?”
+
+1. 稿件口播和自由编排的纯口播新建默认宽屏 16:9，原幅 4:3 和竖屏 9:16 按需选，已有项目和栏目沿用原选择。宽屏默认保留完整人物，两侧虚化延展；用户要求满幅时先核对头顶、肩膀、手势，再指定固定裁切位置。旧服务不支持时说明要空闲重启，不偷偷改画幅。
+2. 本次新做的定妆照经用户确认后，把定妆任务检查结果里的 `createDefaults` 和真实确认项传入 `create`，沿用同一个项目。不要拿其他照片的草稿编号接续。若麦克风是按轮廓估位，只提醒用户看看是否遮嘴。版本冲突先核对。
+3. 文字估时不是硬限制。先按原文试音，按实测决定。超长优先提议在停顿处分段，不擅自删稿。改稿后核对动作；触发词变化时重新定位，明确要清空动作才传空数组。
+4. 先从检查结果和最终预检的 `production` 核对画幅、定妆、实际动作时机、已采用音轨、首尾帧和复用方式；与约定不符先解决。结合已有验收简短说明，不重复要求确认。例如：「这条配音 10.7 秒，请听一下。满意的话，就用这条声音和刚才确认的定妆照做宽屏视频。采用这条，还是再试一条？」
+
 - `create` requires real project rights and portrait approval; never infer these from files. For a script supply script or scenes. For a deck create first with deck and mode, then `apply` with page, exact 4–110 character quote from that page, and text for each scene. Narrate only the words to speak. Put gestures in cues, graphics in title/body, not in speech. Keep scenes short, normally 5–12 seconds.
 - Read each result's projectId and newest rev. For writes use that rev, not the job's original rev. Run `voices` if needed. Poll `inspect` with projectId and jobId until done. Present the candidate files for listening. Only after explicit review use `approve` with the precise scene/asset pairs, jobId for a generated batch and listened:true. Never fake a review. If a decision is needed, stop and preserve the IDs.
 - Run `report`, then `render` if authorized and ready. For long projects check a single short take first (scene is 1-based). Inspect progress at intervals, not a tight loop. No blind resubmissions: on an uncertain response, stale revision, failure or review state inspect first. Don't force regeneration or send media off device. Deliver the returned MP4 path with duration, outstanding review and any limitations.

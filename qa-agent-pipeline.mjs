@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn,execFileSync} from 'node:child_process';
-import {mkdtemp,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,extname} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {pipeline} from './agent-pipeline.mjs';
-import {normalizePlan,videoPrompt,VIDEO_PROMPT} from './profile.mjs';
+import {normalizePlan,videoPrompt,VIDEO_PROMPT,PROFILE} from './profile.mjs';
 import {PRESENTATION_MODES} from './dist/presentation-options.js';
+import {validate} from './agent-contract.mjs';
+import {openProjectStore} from './project-store.mjs';
 
 const jobId='j-'+('e'.repeat(16)),pid='p-'+('f'.repeat(24)),voice='a-'+('5'.repeat(16))+'.wav';
 const anchor='a-'+('b'.repeat(16))+'.png',recording='a-'+('c'.repeat(16))+'.wav';
@@ -127,6 +129,104 @@ test('photo-to-portrait is always an unapproved cutout with explicit consent; st
   await assert.rejects(run('create',{...create,anchor:'second.png'}),/exactly one/u);
   await run('create',create);
   assert.equal(f.p.draft.anchorApprovedMethod,'cutout');
+});
+
+test('Agent portrait receipt can promote only the matching unedited project once',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'agent portrait handoff '));
+  const store=await openProjectStore(dir,PROFILE.id);
+  let job;
+  const statusFile=async id=>{assert.equal(id,jobId);return job;};
+  const ctx={lang:'zh',asset:async()=>anchor,portraitDraft:()=>1,backdrops:()=>1,deskRig:()=>1,talkFormats:()=>1,
+    api:async(route,body)=>{
+      if(route==='projects')return store.create(body);
+      if(route==='anchor/check')return {width:1536,height:1152};
+      if(route==='backdrops')return {asset:'a-1234567890abcdef.webp'};
+      if(route==='jobs')return job={id:jobId,projectId:body.projectId,kind:body.kind,status:'done',
+        anchorMethod:body.anchorMethod,anchorStage:body.plan.stage,framing:body.framing,asset:anchor};
+      if(route.startsWith('jobs?project='))return {items:[job],total:1};
+      if(route.startsWith('projects/')){
+        const [,id,op]=route.split('/');
+        if(op==='continue-portrait')return store.continuePortrait(id,body,{statusFile,busy:()=>false});
+        return body?store.save(id,body):store.read(id);
+      }
+      throw Error('Unexpected request: '+route);
+    }};
+  const run=(cmd,input)=>{validate(cmd,input);return pipeline(cmd,input,ctx);};
+  const prepare=async()=>{
+    const task=await run('portrait',{consent:true,photo:'source.png',backdropId:'creator',shot:'wide'});
+    const result=await run('inspect',{projectId:task.projectId,jobId});
+    assert.equal(result.production,undefined);
+    assert.equal(result.portraitDraft.jobId,task.jobId);
+    assert.equal(result.portraitDraft.rev,task.rev);
+    return {consent:true,anchorApproved:true,type:'manuscript',title:'New talk',anchorAsset:result.anchorAsset,
+      stage:result.stage,portraitDraft:result.portraitDraft,scenes:[{text:zh}]};
+  };
+  const input=await prepare();
+  for(const change of [{anchorAsset:'a-0123456789abcdef.png'},{stage:'plain'},{anchorApproved:false},{consent:false}])
+    await assert.rejects(run('create',{...input,...change}));
+  const responses=await Promise.allSettled([run('create',input),run('create',input)]);
+  assert.equal(responses.filter(x=>x.status==='fulfilled').length,1);
+  assert.equal((await store.list()).length,1);
+  const id=input.portraitDraft.projectId,p=await store.read(id);
+  assert.equal(p.type,'manuscript');assert.equal(p.draft.photo,anchor);
+  assert.equal(p.draft.anchorApprovedShot,'wide');assert.equal(p.draft.backdropId,'creator');
+  assert.equal(p.draft.stillTasks.anchor.status,'done');
+  assert.equal(p.draft.agentPortraitDraft,undefined);assert.equal(p.draft.voiceApproved,false);
+  assert.equal((await run('inspect',{projectId:id,jobId})).portraitDraft,undefined);
+  await assert.rejects(run('create',input));
+  const second=await prepare(),current=await store.read(second.portraitDraft.projectId);
+  await store.save(current.id,{rev:current.rev,draft:{...current.draft,title:'Newer browser edit'}});
+  await assert.rejects(run('create',second));
+  assert.equal((await store.read(current.id)).draft.title,'Newer browser edit');
+  const saved=await prepare();
+  await store.history(saved.portraitDraft.projectId,{action:'save',rev:saved.portraitDraft.rev,label:'Original'});
+  await assert.rejects(run('create',saved));
+  assert.equal((await store.read(saved.portraitDraft.projectId)).type,'free');
+});
+
+test('talk formats, timing and review summaries are localised and never convert an estimate into approval',async()=>{
+  for(const lang of ['zh','en']){
+    const f=fixture(),ctx={...f.ctx,lang,talkFormats:()=>1};
+    const line={text:'这是一条超过常规预估时长的口播稿件。'.repeat(5),cues:[{when:'opening',kind:'palm'},{when:'closing',kind:'nod'}]};
+    const run=(cmd,input)=>{validate(cmd,input);return pipeline(cmd,input,ctx);};
+    const p=await run('create',{...basic,scenes:[line]});
+    assert.ok(p.scenes[0].estimate>PROFILE.maxSeconds);
+    assert.equal(p.scenes[0].text,line.text);
+    assert.equal(p.production.output.aspect,'16:9');
+    assert.equal(p.production.portrait.method,'import');
+    assert.equal(p.production.scenes[0].audio.approved,false);
+    assert.equal(p.production.scenes[0].frames,'pending');
+    assert.equal(/\p{Script=Han}/u.test(p.production.timingNote),lang==='zh');
+    const v=await run('voices',ref(p));
+    const recorded=f.job.tracks['01'];
+    f.job.tracks['01']={...recorded,seconds:16,alignedSeconds:null};
+    const over=await run('inspect',{projectId:p.projectId,jobId});
+    assert.equal(over.next,'review');
+    assert.match(over.warning,lang==='zh'?/实测/u:/measured/u);
+    f.job.tracks['01']=recorded;
+    const a=await run('approve',{...ref(v),jobId,listened:true,tracks:[{scene:1,asset:voice}]});
+    const result=await run('report',ref(a));
+    assert.equal(result.ready,true);
+    assert.equal(result.production.scenes[0].audio.measuredSeconds,5);
+    assert.equal(result.production.scenes[0].audio.asset,voice);
+    const ctx2={...ctx,api:(route,body)=>route==='production/report'?
+      {rows:[{errors:[],seconds:5,fallback:true}],problems:[]}:ctx.api(route,body)};
+    assert.equal((await pipeline('report',ref(a),ctx2)).production.scenes[0].frames,'fallback');
+    const still=await run('inspect',{projectId:a.projectId});
+    assert.deepEqual(still.production.scenes[0].gestures.map(c=>c.when),['opening','closing']);
+    for(const type of ['free','manuscript']){
+      for(const [orientation,aspect] of [['landscape','4:3'],['wide','16:9'],['portrait','9:16']]){
+        const request={...basic,type,orientation,...(orientation==='wide'?{wideCropTop:0}:{})};
+        const created=await run('create',request);
+        assert.equal(created.production.output.aspect,aspect);
+        if(orientation==='wide')assert.equal(normalizePlan(f.p.draft).wideCropTop,0);
+      }
+    }
+    for(const wideCropTop of [1,-2,194])assert.throws(()=>validate('create',{...basic,wideCropTop}));
+    await assert.rejects(run('create',{...basic,orientation:'portrait',wideCropTop:0}));
+    await assert.rejects(pipeline('create',basic,{...ctx,talkFormats:()=>0,asset:async()=>assert.fail('uploaded before check')}),
+      lang==='zh'?/重启/u:/Restart/u);
+  }
 });
 
 test('built-in backgrounds use only the cutout job, preserve the selection and still need review',async()=>{
@@ -358,6 +458,31 @@ test('headless create → uploaded narration review → preflight → real graph
     cwd:import.meta.dirname,env:{...process.env,AVATAR_STUDIO_PORT:new URL(address).port,AVATAR_STUDIO_DATA:dir},
     windowsHide:true,encoding:'utf8',input:JSON.stringify(input),timeout:15000}));
   const done=cli('inspect',{...query,ui:'en'});
+  assert.equal(done.production.scenes[0].frames,'none');
+  const capabilities=cli('capabilities',{ui:'zh'});
+  assert.equal(capabilities.portraitDraft,1);assert.equal(capabilities.talkFormats,1);
+  // Simulate only the GPU portrait result. Assignment, draft save, CLI
+  // inspection, handoff and the library use the real isolated HTTP service.
+  const handoff=await pipeline('portrait',{consent:true,photo:'anchor.png'},{
+    ...ctx,portraitDraft:()=>1,api:async(route,b)=>{
+      if(route!=='jobs')return api(route,b);
+      const receipt={id:jobId,projectId:b.projectId,kind:'anchor',status:'done',created:new Date().toISOString(),
+        anchorMethod:'cutout',anchorStage:b.plan.stage,framing:b.framing,asset:b.photo};
+      const jobDir=join(dir,'jobs',jobId);
+      await mkdir(jobDir);
+      await writeFile(join(jobDir,'status.json'),JSON.stringify(receipt));
+      return receipt;
+    }
+  });
+  const reviewed=cli('inspect',{projectId:handoff.projectId,jobId:handoff.jobId});
+  assert.equal(reviewed.createDefaults.stage,'plain');
+  assert.equal(reviewed.createDefaults.anchorApproved,undefined);
+  const continued=cli('create',{...reviewed.createDefaults,type:'manuscript',title:'Presenter',
+    consent:true,anchorApproved:true,orientation:'wide',scenes:[{text:en}]});
+  assert.equal(continued.projectId,handoff.projectId);
+  assert.equal(continued.production.portrait.method,'cutout');
+  assert.equal(continued.type,'manuscript');
+  assert.equal((await api('projects')).filter(p=>p.title==='Presenter'||p.title==='定妆草稿').length,1);
   const progress=cli('progress',{...query,ui:'en'});
   assert.deepEqual(progress.tasks,[]);
   assert.deepEqual(progress.recent,[done.progress]);
@@ -388,5 +513,9 @@ test('headless create → uploaded narration review → preflight → real graph
   assert.equal(talk.next,'approve');
   assert.equal(talk.tracks[0].file,join(dir,'assets',talk.tracks[0].asset));
   const adopted=cli('approve',{...ref(talk),tracks:talk.tracks.map(({asset,scene})=>({asset,scene})),listened:true});
-  assert.equal(cli('report',ref(adopted)).ready,true);
+  const preflight=cli('report',ref(adopted));
+  assert.equal(preflight.ready,true);
+  assert.equal(preflight.production.output.aspect,'16:9');
+  assert.equal(preflight.production.scenes[0].frames,'both');
+  assert.equal(preflight.production.scenes[0].audio.measuredSeconds,3);
 });

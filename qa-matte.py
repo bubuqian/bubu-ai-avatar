@@ -6,9 +6,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 from matte import SIZE, compose, load_rgba
+from desk_foreground import _detector, _face
 
 
 def synthetic():
@@ -33,6 +35,35 @@ def rim_portrait():
 
 
 class MatteTests(unittest.TestCase):
+    def test_face_falls_back_to_configured_qc_if_local_cascade_unavailable(self):
+        fg = synthetic()
+        gray = fg.convert("L")
+        gray.thumbnail((840, 1000))
+        with patch("desk_foreground.detect", side_effect=AttributeError("CascadeClassifier")):
+            with patch("desk_foreground.subprocess.run") as call:
+                self.assertEqual(_detector(gray, "relative/python.exe"), ([], "unavailable"))
+                call.assert_not_called()
+                with patch.object(sys, "executable", "another-runtime"):
+                    call.return_value.stdout = b"[[220,170,210,210]]"
+                    faces, method = _detector(gray, str(Path(__file__).absolute()))
+                    if sys.platform == "win32":
+                        # A script must not be accepted as a Windows executable.
+                        self.assertEqual(method, "unavailable")
+                        faces, method = _detector(gray, self.runtime)
+                    self.assertEqual(method, "qc")
+                    self.assertEqual(_face(fg, (150,125,650,1100), gray, faces)[-1], "face")
+                    self.assertEqual(call.call_args.kwargs["input"], gray.tobytes())
+                    self.assertNotIn("shell", call.call_args.kwargs)
+                    call.return_value.stdout = b"[[1,2,-1,4]]"
+                    self.assertEqual(_detector(gray, self.runtime), ([], "unavailable"))
+                    call.side_effect = subprocess.TimeoutExpired("python", 12)
+                    self.assertEqual(_detector(gray, self.runtime), ([], "unavailable"))
+        with patch("desk_foreground.detect", return_value=[]), patch("desk_foreground.subprocess.run") as call:
+            self.assertEqual(_detector(gray, self.runtime), ([], "matte"))
+            call.assert_not_called()
+
+    runtime = sys.executable
+
     def test_compose_places_people_and_preserves_bottom(self):
         source = synthetic()
         left, l = compose(source, None, "green", "medium", "left")

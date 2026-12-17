@@ -4,21 +4,61 @@ import {execFile} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {captionLines} from './render-text.mjs';
-import {captureContext,matchingTrack,captionIssue,toSrt} from './dist/caption-tools.js';
+import {captureContext,matchingTrack,captionIssue,fitsCaption,toSrt} from './dist/caption-tools.js';
 
 const run=promisify(execFile);
 const invalid=()=>Object.assign(Error('字幕时间重叠、越界或文字过长，请重新对齐。'),{uiId:'captions.invalid'});
 const ms=t=>Math.round(1000*t);
 
-// Preserve the approved proportional fallback exactly for existing projects.
-export function proportionalCues(text,portrait,seconds){
+export const AUTO_CAPTION_VERSION=2;
+const minReadSeconds=.9;
+
+// Keep the existing timestamps at both ends of a merged cue. Joining by
+// source offsets preserves the spaces in English without inserting any in CJK.
+// Prefer reading a list together, and avoid joining across complete sentences.
+function groupShortCues(text,portrait,cues,minRead){
+  if(cues.length<2)return cues;
+  const source=text.trim().replace(/\s+/gu,' '),offsets=[];
+  let pos=0;
+  for(const cue of cues){
+    const start=source.indexOf(cue.text,pos);
+    if(start<0||source.slice(pos,start).trim())return cues;
+    pos=start+cue.text.length;
+    offsets.push({start,end:pos});
+  }
+  // A locally attractive merge can strand a short word at the end of a
+  // line. Compare all groups that fit the same budget as the caption editor.
+  const best=new Array(cues.length+1);
+  best[cues.length]={cost:0};
+  for(let i=cues.length-1;i>=0;i--){
+    let joins=0;
+    for(let j=i;j<cues.length;j++){
+      const line=source.slice(offsets[i].start,offsets[j].end);
+      if(!fitsCaption(line,portrait)&&j>i)break;
+      const start=cues[i].start,end=cues[j].end;
+      const list=/、$/u.test(line);
+      // Removing a flash matters more than respecting a list or phrase break.
+      const cost=joins+best[j+1].cost+(end-start<minRead?12:0)+(list?4:0);
+      if(!best[i]||cost<best[i].cost)best[i]={cost,next:j+1,cue:{start,end,text:line}};
+      joins+=list?0:/[。！？.!?][”’）】》"')]*$/u.test(line)?6:1;
+    }
+  }
+  const groups=[];
+  for(let i=0;i<cues.length;i=best[i].next)groups.push(best[i].cue);
+  return groups;
+}
+
+export function proportionalCues(text,portrait,seconds,version=AUTO_CAPTION_VERSION){
   const lines=captionLines(text,portrait?16:22),total=lines.reduce((n,s)=>n+[...s].length,0);
   let at=0;
-  return lines.map(text=>{
+  const cues=lines.map(text=>{
     const start=at;
     at+=seconds*[...text].length/total;
     return {start,end:at,text};
   });
+  if(version!==AUTO_CAPTION_VERSION||!cues.length)return cues;
+  cues.at(-1).end=seconds;
+  return groupShortCues(text,portrait,cues,minReadSeconds);
 }
 
 export function normalizeCaptions(track,scene,portrait=false,{optional=false}={}){
@@ -36,7 +76,8 @@ export function normalizeCaptions(track,scene,portrait=false,{optional=false}={}
 export function renderedCaptions(scene,portrait,seconds){
   const track=normalizeCaptions(scene.captionTrack,scene,portrait);
   if(!track)return {style:['warm','contrast'].includes(scene.autoCaptionStyle)?scene.autoCaptionStyle:'classic',
-    cues:proportionalCues(scene.text,portrait,seconds)};
+    // Saved production snapshots with numbered scenes predate grouping.
+    cues:proportionalCues(scene.text,portrait,seconds,scene.autoCaptionVersion??(scene.id?1:AUTO_CAPTION_VERSION))};
   // Aligned audio can be longer than the original track because of tail padding.
   if(track.durationMs>ms(seconds))throw invalid();
   return {style:track.style,cues:track.cues.map(c=>({...c,start:c.start/1000,end:c.end/1000}))};
@@ -75,7 +116,8 @@ function pauseCuts(weights,windows){
   const minLength=Math.min(100,Math.floor(duration/weights.length));
   if(minLength<50||active<100)throw invalid();
   const cuts=[windows[0].start];
-  let count=0,snaps=0;
+  let count=0;
+  const snaps=new Set();
   for(let i=0;i<weights.length-1;i++){
     count+=weights[i];
     const target=active*count/total;
@@ -93,25 +135,29 @@ function pauseCuts(weights,windows){
     }
     const low=cuts.at(-1)+minLength,high=windows.at(-1).end-minLength*(weights.length-i-1);
     const cut=Math.min(high,Math.max(low,Math.round(snap??linear)));
-    if(snap!==null&&cut===Math.round(snap))snaps++;
+    if(snap!==null&&cut===Math.round(snap))snaps.add(cut);
     cuts.push(cut);
   }
   cuts.push(windows.at(-1).end);
   return {cuts,snaps};
 }
 
-export function trackFromPcm(pcm,context){
+export function trackFromPcm(pcm,context,reviewed){
   if(!Buffer.isBuffer(pcm)||!pcm.length||pcm.length%2||pcm.length>15*96000||
     !context.text||context.text.length>240||!context.audio)throw invalid();
   const durationMs=Math.round(pcm.length/96);
   const windows=speechWindows(pcm,durationMs);
-  const lines=captionLines(context.text,context.portrait?16:22);
+  // Re-align only the timings of a reviewed track. Its line boundaries and
+  // optional translations belong together, even when the default has changed.
+  const prior=normalizeCaptions(reviewed,context,context.portrait,{optional:true});
+  const lines=prior?prior.cues.map(c=>c.text):captionLines(context.text,context.portrait?16:22);
   if(!windows.length||!lines.length||lines.length>64)throw invalid();
   const {cuts,snaps}=pauseCuts(lines.map(s=>[...s].length),windows);
-  const cues=lines.map((text,i)=>({start:cuts[i],end:cuts[i+1],text}));
-  const track={v:1,...context,style:'classic',durationMs,cues};
+  const timed=lines.map((text,i)=>({...prior?.cues[i],text,start:cuts[i],end:cuts[i+1]}));
+  const cues=prior?timed:groupShortCues(context.text,context.portrait,timed,ms(minReadSeconds));
+  const track={v:1,...context,style:prior?.style??'classic',durationMs,cues};
   if(captionIssue(track))throw invalid();
-  return {track,snaps};
+  return {track,snaps:cues.filter(c=>snaps.has(c.start)).length};
 }
 
 export async function alignCaptions(audioPath,body){
@@ -124,7 +170,7 @@ export async function alignCaptions(audioPath,body){
     '-t',String(PROFILE.maxSeconds+1),'-ar','48000','-ac','1','-f','s16le','pipe:1'
   ],{encoding:'buffer',windowsHide:true,timeout:20000,maxBuffer:2*1024*1024});
   framePlan(stdout.length/2);
-  return trackFromPcm(stdout,context);
+  return trackFromPcm(stdout,context,body.reviewed);
 }
 
 // Always read the saved timings from the requested render, not mutable editor state.

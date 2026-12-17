@@ -39,7 +39,7 @@ export function planExplainer(raw){
   })};
 }
 
-export function validateExplainerStoryboard(raw){
+export function validateExplainerStoryboard(raw,{planning=false}={}){
   const limits=MANUSCRIPT_PROFILE;
   if(raw?.version!==EXPLAINER_VERSION||!Array.isArray(raw.scenes)||!raw.scenes.length||raw.scenes.length>limits.maxScenes){
     throw Error(`知识讲解分镜版本无效，或片段数量不在 1–${limits.maxScenes} 之间`);
@@ -48,8 +48,9 @@ export function validateExplainerStoryboard(raw){
     const name=`片段 ${i+1}`;
     if(!kinds.has(scene?.kind)||!['zh','en'].includes(scene.language))throw Error(`${name}：请选择支持的画面形式和播讲语言`);
     const text=boundedText(scene.text,limits.maxSceneChars,`${name}台词`);
-    const duration=estimateSeconds(text);
-    if(!spoken(text)||duration>limits.estimatedMaxSeconds)throw Error(`${name}：请填写台词，过长时按自然停顿拆分`);
+    // Keep automatic planning conservative, but don't reject a user's script
+    // before they can hear or supply their own recording.
+    if(!spoken(text)||planning&&estimateSeconds(text)>limits.estimatedMaxSeconds)throw Error(name+'：请填写台词，过长时按自然停顿拆分');
     const title=boundedText(scene.title,EXPLAINER_LIMITS.title,`${name}画面标题`,{singleLine:true});
     const body=boundedText(scene.body,EXPLAINER_LIMITS.body,`${name}画面说明`,{singleLine:true});
     const source=boundedText(scene.source,EXPLAINER_LIMITS.source,`${name}依据`,{singleLine:true,allowAngle:true});

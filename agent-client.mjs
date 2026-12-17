@@ -30,13 +30,15 @@ export function client(lang='en'){
    return result;
  }
  const api=(route,...args)=>['director/preview','director/submit'].includes(route)?request('/api/'+route,args[0],{},1200000):request('/api/'+route,...args);
- let nativeVersion=0,serverVersion=null,visualTemplates=0,themePackaging=0,backdrops=0,deskRig=0;
+ let nativeVersion=0,serverVersion=null,visualTemplates=0,themePackaging=0,backdrops=0,deskRig=0,talkFormats=0,portraitDraft=0;
  async function identity(){
    nativeVersion=0;
    visualTemplates=0;
    themePackaging=0;
    backdrops=0;
    deskRig=0;
+   talkFormats=0;
+   portraitDraft=0;
    serverVersion=null;
    let info;
    try{info=await api('agent/identity',undefined,{},2400)}
@@ -50,6 +52,8 @@ export function client(lang='en'){
    themePackaging=info.themePackaging===1?1:0;
    backdrops=info.backdrops===1?1:0;
    deskRig=backdrops===1&&info.deskRig===1?1:0;
+   talkFormats=info.talkFormats===1?1:0;
+   portraitDraft=info.portraitDraft===1?1:0;
    serverVersion=typeof info.releaseVersion==='string'?info.releaseVersion:null;
    return true;
  }
@@ -104,5 +108,6 @@ export function client(lang='en'){
  return {api,lang,base,root,identity,start,asset:async p=>(await upload(p)).asset,deck:(id,p)=>upload(p,id),
    html:p=>upload(p,null,true),readArt:p=>upload(p,null,true,true),nativeVersion:()=>nativeVersion,serverVersion:()=>serverVersion,
    visualTemplates:()=>visualTemplates,themePackaging:()=>themePackaging,backdrops:()=>backdrops,deskRig:()=>deskRig,saveSrt,
+   talkFormats:()=>talkFormats,portraitDraft:()=>portraitDraft,
    snapshot:id=>request('/media/'+id+'/project.json')};
 }

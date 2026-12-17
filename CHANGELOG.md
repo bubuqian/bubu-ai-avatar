@@ -1,5 +1,11 @@
 # Bubu AI Avatar · 更新日志 / Changelog
 
+## v1.0.0-rc.13 · 2026-12-17
+
+- 新口播默认 16:9，可改原幅或竖屏；保留旧项目画幅。宽屏支持完整人物或预览后裁切。/ New presenter videos default to 16:9 with full height or a previewable crop. Keep 4:3, 9:16 and existing projects.
+- Agent 可接续定妆草稿，核对实际配方，改稿保留有效动作。按录音时长验收，减少自动字幕闪切。/ Agents can continue the portrait draft, inspect the recipe and keep valid gestures across edits. Use measured audio and group short captions.
+- 改进麦克风定位、PDF 依赖检查和双语交互。/ Improved mic placement, optional PDF setup and bilingual guidance.
+
 ## v1.0.0-rc.12 · 2026-12-17
 
 - 通用 Skill 可单独从 GitHub 安装或导入。使用当前助手自己的安装方式，不需要为每种客户端单独适配。先找本机程序，确认后记住路径；切换需确认并备份。原来的专用安装、直接 CLI 和 MCP 仍可用。

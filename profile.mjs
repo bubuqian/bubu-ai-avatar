@@ -6,11 +6,11 @@ import {VOICE_OPTIONS,VOICE_DELIVERY_VERSION} from './dist/voice-options.js';
 import {ANCHOR_FRAMING,ANCHOR_STYLES,anchorFramingPrompt,normalizeAnchorStyle} from './dist/anchor-options.js';
 import {PRESENTATION_VERSION,PRESENTATION_COMPOSITION,PRESENTATION_MODES,PRESENTATION_LAYOUTS,GRAPHICS,CORNERS,HORIZONTAL_SPLIT_MODE,presenterSideFor,usesNativeGraphics} from './dist/presentation-options.js';
 import {studioDesign} from './dist/studio-design.js';
-import {MOBILE_OUTPUT,NATIVE_AVATAR,portraitAlignFor,portraitFramingFor} from './dist/output-options.js';
+import {MOBILE_OUTPUT,NATIVE_AVATAR,WIDE_OUTPUT,validWideTop,portraitAlignFor,portraitFramingFor} from './dist/output-options.js';
 import {EXPLAINER_LAYOUTS,EXPLAINER_VERSION} from './dist/explainer-options.js';
 import {parseAnimationClip} from './animation-clip.mjs';
 
-import {normalizeCaptions} from './caption-tools.mjs';
+import {AUTO_CAPTION_VERSION,normalizeCaptions} from './caption-tools.mjs';
 export const PROFILE = Object.freeze({id:'avatar-production@1.0.0', fps:24, sampleRate:48000, ...NATIVE_AVATAR,
   lectureWidth:1280, lectureHeight:720, videoSeed:2211266204, voiceSeed:VOICE_OPTIONS.defaults.seed, voiceOptions:VOICE_OPTIONS, imageSeed:2211264192,
   voiceDeliveryVersion:VOICE_DELIVERY_VERSION, anchorCompositeSeed:1608517464,
@@ -192,6 +192,7 @@ export function normalizePlan(raw){
     const scene={id:String(i+1).padStart(2,'0'),layout,...spokenScene(s,newTake,i,hasVideo),audio:asset(s.audio),avatar,broll,visual:v};
     const autoStyle=raw.showDefaults?.caption??s.autoCaptionStyle;
     if(['warm','contrast'].includes(autoStyle))scene.autoCaptionStyle=autoStyle;
+    if(!raw.videoPromptVersion||!s.id||s.autoCaptionVersion===AUTO_CAPTION_VERSION)scene.autoCaptionVersion=AUTO_CAPTION_VERSION;
     if(s.captionTrack){
       const track=normalizeCaptions(s.captionTrack,scene,portrait,{optional:raw.captions===false});
       if(track)scene.captionTrack=track;
@@ -230,6 +231,13 @@ export function normalizePlan(raw){
     project.presentationComposition=PRESENTATION_COMPOSITION;
   }
   if(explainer)project.explainer={version:EXPLAINER_VERSION};
+  if(raw.mode==='talk'&&raw.outputFormat==='wide'){
+    project.outputFormat='wide';project.outputProfile=WIDE_OUTPUT.id;
+    if(raw.wideCropTop!==undefined){
+      if(!validWideTop(raw.wideCropTop))throw Error('宽屏裁切位置无效 / Invalid widescreen crop offset');
+      project.wideCropTop=raw.wideCropTop;
+    }
+  }
   if(portrait){
     project.outputFormat='portrait';project.outputProfile=MOBILE_OUTPUT.id;
     if(raw.mode==='talk'){project.portraitAlign=portraitAlignFor(raw);project.portraitFraming=portraitFramingFor(raw);}

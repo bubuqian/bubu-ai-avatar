@@ -1,3 +1,13 @@
+// A planning hint, not a limit. The editor and the planner should agree even
+// after changing a line. Only the recording can determine render eligibility.
+export function estimateSpeechSeconds(s){
+  const han=(s.match(/\p{Script=Han}/gu)||[]).length;
+  const other=s.replace(/\p{Script=Han}/gu,' ');
+  const words=(other.match(/[\p{L}\p{N}]+(?:[’'.-][\p{L}\p{N}]+)*/gu)||[]).length;
+  const pauses=(s.match(/[，。！？；、：,.!?;:]/gu)||[]).length;
+  return han*.255+words*.43+pauses*.13;
+}
+
 export function voiceContext(scene){
   return {text:String(scene.text??'').trim().replace(/[\u0000-\u001f\u007f]+/gu,' ').replace(/\s+/gu,' '),language:scene.language==='en'?'en':'zh'};
 }

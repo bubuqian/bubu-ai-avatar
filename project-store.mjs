@@ -191,6 +191,33 @@ export async function openProjectStore(dir,profile){
       const at=iso();
       return commit({id,type,created:at,updated:at,archivedAt:null,rev:1,draft:prepared,backup:before});
     });},
+    // Only the pristine, one-use Agent placeholder (create + job receipt)
+    // can change type. Never match a project by title, date, or image hash.
+    continuePortrait(id,{rev,jobId,type,draft},{statusFile,busy}){return serialized(async()=>{
+      const old=await read(id),source=old.draft;
+      const conflict=()=>{throw new ProjectError('定妆草稿已改变或不匹配。请先查看原项目，勿重复新建。 / Portrait draft changed or mismatched. Inspect the original project before retrying.',409);};
+      if(rev!==old.rev||old.rev!==2||old.type!=='free'||old.archivedAt||old.trashedAt||old.backup||busy()||
+        source.agentPortraitDraft!==true||source.consent!==true||source.anchorApproved||source.anchor||
+        source.scenes.length!==1||source.scenes[0].text!==''||source.anchorMethod!=='cutout'||
+        typeof jobId!=='string'||!jobKey.test(jobId)||source.stillTasks?.anchor?.id!==jobId||
+        !hasProjectType(type)||draft?.consent!==true||draft?.anchorApproved!==true||
+        draft?.anchorApprovedMethod!=='cutout'||!posterKey.test(draft?.anchor))conflict();
+      const job=await statusFile(jobId);
+      if(job?.id!==jobId||job.projectId!==id||job.status!=='done'||job.reviewRejected||job.kind!=='anchor'||
+        job.anchorMethod!=='cutout'||job.asset!==draft.anchor||job.anchorStage!==draft.stage||
+        draft.stage!==source.stage||draft.deckWork?.mode==='vertical'&&job.framing?.position!=='center')conflict();
+      // Never orphan manual checkpoints by changing their owner's type.
+      if((await history.run(id,{action:'list',rev})).total||busy())conflict();
+      const next=editorDraft(draft,type,profile);
+      for(const key of ['photo','anchorFraming','anchorMethod','draftStage','backgroundMode','backdropId','backgroundUpload'])
+        if(source[key]!==undefined)next[key]=source[key];
+      delete next.agentPortraitDraft;
+      next.anchorTab='existing';
+      next.stillTasks={anchor:{...source.stillTasks.anchor,status:'done'}};
+      next.anchorApprovedPosition=job.framing?.position||source.anchorFraming?.position;
+      next.anchorApprovedShot=job.framing?.shot||source.anchorFraming?.shot;
+      return commit({...old,type,rev:old.rev+1,updated:iso(),draft:next});
+    });},
     save(id,{rev,draft,backup}){return serialized(async()=>{
       const old=await read(id);
       if(old.trashedAt)throw new ProjectError('项目已移入回收站，请先恢复',409);

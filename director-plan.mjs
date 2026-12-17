@@ -56,7 +56,7 @@ export async function directPlan(raw,turn=directorTurn){
     try{
       const out=parseTurn(response);
       const concept=field(out.concept,600);
-      const plan=validateExplainerStoryboard({version:EXPLAINER_VERSION,scenes:out.scenes.map(s=>({...s,language}))});
+      const plan=validateExplainerStoryboard({version:EXPLAINER_VERSION,scenes:out.scenes.map(s=>({...s,language}))},{planning:true});
       if(!concept||!plan.scenes.some(s=>s.kind!=='host'))throw Error('Missing concept or a custom visual');
       if(script&&!preservesScript(script,plan.scenes))throw Error('Preserve the supplied script exactly, verbatim.');
       const duration=estimateSeconds(plan.scenes.map(s=>s.text).join(' '));

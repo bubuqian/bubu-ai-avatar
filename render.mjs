@@ -8,7 +8,7 @@ import {framePlan,PROFILE,withTailAnchor} from './profile.mjs';
 import {deckComposition,deckCompositionV2,graphicTake,studioOverlay} from './presentation-render.mjs';
 import {layoutFor} from './presentation-layout.mjs';
 import {PRESENTATION_COMPOSITION,PREVIOUS_PRESENTATION_COMPOSITION,presenterSideFor,overlayNoSpace,usesNativeGraphics,isCollectionStyle} from './dist/presentation-options.js';
-import {MOBILE_OUTPUT,VERTICAL_DECK,portraitCrop} from './dist/output-options.js';
+import {MOBILE_OUTPUT,VERTICAL_DECK,NATIVE_AVATAR,WIDE_OUTPUT,WIDE_CROP_HEIGHT,validWideTop,portraitCrop} from './dist/output-options.js';
 import {renderMotionLayer} from './studio-motion.mjs';
 import {editorialLayer} from './editorial-render.mjs';
 import {EXPLAINER_VERSION} from './dist/explainer-options.js';
@@ -89,7 +89,10 @@ export function ass(scene,project,w,h,seconds,layout,themeBand=false){
   const font=process.env.AVATAR_FONT||'Microsoft YaHei UI';
   return `[Script Info]\nScriptType: v4.00+\nPlayResX: ${w}\nPlayResY: ${h}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Studio,${font},28,&H00FFFFFF,&H00FFFFFF,&H601D1C24,&H40000000,0,0,0,0,100,100,0,0,1,1,0,7,24,24,24,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${rows.join('\n')}\n`;
 }
-export const sizeFor=(mode,format)=>format==='portrait'?[MOBILE_OUTPUT.width,MOBILE_OUTPUT.height]:mode==='talk'?[1024,768]:[1280,720];
+export function sizeFor(mode,format){
+  const size=format==='portrait'?MOBILE_OUTPUT:mode==='talk'&&format!=='wide'?NATIVE_AVATAR:WIDE_OUTPUT;
+  return [size.width,size.height];
+}
 // Compute the composition after HTML capture. The source graphic remains on
 // the scene for provenance and editing, but it must not render a second time.
 export function compositionPlan(scene,project){
@@ -167,6 +170,18 @@ export async function renderScene(cwd,scene,project,timing,{output,anchorFrame,l
   else if(project.mode==='talk'&&project.outputFormat==='portrait'){
     const crop=portraitCrop(project.portraitAlign,project.portraitFraming);
     filter=`[1:v]fps=24,trim=end_frame=${frames},setpts=PTS-STARTPTS,crop=${crop.width}:${crop.height}:${crop.left}:${crop.top},scale=${w}:${h}:flags=lanczos,setsar=1,subtitles=${txt},format=yuv420p[v]`;
+  }
+  else if(project.mode==='talk'&&project.outputFormat==='wide'){
+    const start=`[1:v]fps=24,trim=end_frame=${frames},setpts=PTS-STARTPTS`;
+    if(project.wideCropTop!==undefined){
+      if(!validWideTop(project.wideCropTop))throw Error('宽屏裁切位置无效 / Invalid widescreen crop offset');
+      filter=`${start},crop=iw:${WIDE_CROP_HEIGHT}:0:${project.wideCropTop},scale=${w}:${h}:flags=lanczos,setsar=1,subtitles=${txt},format=yuv420p[v]`;
+    }else{
+      // The sharp layer always retains the whole frame. Blur the background
+      // only, before the overlay, and burn captions once on the final canvas.
+      filter=`${start},split[plate][host];[plate]scale=${w}:-2,crop=${w}:${h},setsar=1,gblur=sigma=30:steps=2[soft];`+
+        `[host]scale=-2:${h}:flags=lanczos,setsar=1[sharp];[soft][sharp]overlay=(W-w)/2:0:shortest=1,subtitles=${txt},format=yuv420p[v]`;
+    }
   }
   else if(project.mode==='talk')filter=`[1:v]${fitted(w,h)},subtitles=${txt},format=yuv420p[v]`;
   else if(scene.layout==='key'){

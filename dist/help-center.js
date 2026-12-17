@@ -26,7 +26,7 @@ function mini(mode){
 const names={
   none:['只有选题','Just a topic'],script:['已写好的讲稿','A finished script'],notes:['笔记或研究报告','Notes or a report'],
   deck:['汇报 PPT 或其他演示文稿','A slide deck or presentation'],clips:['现成视频或动画','Existing videos or animations'],
-  portrait:['竖屏','Portrait'],landscape:['横屏','Landscape'],talk:['纯人物口播','Presenter only'],
+  wide:['宽屏 16:9','Widescreen 16:9'],portrait:['竖屏 9:16','Portrait 9:16'],landscape:['原幅 4:3','Original 4:3'],talk:['纯人物口播','Presenter only'],
   explain:['边讲边配图','Explanations with visuals'],preserve:['突出幻灯片原页','Keep slides prominent'],
   host:['突出人物','Feature the presenter'],split:['人物与幻灯片各半','Show both equally'],
   dynamic:['原页与人物交替','Vary the layout'],redesign:['把材料重组为动效','Rebuild as motion graphics'],
@@ -46,12 +46,16 @@ function chooser({projectsUI,close}){
   const goal=field('goal',['想做的效果','What you need']);
   const orientation=field('orientation',['画面方向','Orientation']);
   const answer=node('div',null,'help-answer');answer.setAttribute('aria-live','polite');
-  orientation.value='landscape';material.value='script';panel.append(answer);
+  orientation.value='wide';material.value='script';panel.append(answer);
   function evaluate(){
+    const talk=goal.value==='talk'||goal.value==='manual'&&material.value!=='clips';
+    const native=orientation.querySelector('[value="landscape"]');
+    native.hidden=native.disabled=!talk;
+    if(!talk&&orientation.value==='landscape')orientation.value='wide';
     const input={material:material.value,goal:goal.value,orientation:orientation.value,language:uiLanguage()};
     const result=recommend(input),mode=PRESENTATION_MODES[result.mode];
     const title=()=>t('type.'+result.type)+(mode?' · '+uiCopy(mode.label):result.type==='manuscript'?' · '+tr(...names[input.orientation]):'');
-    answer.replaceChildren(node('strong',title),node('p',result.reason));
+    answer.replaceChildren(node('strong',title),node('p',result.reason+(result.createDefaults?' '+result.frame:'')));
     if(mode)answer.append(mini(result.mode));
     if(result.next==='confirm-format'){
       answer.append(node('p',result.notes.join(' '),'help-alert'));
@@ -61,7 +65,7 @@ function chooser({projectsUI,close}){
       ['有原稿可直接粘贴。只有选题？接入 AI 后用「AI 导演」拟稿，或请你的 Agent 代拟。','Paste a script, or start with a topic. Connect AI to draft with AI Director, or ask your own agent to write it.']:
       ['先备好讲稿，或请 Agent 代拟。','Prepare a script first or ask your agent to draft one.']));
     if(!projectsUI.record)answer.append(button(['填入新建表单','Prefill new project'],()=>{
-      close();projectsUI.suggestProject({...result,orientation:input.orientation},()=>tr('已预选：','Selected: ')+title());
+      close();projectsUI.suggestProject(result,()=>tr('已预选：','Selected: ')+title());
     },'primary help-apply'));
     else answer.append(node('p',['在项目库新建时可应用此建议，不会更改当前项目。','Apply this suggestion from Projects. Your current project is unaffected.']));
   }

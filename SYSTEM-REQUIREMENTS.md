@@ -18,6 +18,10 @@
 
 ### Backdrops
 
+**桌面机位与麦克风**：先使用抠图环境的人脸检测器，不兼容时复用已配置的 OpenCV 人脸质检环境。只在本机处理灰度缩略图，不需要额外模型。没有可用检测器或没找到可靠人脸时，仍可按人物轮廓估算位置；请在定妆草稿核对头顶、桌面和麦克风是否遮脸。
+
+**演示文稿**：推荐首次配置时确认安装 Poppler，支持 PDF 页面渲染及文字提取。口播和基础 PPTX 可跳过；需要转换旧版 PPT 或复杂版式时才单独配置转换工具。
+
 **第一次做定妆照，先看原照够不够**
 
 1. **能复用就复用。** 已验收、符合本次构图的 4:3 定妆照可直接用。要换背景时，选「从原照制作 → 保留原照，只换背景」，优先保留原片里的人脸、衣着和姿势。普通照片用 BiRefNet HR；已有透明 PNG 用合成组件即可。
@@ -84,6 +88,10 @@ nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
 **GPU and memory.** Consider CUDA-capable NVIDIA GeForce RTX 40 or 50 series GPUs. For some quantized workflows that offload weights to system RAM, 12–16 GB of dedicated VRAM is a starting point to evaluate, **not a guarantee that the default INT8 workflow will run**. A GPU with 24 GB or more offers more headroom. Do not count shared memory as dedicated VRAM. No universal system RAM minimum has been verified. Offloading more weights generally requires more free RAM. Compare the workflows, precision and drivers in the [H3 local hardware guide](https://github.com/MiniMax-AI/awesome-minimax-h3-integration/blob/main/docs/run-h3-locally.md).
 
 ### Backdrops EN
+
+**Desk and microphone placement**: Uses the matting runtime's face detector first, then the existing OpenCV quality-check runtime if needed. Only a grayscale thumbnail is passed locally; no extra model. If no reliable face is detected, check headroom, desk height and microphone placement in the estimated portrait before approving it.
+
+**Presentations**: Poppler is recommended at first setup for PDF pages and text, with separate approval. It is not needed for presenter videos or basic PPTX. Set up a converter only for legacy PPT or complex layouts as needed.
 
 **Is my source photo suitable?**
 

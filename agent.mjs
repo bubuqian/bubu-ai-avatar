@@ -27,7 +27,7 @@ function portraitGuide(ui){
      '个人 Vlog 可选 creator（autoMic:true）。没有前景桌沿，合成定妆照时按估计嘴位放置独立悬臂麦克风。检查麦克风是否靠近嘴边且不遮脸；视频中不逐帧跟踪。',
      '选景只传 backdropId，不传目录标记；自备场景改传 background 本机图片路径。需要新场景时，优先只生成无人空景再合成。未单独获准，不得向云端发送素材。',
      '重绘可能改变长相，仅在必须换装、改姿势或原照无法满足构图时才建议。先告知风险并征得同意，再用原照一次生成，不要反复重绘。portrait 本身仅抠图合成。',
-     '先确认肖像和素材授权，再传 consent:true。用 inspect 展示草稿，用户验收后才能把 anchorAsset 和 stage 传给 create。'
+     '先确认肖像和素材授权，再传 consent:true。用 inspect 展示草稿，用户验收后才能把 anchorAsset 和 stage 传给 create。如有 portraitDraft，原样传回以接续同一项目。'
    ]:[
      'Reuse a suitable approved portrait. For a new one prefer a local cutout of the original. Never redraw the person just to change a background.',
      'Check the framing first. If only a head is visible but a torso is needed, ask for a better photo or agree on a supported tighter crop. Cutout cannot invent missing anatomy.',
@@ -35,7 +35,7 @@ function portraitGuide(ui){
      'For a personal vlog, try creator (autoMic:true). There is no desk edge in front. The cutout places a separate boom mic near the estimated mouth position in the still. Check that it is close without covering the face. It does not track the presenter through the video.',
      'Pass the selected backdropId, not the catalog flags. For a custom scene, use a local background path instead. If needed, generate only the empty background first. Never send media to a cloud service without separate permission.',
      'Only suggest redrawing for a necessary wardrobe or pose change, or if framing is otherwise impossible. Warn about likeness drift and get approval before a single pass from the original. The portrait command only composites.',
-     'Confirm asset rights before consent:true. Show the draft via inspect. Use anchorAsset and stage with create only after the user approves.'
+     'Confirm asset rights before consent:true. Show the draft via inspect. Use anchorAsset and stage with create only after the user approves. Return portraitDraft unchanged when available to continue in the same project.'
    ]};
 }
 function themeGuide(ui){
@@ -86,6 +86,7 @@ async function execute(cmd,input){
  if(cmd==='start')return ctx.start();
  const running=await ctx.identity();
  if(cmd==='capabilities')return {...capabilities(lang,running,ctx.nativeVersion()),
+   talkFormats:ctx.talkFormats(),portraitDraft:ctx.portraitDraft(),
    backdrops:{command:'backdrops',offline:true,count:BACKDROPS.length,serverReady:running&&ctx.backdrops()===1,deskRig:ctx.deskRig(),
      next:!running?'start':ctx.backdrops()?'backdrops':'restart-when-idle'},
    visualTemplates:ctx.visualTemplates(),themePackaging:ctx.themePackaging(),templates:{command:'templates',offline:true,count:VISUAL_TEMPLATES.length,

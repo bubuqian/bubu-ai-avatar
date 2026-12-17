@@ -161,7 +161,7 @@ export async function planPresentation(raw,deck,{fetcher=fetch}={}){
   let problem='';
   for(let attempt=0;attempt<2;attempt++){
     const result=await requestPlan(raw,input,presentationEnvelope(input,problem),fetcher);
-    try{return {...parsePresentation(result.text,input,deck),engine:result.engine};}
+    try{return {...parsePresentation(result.text,input,deck,{planning:true}),engine:result.engine};}
     catch(e){problem=e instanceof SyntaxError?'返回的不是有效结构化计划':e.message;}
   }
   throw Error('演示编排未通过校验：'+problem+'。可缩小选页范围、整理课件正文或重试。');
