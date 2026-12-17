@@ -8,7 +8,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {BACKDROPS} from './dist/backdrops.js';
 import {sha, DESK_RIG, DESK_COMPOSITE_PROFILE} from './profile.mjs';
 
-test('Six offline plates: isolated previews, idempotent registration and real CLI desk compositing', {timeout:90000}, async t=>{
+test('Six offline plates and a custom upload: registration, edge blending and desk compositing', {timeout:90000}, async t=>{
   const dir=await mkdtemp(join(tmpdir(),'bubu plate ')),cwd=import.meta.dirname;
   const env={...process.env,AVATAR_STUDIO_PORT:'0',AVATAR_STUDIO_DATA:dir,AVATAR_COMFY_URL:'http://127.0.0.1:1',
     AVATAR_MATTE_NATIVE:'1',AVATAR_MATTE_PYTHON:process.env.AVATAR_QA_PYTHON||'',PYTHONDONTWRITEBYTECODE:'1'};
@@ -47,19 +47,20 @@ test('Six offline plates: isolated previews, idempotent registration and real CL
   if(!process.env.AVATAR_QA_PYTHON){t.diagnostic('Set AVATAR_QA_PYTHON for the alpha compositing check');return;}
   const ff=args=>execFileSync('ffmpeg',['-v','error','-nostdin','-n',...args],{cwd:dir,windowsHide:true,maxBuffer:8000000});
   // A deliberately broad opaque swatch intersects the mic, computer and books.
-  // The transparent border selects source-alpha; no model or private media.
-  const photo=join(dir,'swatch.png');
-  ff(['-f','lavfi','-i','color=c=0xff00ff:s=1240x800,format=rgba,pad=1260:810:10:10:color=black@0','-frames:v','1',photo]);
+  // One translucent white row above it simulates a halo. No model or private media.
+  const photo=join(dir,'swatch.png'),background=join(dir,'custom.png');
+  ff(['-f','lavfi','-i','color=c=0xff00ff:s=1240x800,format=rgba,pad=1240:801:0:1:color=white@0.45,pad=1260:811:10:10:color=white@0','-frames:v','1',photo]);
+  ff(['-f','lavfi','-i','color=c=0x202020:s=800x600,format=rgb24','-frames:v','1',background]);
   const cli=(cmd,data)=>JSON.parse(execFileSync(process.execPath,['agent.mjs',cmd,'-'],
     {cwd,env,windowsHide:true,encoding:'utf8',input:JSON.stringify(data)}));
   const rgb=f=>ff(['-i',f,'-vf','scale=1536:1152:flags=lanczos','-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-']);
   const magenta=(data,x,y)=>{const i=3*(x+1536*y);return data[i]>225&&data[i+1]<25&&data[i+2]>225;};
   const tips=[];
   const creator=BACKDROPS.find(b=>b.id==='creator');
-  for(const item of [...BACKDROPS,{...creator,repeat:true}]){
+  for(const item of [...BACKDROPS,{...creator,repeat:true},{background}]){
     const {id,deskY}=item;
     const position=id==='reading'||item.repeat?'right':'left';
-    const job=cli('portrait',{ui:deskY?'zh':'en',photo,consent:true,backdropId:id,position});
+    const job=cli('portrait',{ui:deskY?'zh':'en',photo,consent:true,backdropId:id,background:item.background,position});
     const query={projectId:job.projectId,jobId:job.jobId};
     let state;
     for(let n=0;n<150;n++){
@@ -72,16 +73,24 @@ test('Six offline plates: isolated previews, idempotent registration and real CL
     assert.equal(review.next,'review');
     assert.equal(review.stage,'studio');
     assert.equal(state.stats.maskMethod,'source-alpha');
+    assert.equal(state.stats.edgeBlend,'natural-v1',id||'custom upload');
     assert.equal(state.anchorMethod,'cutout');
     const saved=await get('/media/'+job.jobId+'/project.json');
-    assert.equal(saved.background,keys.get(id));
+    if(item.background)assert.deepEqual(await readFile(join(lib,saved.background)),await readFile(item.background));
+    else assert.equal(saved.background,keys.get(id));
     assert.equal(saved.backdropId,id);
     const anchor=join(lib,review.anchorAsset);
     const bytes=await readFile(anchor);
     assert.equal(bytes.readUInt32BE(16),1536);
     assert.equal(bytes.readUInt32BE(20),1152);
     const pixels=rgb(anchor);
-    assert(magenta(pixels,764,670),id+' foreground retained');
+    assert(magenta(pixels,764,670),(id||'custom upload')+' foreground retained');
+    if(item.background){
+      assert.deepEqual([...pixels.subarray(0,3)],[32,32,32]);
+      // The unscaled top fringe would have green ~132 with plain alpha-over.
+      const i=3*(764+1536*(1152-801));
+      assert(pixels[i+1]<85 && pixels[i]>75,'use the original matte beyond the tight crop to remove white spill');
+    }
     if(item.framing){
       assert.deepEqual(saved.rig,DESK_RIG[id]);
       assert.equal(state.sceneProfile,DESK_COMPOSITE_PROFILE);

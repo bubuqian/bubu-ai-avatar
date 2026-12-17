@@ -10,7 +10,7 @@
 
 > Get the app from https://github.com/bubuqian/bubu-ai-avatar. Prefer a Share ZIP from an official release I approve; ask before using the default branch if no release is suitable. Extract it into a new writable folder I confirm. Find the directory containing both INSTALL.md and studio.cmd. Stop if access fails, the source is unexpected or a file would be overwritten. Do not use mirrors.
 
-> Read INSTALL.md in the Bubu AI Avatar app folder on this PC. Start with a read-only check. List what can be reused and what is missing. For my use case, explain one component, download size and destination at a time. Wait for my approval before installing it, then recheck. Skip H3 Image by default. Ask separately before saving settings, starting services, connecting a client, reading private media or rendering.
+> Read INSTALL.md in the Bubu AI Avatar app folder on this PC. Start with a read-only check. List what can be reused and what is missing. For my use case, explain one component, download size and destination at a time. Wait for my approval before installing it, then recheck. Ask separately before saving settings, starting services, connecting a client, reading private media or rendering.
 
 After setup, ask the agent to confirm what works and what still needs a test. You can work directly through the agent or open the editor with **Start-Bubu-AI-Avatar.bat**. If setup succeeded, skip the manual installer.
 
@@ -44,13 +44,9 @@ This portable folder contains the app, but not the HyperFrames installer, projec
 - Setup checks an existing local ComfyUI (common ports: 8188 and 8000) without starting, modifying, or installing it. To generate video, configure the FastH3 checkpoint, video encoder and video/audio VAEs separately. The installer does not look inside WSL or depend on how ComfyUI was installed. To use AI planning in the web interface, connect Codex CLI or a compatible API.
 - Projects, uploads and finished videos default to the app’s `local-data` folder. Motion tools, managed Python environments and voice or matting models installed by the wizard default to `%LOCALAPPDATA%\AvatarStudio`, usually on the system drive. Check free space in both locations. ComfyUI keeps its own output directory. Do not copy `avatar-studio.local.json` or `avatar-node.path` to a different computer.
 
-**Skip H3 Image even for a first portrait.** Reuse an approved portrait or cut out the presenter with BiRefNet HR. A transparent PNG only needs compositing tools. Add your own scene or [one of six built-in backdrops](SYSTEM-REQUIREMENTS.md#backdrops-en) without starting ComfyUI.
+**How do I prepare a reference portrait?** Reuse an approved portrait or cut out the presenter with BiRefNet HR. A transparent PNG only needs compositing tools. Add your own scene or [one of six built-in backdrops](SYSTEM-REQUIREMENTS.md#backdrops-en) without starting ComfyUI.
 
-**Need local image generation later?** Setup skips H3 Image by default, without downloading it or reporting it as missing. Under **Create from a source photo**, choose **Generate a background** or **Redraw presenter and background with H3**, then click **[Set up H3 Image](SYSTEM-REQUIREMENTS.md#h3-image-en)**. You can also open it from **Studio status**. Use the manual checklist or copy the instructions to your local agent. Check for existing files first and approve each missing item. Rechecking never starts generation automatically.
-
-**Prefer to skip it?** If the image workflow is unavailable, open setup from the portrait editor and click **Skip setup and change the background**. This switches modes only. Keep the person in the original photo, choose a background and click **Composite reference draft**.
-
-**When do I need ComfyUI?** Leave it off to explore the sample, edit scripts or assemble existing media. VoxCPM2 does not need H3 weights, but Studio checks the shared queue, so ComfyUI must be running and idle for speech synthesis. Generating video or images with H3 requires the corresponding nodes and weights.
+**When do I need ComfyUI?** Leave it off to explore the sample, edit scripts or assemble existing media. VoxCPM2 does not need H3 weights, but Studio checks the shared queue, so ComfyUI must be running and idle for speech synthesis. Generating a presenter video requires FastH3 nodes and weights.
 
 **How do I quit?** Closing a tab or terminal does not guarantee that the service has stopped. Save all tabs, stop previews, wait for downloads and make sure neither Studio nor ComfyUI has running or queued jobs. Click the ComfyUI status button in the header → **Studio status → Stop Studio**. This does not stop ComfyUI. To free its RAM and VRAM too, first confirm no other project needs it, then exit ComfyUI separately using its original launcher.
 
@@ -78,19 +74,17 @@ Read the console summary or `local-data/setup/Setup-Readiness.txt`. Focus on fea
 | Available `available` | The listed tool passed its check. This does not verify a full render. |
 | Blocked `blocked` | A prerequisite is missing or failed. Check the reason for this feature; unrelated features can still work. |
 | Untested `untested` | No real task has been verified. Confirm connectivity before testing with approved material. |
-| Optional setup `optional` | An explicitly checked H3 Image feature is not ready. Skip it for talking-head video. |
 
 For details, see `readiness.rows` in `Setup-Report.json` in the same directory. Setup does not read AI credentials or submit a video render.
 
-- Reference setup tested on the development machine: ComfyUI 0.46.0, T8 1.65.0, FastH3 OmniRef INT8 (8 steps), and optional H3 Image BF16. These are not mandatory version pins. Check the [backend guide](COMFYUI-HANDOFF.en.md) and `model-manifest.json` before changing a working backend.
-- First-run setup checks presenter video, first/last frames and motion reference by default. First/last frames require T8’s `first_frame` and `last_frame` inputs. Both use the same approved portrait by default, **without an image model**. `api-verified` confirms node options, not adequate VRAM or a successful render.
+- Reference setup tested on the development machine: ComfyUI 0.46.0, T8 1.65.0 and FastH3 OmniRef INT8 (8 steps). These are not mandatory version pins. Check the video files listed in the [backend guide](COMFYUI-HANDOFF.en.md) and `model-manifest.json` before changing a working backend.
+- First-run setup checks presenter video, first/last frames and motion reference by default. First/last frames require T8’s `first_frame` and `last_frame` inputs. Both use the same approved portrait by default. `api-verified` confirms node options, not adequate VRAM or a successful render.
 - Setup checks managed model integrity and Python imports. Use only trusted external model folders. Keep ComfyUI running and idle for VoxCPM2 previews. Motion checks use a temporary headless session and try another installed browser if needed.
 - Project JSON is a recipe without media. Close the app and copy the entire data directory (normally `local-data`) for a backup. Same-machine imports preserve the original project and deck. Resume checks existing jobs first. Recompute is a separate action for confirmed failures only.
 
 ## Optional command-line checks
 
 - `./Setup-Bubu-AI-Avatar.bat -CheckOnly -Language en` — inspect only; no configuration, report, project, or GPU job is created.
-- `node setup-windows.mjs -CheckOnly -IncludeH3Image` — additionally check portrait redraw, redraw with a scene, and empty background generation. No installation or render.
 - `./Setup-Bubu-AI-Avatar.bat -SaveDetected -Language en -ComfyUrl http://127.0.0.1:8188` — save the detected paths, first-visit UI language, and handoff; do not install components.
 - `./Setup-Bubu-AI-Avatar.bat -InstallMotion -Language en` — explicitly opt in to installing only the locked motion components from the official npm registry; a fresh install requires internet access. No clip is generated.
 - `./Start-Bubu-AI-Avatar.bat --check` — verify the Node.js used by the launcher.

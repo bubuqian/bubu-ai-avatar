@@ -1867,7 +1867,7 @@ $('preflight').onclick=async()=>{
       return graphReady(check)?[]:[()=>t('jobs.probe.'+key)+': '+(issues.join(', ')||t('jobs.notChecked'))];
     });
     say(()=>failures.length?t('jobs.preflightIncompatible',{p0:failures.map(f=>f()).join(' · ')}):
-      t('jobs.preflightVideoReady')+' '+t('jobs.imageNotRequired'),Boolean(failures.length));
+      t('jobs.preflightVideoReady'),Boolean(failures.length));
   }catch(e){say(e.message,true);}finally{button.disabled=false;}
 };
 $('refresh').onclick=refresh;

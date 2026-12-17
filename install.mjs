@@ -79,11 +79,7 @@ async function main(){
   const probe=setup('-CheckOnly',url);
   const api=probe.comfy, endpoints=api.reachable.map(x=>x.url);
   const ambiguous=!api.chosen&&endpoints.length>1&&!api.requested;
-  state.comfy={selected:api.chosen?.url||null,reachable:endpoints,ambiguous,
-    includeH3Image:false,
-    optionalImage:tr(
-      '首次配置跳过 H3 Image，不要列为缺项或自动下载。仅当用户要求文生背景或重绘人物时，在定妆区按需配置。只检查：node setup-windows.mjs -CheckOnly -IncludeH3Image',
-      'First setup skips H3 Image. Do not report it as missing or download it automatically. Only for requested text-to-background or portrait redraw, use H3 Image setup in the portrait editor. Check only: node setup-windows.mjs -CheckOnly -IncludeH3Image')};
+  state.comfy={selected:api.chosen?.url||null,reachable:endpoints,ambiguous};
   state.readiness=probe.readiness?.rows??null;
   state.node=process.execPath;
   state.mcp=await checkMcp();

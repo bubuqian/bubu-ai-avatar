@@ -38,6 +38,7 @@ const agent=(portConflict,missingRunning)=>trace+`
 const setup=reachable=>trace+`
   import {writeFile} from 'node:fs/promises';
   const mode=process.argv.find(arg=>['-CheckOnly','-SaveDetected'].includes(arg));
+  if(process.argv.some(arg=>/^-IncludeH3Image$/iu.test(arg)))process.exit(3);
   record(mode);
   if(mode==='-CheckOnly'){
     const comfy={chosen:null,requested:'',reachable:${JSON.stringify(reachable)}};
@@ -73,6 +74,7 @@ async function fixture(t,{reachable=[],portConflict=false,missingRunning=null}={
       encoding:'utf8',windowsHide:true,timeout:20000});
     assert.ifError(result.error);
     assert.equal(result.status,status,result.stderr+result.stdout);
+    assert.doesNotMatch(result.stdout,/h3[-_ ]?image|optionalImage|imageSetup/iu);
     const json=JSON.parse(result.stdout);
     assert.equal(json.ok,status===0);
     if(status)assert.ok(json.error);
@@ -89,9 +91,7 @@ for(const language of ['zh','en']){
     assert.equal(json.language,language);assert.equal(json.mcp.ok,true);
     assert.equal(json.mode,'check');assert.equal(json.gpuTest,'not-run');
     assert.equal(/\p{Script=Han}/u.test(json.note),language==='zh');
-    assert.equal(json.comfy.includeH3Image,false);
-    assert.match(json.comfy.optionalImage,/-CheckOnly -IncludeH3Image/u);
-    assert.equal(/\p{Script=Han}/u.test(json.comfy.optionalImage),language==='zh');
+    assert.deepEqual(json.comfy,{selected:null,reachable:[],ambiguous:false});
     assert.deepEqual(calls.sort(),['-CheckOnly','mcp']);
     await unchanged();
   });

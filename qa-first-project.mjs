@@ -92,7 +92,15 @@ async function checkBackdropPicker({page,click,show,writes,base}){
   await click('[data-workspace=materials]');
   await show(chosen);
   assert.deepEqual(await labels(),['明亮书房']);
+  // A lazy image can be in the DOM before the browser has requested it.
+  // Exercise the real picker and wait for the loads before calling decode().
+  await page.$eval('#backdrop-grid',grid=>grid.scrollIntoView({block:'center'}));
+  await page.waitForFunction(()=>{
+    const photos=[...document.querySelectorAll('#backdrop-grid img')];
+    return photos.length===6&&photos.every(i=>i.complete);
+  },{timeout:10000});
   assert.equal(await page.$$eval('#backdrop-grid img',async imgs=>{
+    for(const img of imgs)if(!img.naturalWidth)throw Error('Backdrop failed to load: '+img.src);
     await Promise.all(imgs.map(i=>i.decode()));
     return imgs.filter(i=>i.naturalWidth*3===i.naturalHeight*4&&i.naturalHeight>=768).length;
   }),6);
@@ -228,10 +236,12 @@ async function checkBackdropPicker({page,click,show,writes,base}){
   assert.equal(writes.filter(p=>p==='/api/backdrops').length,1);
   await page.goto(base);
   await click('#preflight');
-  await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('可选 H3 Image'));
+  await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('视频工作流已匹配'));
+  assert.doesNotMatch(await page.$eval('#message',e=>e.textContent),/H3 Image/);
   assert.equal(await page.$eval('#message',e=>e.classList.contains('error')),false);
   await click('header [data-ui-language=en]');
-  assert.match(await page.$eval('#message',e=>e.textContent),/Video workflows matched.*Optional H3 Image/);
+  assert.match(await page.$eval('#message',e=>e.textContent),/Video workflows matched/);
+  assert.doesNotMatch(await page.$eval('#message',e=>e.textContent),/H3 Image/);
   await click('#health');
   await click('#service-image');
   await show('#h3-copy');

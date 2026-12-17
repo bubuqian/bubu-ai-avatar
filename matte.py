@@ -128,18 +128,23 @@ def compose(foreground, background, stage, shot, position, desk=None, rig=None):
         from desk_foreground import composite
         base = ImageOps.fit(load_rgba(background), SIZE, method=Image.Resampling.LANCZOS)
         bounds = (l-crop[0], t-crop[1], r-crop[0], b-crop[1])
-        return composite(base, fg, bounds, desk, rig, shot, POSITION[position])
+        return composite(base, fg, bounds, desk, rig, shot, POSITION[position], foreground, crop[:2])
     scale = min(1., SHOT[shot] * h / bh, (w - 32) / fg.width, (h - 24) / fg.height)
-    fg = fg.resize((max(1, round(fg.width * scale)), max(1, round(fg.height * scale))), Image.Resampling.LANCZOS)
+    size = (max(1, round(fg.width * scale)), max(1, round(fg.height * scale)))
+    extent = fg.size
+    fg = fg.resize(size, Image.Resampling.LANCZOS)
     x = round(w * POSITION[position] - ((l + r) / 2 - crop[0]) * scale)
     x = max(16, min(w - 16 - fg.width, x))
     y = max(16, h - fg.height - (0 if crop[3] >= foreground.height - 3 else round(.04 * h)))
     if background:
+        from portrait_edges import blend
         base = ImageOps.fit(load_rgba(background).convert("RGB"), SIZE, method=Image.Resampling.LANCZOS).convert("RGBA")
+        base = blend(base, fg, (x, y), source=foreground, origin=crop[:2], extent=extent)
     else:
         base = Image.new("RGBA", SIZE, STAGES[stage] + (255,))
-    base.alpha_composite(fg, (x, y))
+        base.alpha_composite(fg, (x, y))
     return base.convert("RGB"), {
+        "edgeBlend": "natural-v1" if background else "off",
         "personHeightPct": round(100 * bh * scale / h, 1),
         "centerXPct": round(100 * (x + ((l + r) / 2 - crop[0]) * scale) / w, 1),
         "scale": round(scale, 4),

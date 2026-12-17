@@ -74,9 +74,9 @@ const copy={
   modelFound:['已找到','found'],
   notConfirmed:['未确认','not confirmed'],
   optionalImageLabel:['[选装 H3 Image] ','[Optional H3 Image] '],
-  imageProbeSkipped:[
-    '**范围：常规安装。** 本次不需要 H3 Image。不要将其权重、编码器和 VAE 列为缺项或下载任务。只有用户明确需要文生背景或重绘人物时，再从工作室的定妆区按需配置。只检查：`node setup-windows.mjs -CheckOnly -IncludeH3Image`。',
-    '**Scope: standard setup.** Skip H3 Image. Do not flag its checkpoint, encoder or VAE as missing or request downloads. Only if the user asks for text-to-background or portrait redraw, open H3 Image setup in the portrait editor. Check only: `node setup-windows.mjs -CheckOnly -IncludeH3Image`.'],
+  standardScope:[
+    '**范围：常规安装。** 请只核对下方模型清单，下载或更改配置前先征得用户同意。',
+    '**Scope: standard setup.** Check only the models listed below. Ask before downloading or changing settings.'],
   imageProbeRequested:[
     '**范围：常规检查及选装 H3 Image。** 本次额外检查不代表已授权下载、安装或更改配置。只报告确实缺少的文件，说明大小和位置，先征得用户同意。',
     '**Scope: standard checks plus optional H3 Image.** This extra check does not authorize downloads, installs or changes. Report only confirmed missing files, their sizes and destinations. Ask before proceeding.'],

@@ -246,7 +246,7 @@ anchor.approve¦验收并设为当前¦Approve and use
 anchor.openCandidate¦查看候选原图¦View candidate at full size
 anchor.openCutout¦查看原分辨率透明人像¦View full-resolution transparent portrait
 background.title¦定妆背景¦Reference background
-background.hint¦只想换背景？用原照抠图搭配内置或上传的背景，无需 H3 Image。¦Just changing the background? Composite your original portrait with a built-in or uploaded scene. No H3 Image needed.
+background.hint¦只想换背景？用原照抠图搭配内置或上传的背景即可。¦Just changing the background? Composite your original portrait with a built-in or uploaded scene.
 background.source¦背景来源¦Background source
 background.library¦内置背景¦Built-in scenes
 background.deskTag¦坐姿¦Seated
@@ -260,7 +260,7 @@ background.libraryMissing¦这张背景不可用，请重新选择一张内置�
 background.libraryOffline¦内置背景未载入。请重启工作室并刷新网页，或改为上传背景图。¦Built-in scenes did not load. Restart Studio and refresh this page, or upload a background instead.
 background.h3Optional¦H3 Image 是可选组件，全套生图权重约 68.54 GB。生成前先检查可用性，不会自动下载。¦H3 Image is optional. The full image model set takes about 68.54 GB. Studio checks availability before generation and never downloads weights automatically.
 background.h3Unavailable¦此操作需要可选的 H3 Image。请检查 ComfyUI 连接后重试，或改用原照抠图和内置、上传或纯色背景。未提交任务。¦This action needs the optional H3 Image workflow. Check your ComfyUI connection and try again, or composite the original photo with a built-in, uploaded or solid background. No job was submitted.
-background.h3Missing¦可选的 H3 Image 工作流未就绪，未提交任务。可用原照抠图搭配内置或上传背景。若确实需要生图，请让 Agent 按 COMFYUI-HANDOFF.md 检查现有安装，确认后只补缺项。{detail}¦The optional H3 Image workflow is not ready. No job was submitted. Composite your original photo with a built-in or uploaded background instead. For image generation, ask your agent to check COMFYUI-HANDOFF.md and add only missing components with your approval.{detail}
+background.h3Missing¦可选的 H3 Image 工作流未就绪，未提交任务。可用原照抠图搭配内置或上传背景。若确实需要生图，请把「配置 H3 Image」里的检查指令发给 Agent，确认后只补缺项。{detail}¦The optional H3 Image workflow is not ready. No job was submitted. Composite your original photo with a built-in or uploaded background instead. For image generation, give your agent the instructions in Set up H3 Image and add only missing components with your approval.{detail}
 background.h3Checking¦正在检查 H3 Image 工作流…¦Checking the H3 Image workflow…
 background.inputsChanged¦制图设置已更改，请确认后重新提交。¦The image settings changed. Check them and submit again.
 background.usePreset¦使用背景预设¦Use a background preset
@@ -760,7 +760,7 @@ anchor.badCrop¦这张草稿按偏侧构图制作，请用居中位置重新制�
 anchor.checkCenter¦请在预览中确认人物实际在水平正中，再采用。定妆构图会被保留到视频中。¦Check that the presenter is horizontally centered before approval. The video retains this framing.
 anchor.reviewNoReplace¦验收面相、比例和背景后再采用；当前定妆照不会自动换掉。¦Review likeness, proportions, and background. The active reference is not replaced automatically.
 anchor.checkBeforeUse¦核对面相、比例和背景。验收后才用于口播。¦Check likeness, proportions, and background. Approval is required before using it.
-anchor.cutoutHint¦优先保留原照：本地抠图合成，不磨皮、不改脸、不重新打光。透明 PNG 可直接合成；抠图不会补画缺失的身体。¦Keep the original photo whenever possible. Local compositing preserves the face, skin and lighting. A transparent PNG works directly. Cutout cannot add missing body parts.
+anchor.cutoutHint¦原照抠图或透明 PNG 与实景合成时，会自动清理杂边、轻微柔化轮廓并融入少量环境光。不重画脸，也不补画缺失的身体部位。¦When placing a photo cutout or transparent PNG in a scene, the app cleans up fringes, gently softens edges and adds a hint of ambient light. It won’t redraw faces or fill in missing body parts.
 anchor.h3Hint¦重绘可能改变长相，只有换图或调整构图仍无法解决时再考虑。这里的 H3 会尝试保留原服装。若必须换装或改姿势，可让 Agent 单独制作，经核对后从「复用已有定妆照」导入。¦Redrawing can change likeness. Try a different photo or framing first. H3 here aims to keep the original clothing. If a new outfit or pose is essential, ask your agent for a new reference, review it, then import it via Use an existing reference.
 anchor.pendingAdded¦已加入待验收区，未替换当前定妆照。¦Added for review. The active reference is unchanged.
 anchor.regenerateCentered¦这张草稿按偏侧构图制作，请重新制作居中定妆照。¦This draft is off-center. Create a centered reference instead.
@@ -1000,8 +1000,6 @@ jobs.recomposeWait¦请先核对已采用音轨，并等待当前任务结束。
 jobs.preflightWorking¦正在核对节点、模型文件名和注意力后端…¦Checking nodes, model files, and the attention backend…
 jobs.preflightIncompatible¦不兼容：{p0}¦Incompatible: {p0}
 jobs.preflightVideoReady¦视频工作流已匹配（仅检查接口）。¦Video workflows matched (API checks only).
-jobs.imageNotRequired¦可选 H3 Image 不影响口播，本次未检查。如需生图，请在工作室状态中单独配置。¦Optional H3 Image is not needed for presenter videos and was not checked. Set it up separately in Studio status.
-jobs.preflightImages¦可选 H3 Image 未就绪或未核实：{items}。不影响使用已有定妆照或原照抠图。¦Optional H3 Image features unavailable or not verified: {items}. Existing portraits and local cutouts are unaffected.
 jobs.notChecked¦尚未检测，请重启新版应用¦Not checked. Restart the updated app.
 jobs.probe.video¦基础口播¦Presenter
 jobs.probe.tailVideo¦首尾帧¦First and last frames

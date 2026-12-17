@@ -29,7 +29,7 @@ export function handoff(report,route){
   const task=names.includes(route)?t('jobs.probe.'+route):tr('可选生图工作流','optional image workflows');
   return [
     tr('请在本机为 Bubu AI Avatar 按需配置 H3 Image：','Help me set up H3 Image locally for Bubu AI Avatar: ')+task+'.',
-    tr('先定位当前工作室目录，读 COMFYUI-HANDOFF.md 和 model-manifest.json，只核对 optional=h3-image。只复用现有的通用 ComfyUI 和实际模型目录。先只读检查接口、节点、已有文件及可用空间；未列出不代表没有，请先排查服务、目录、名称和模型列表刷新。','Locate this Studio installation, read COMFYUI-HANDOFF.md and model-manifest.json, and inspect only optional=h3-image. Reuse the existing shared ComfyUI and its real model folders. First check connectivity, nodes, local files and free space read-only. Not listed does not mean missing: check paths, names and model list refresh first.'),
+    tr('先定位当前工作室目录，读 SYSTEM-REQUIREMENTS.md 和 model-manifest.json，只核对 optional=h3-image。只复用现有的通用 ComfyUI 和实际模型目录。先只读检查接口、节点、已有文件及可用空间；未列出不代表没有，请先排查服务、目录、名称和模型列表刷新。','Locate this Studio installation, read SYSTEM-REQUIREMENTS.md and model-manifest.json, and inspect only optional=h3-image. Reuse the existing shared ComfyUI and its real model folders. First check connectivity, nodes, local files and free space read-only. Not listed does not mean missing: check paths, names and model list refresh first.'),
     ...models.map(m=>'- models/'+m.path+' · '+size(m.bytes)+' · '+listed(m)),
     tr('请先逐项报告缺什么、来源、许可、预计下载量、目标和影响，逐项等我明确同意后再操作。仅补缺项；不覆盖已有文件、不另装实例、不改视频权重或驱动，不上传肖像或执行生成。不打断队列，重启前先征得我同意。','List gaps, sources, license, download sizes, destinations and effects. Ask for my explicit approval for each change. Only add missing components. Do not overwrite files, install a second instance, change video weights or drivers, upload portraits or render. Do not interrupt jobs. Ask before restarting.'),
     source,license,
@@ -115,7 +115,7 @@ export function openImageSetup({request,route,alternative,onVerified}){
       manual.append(row);
     }
     if(!models.length)manual.append(node('p',tr('请参考安装目录的 model-manifest.json 中 optional=h3-image 的三项。','See the three optional=h3-image entries in model-manifest.json.')));
-    manual.append(node('p',tr('按 COMFYUI-HANDOFF.md 核对节点，刷新模型列表。若需重启 ComfyUI，请先确认所有任务已结束。回到此处点「重新检测」。','Use COMFYUI-HANDOFF.md to check nodes. Refresh the model list. Restart ComfyUI only when idle if needed, then return here and click Recheck.')),
+    manual.append(node('p',tr('按 SYSTEM-REQUIREMENTS.md 核对 MiniMaxH3ImageConditioning 节点，刷新模型列表。若需重启 ComfyUI，请先确认所有任务已结束。回到此处点「重新检测」。','Use SYSTEM-REQUIREMENTS.md to check MiniMaxH3ImageConditioning. Refresh the model list. Restart ComfyUI only when idle if needed, then return here and click Recheck.')),
       link(tr('模型文件与说明 ↗','Model files ↗'),source),' · ',link(tr('模型许可 ↗','License ↗'),license));
     details.append(manual);
     if(!ok&&alternative){

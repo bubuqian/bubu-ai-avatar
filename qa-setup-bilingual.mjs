@@ -43,21 +43,43 @@ assert.equal(report(['-Language','en'],{},'Setup-Avatar-Studio.bat').language,'e
 const custom=join(dir,'data-override');
 // Simulate an online backend, no installed nodes, and a benign Node warning
 // on the probe's stderr. This fixture never opens a listener or calls a server.
-const mockProbe=`
+const mockProbe=String.raw`
+  import fs from 'node:fs';
+  import {syncBuiltinESMExports} from 'node:module';
+  const trace=entry=>fs.appendFileSync(process.env.SETUP_PROBE_LOG,entry+'\n');
+  const stat=fs.statSync;
+  fs.statSync=(path,...args)=>{
+    if(String(path).endsWith('.safetensors'))trace(String(path).replaceAll('\\','/'));
+    return stat(path,...args);
+  };
+  syncBuiltinESMExports();
   // Simulate a headless browser process that leaves a live cleanup timer.
   if(process.argv[1]?.endsWith('setup-windows.mjs'))setInterval(()=>{},60000);
-  globalThis.fetch=async url=>Response.json(new URL(url).pathname==='/system_stats'
-    ?{system:{comfyui_version:'fixture'}}:{});
+  globalThis.fetch=async url=>{
+    const path=new URL(url).pathname;
+    trace(path);
+    return Response.json(path==='/system_stats'?{system:{comfyui_version:'fixture'}}:{});
+  };
   if(process.argv[1]?.endsWith('setup-comfy-check.mjs'))console.error('fixture warning');
 `;
-const noisy=report(['-Language','en'],{
+const mockEnv=name=>({
+  AVATAR_MATTE_COMFY_ROOT:dir,SETUP_PROBE_LOG:join(dir,name+'.log'),
   NODE_OPTIONS:'--import=data:text/javascript,'+encodeURIComponent(mockProbe)
 });
+const noisy=report(['-Language','en'],mockEnv('standard'));
 assert.equal(noisy.comfy.chosen?.version,'fixture');
 const imagePaths=JSON.parse(await readFile(join(dir,'model-manifest.json'),'utf8')).artifacts
   .filter(item=>item.optional==='h3-image').map(item=>item.path);
 assert.equal(imagePaths.length,3);
-assert.equal(noisy.comfy.includeH3Image,false);
+function assertStandard(...items){
+  const output=JSON.stringify(items);
+  assert.doesNotMatch(output,/h3[-_ ]?image|optionalImage|imageSetup|按需配置 0|Optional setup 0/iu);
+  for(const path of imagePaths)assert.ok(!output.includes(path),path);
+}
+const standardLog=await readFile(join(dir,'standard.log'),'utf8');
+assert.match(standardLog,/MiniMaxH3AudioConditioningT8/u);
+assert.match(standardLog,/diffusion_models\/fasth3_omniref/u);
+assertStandard(noisy,standardLog);
 assert.deepEqual(Object.keys(noisy.comfy.graphs||{}).sort(),['motion','tailVideo','video']);
 assert.ok(noisy.modelFiles.every(item=>!imagePaths.includes(item.path)));
 assert.ok(noisy.modelFiles.some(item=>item.path.includes('fasth3_omniref')));
@@ -66,9 +88,10 @@ assert.ok(noisy.readiness.rows.every(r=>!['image','sceneAnchor','background'].in
 assert.equal(noisy.comfy.graphs.tailVideo.status,'incomplete');
 assert.equal(noisy.comfy.graphs.motion.status,'incomplete');
 assert(!JSON.stringify(noisy).includes('fixture warning'));
-const optedIn=report(['-Language','zh','-IncludeH3Image'],{
-  NODE_OPTIONS:'--import=data:text/javascript,'+encodeURIComponent(mockProbe)
-});
+const optedIn=report(['-Language','zh','-IncludeH3Image'],mockEnv('extra'));
+const extraLog=await readFile(join(dir,'extra.log'),'utf8');
+assert.match(extraLog,/MiniMaxH3ImageConditioning/u);
+for(const path of imagePaths)assert.ok(extraLog.includes(path),path);
 assert.equal(optedIn.comfy.includeH3Image,true);
 assert.equal(Object.keys(optedIn.comfy.graphs).length,6);
 assert.deepEqual(optedIn.modelFiles.filter(item=>item.optional==='h3-image').map(item=>item.path),imagePaths);
@@ -101,10 +124,8 @@ for(const lang of ['en','zh']){
   assert.ok(r.output.replaceAll('\r','').includes(summary.trim()));
   assert.equal(results.readiness.rows.find(row=>row.id==='voice').status,'blocked');
   const guide=await readFile(join(dir,'local-data','setup','COMFYUI-TO-CODEX.md'),'utf8');
-  assert.equal(results.comfy.includeH3Image,false);
+  assertStandard(r.output,r.error,cfg,results,summary,guide);
   assert.match(guide,lang==='en'?/Scope: standard setup/u:/范围：常规安装/u);
-  assert.match(summary,/-CheckOnly -IncludeH3Image/u);
-  assert.ok(imagePaths.every(path=>!guide.split(lang==='en'?'## Model list':'## 模型清单').at(-1).includes(path)));
   assert.equal(cfg.uiLanguage,lang);
   assert.equal(results.language,lang);
   assert.equal(report([]).language,lang);
@@ -115,5 +136,5 @@ assert.equal(extra.code,0,extra.error);
 const extraGuide=await readFile(join(dir,'local-data','setup','COMFYUI-TO-CODEX.md'),'utf8');
 assert.match(extraGuide,/does not authorize downloads/u);
 for(const path of imagePaths)assert.ok(extraGuide.includes('[Optional H3 Image] comfy/'+path));
-assert.equal(report([]).comfy.includeH3Image,false,'opt-in cannot persist across setup runs');
+assertStandard(report([])); // opt-in cannot persist across setup runs
 console.log('Both setup languages, read-only checks, localized validation, saved UI defaults, and both handoff reports passed.');

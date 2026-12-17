@@ -2,11 +2,11 @@
 
 **已解压？把这段发给能在本机执行命令的 Agent：**
 
-> 请在这台电脑上读 Bubu AI Avatar 应用目录中的 INSTALL.md，先只读检查。告诉我哪些能复用、哪些缺失。按我的用途一次说明一个组件、下载量和安装位置，等我同意再装并复检。默认跳过 H3 Image。保存配置、启动服务、接入客户端、读取私人素材或生成视频前分别问我。
+> 请在这台电脑上读 Bubu AI Avatar 应用目录中的 INSTALL.md，先只读检查。告诉我哪些能复用、哪些缺失。按我的用途一次说明一个组件、下载量和安装位置，等我同意再装并复检。保存配置、启动服务、接入客户端、读取私人素材或生成视频前分别问我。
 
 **Already extracted? Send this to an agent that can run commands locally:**
 
-> Read INSTALL.md in the Bubu AI Avatar app folder on this PC. Start with a read-only check. List what can be reused and what is missing. For my use case, explain one component, download size and destination at a time. Wait for my approval before installing it, then recheck. Skip H3 Image by default. Ask separately before saving settings, starting services, connecting a client, reading private media or rendering.
+> Read INSTALL.md in the Bubu AI Avatar app folder on this PC. Start with a read-only check. List what can be reused and what is missing. For my use case, explain one component, download size and destination at a time. Wait for my approval before installing it, then recheck. Ask separately before saving settings, starting services, connecting a client, reading private media or rendering.
 
 **安装前先确认来源。** 已解压的用户不必再下载。尚未下载时，只从 [bubuqian/bubu-ai-avatar](https://github.com/bubuqian/bubu-ai-avatar) 获取用户选定的 Release 分享版 ZIP，或经确认使用官方默认分支。确认解压位置可写且不会覆盖文件，找到同时包含 `INSTALL.md` 和 `studio.cmd` 的目录后再读本地说明。如果仓库不可访问、来源存疑或需要覆盖，停止并询问，不找镜像。
 
@@ -22,9 +22,7 @@
 
 **先确认资料范围。** 不额外配置大模型不等于离线。外部 Agent 可能将工具结果（如页文、台词、时间点和本机路径）提交给自己的模型，可能计费。只连接可信客户端；未经另行同意，不让它读取私人文件、查看含人脸的预演图，或委托另一个模型。 `direct` 和 `rehearse` 是另行委托 Codex 的可选操作，不是接入步骤。
 
-**原照合成优先。** 有合适的定妆照就复用。新做时优先用 BiRefNet HR 抠图（透明 PNG 只用合成组件），配用户的背景或 [6 张内置背景](SYSTEM-REQUIREMENTS.md#backdrops)。坐姿半身照可选带桌面的场景，不会把站姿变成坐姿。定制场景优先只生成无人背景。仅有头像却要半身，先请用户提供更完整的原照或商量改近景。换装、改姿势也先换合适的原片，当前 H3 重绘提示词要求保留衣着。只有抠图无法满足时，才建议让有生图能力的 Agent 生成定妆照；先说明可能改变相貌，征得同意后从原片一次生成，单独验收后导入。不得默认上传肖像。
-
-**默认跳过 H3 Image。** 首次配置只查 FastH3 视频工作流；不要把模型清单标有 `"optional":"h3-image"` 的文件列作口播缺项。复用定妆照、原照抠图、音轨驱动和首尾帧都不依赖生图。仅当用户明确要用 H3 Image 文生背景或重绘人物时，才在应用目录执行 `node setup-windows.mjs -CheckOnly -IncludeH3Image`。只读检查不是下载授权。[按需配置步骤](SYSTEM-REQUIREMENTS.md#h3-image)包括核实来源、授权和剩余磁盘，逐项征得同意，再复检；不自动提交生成。
+**准备定妆照。** 复用已验收的定妆照，或用 BiRefNet HR 抠图（透明 PNG 只需合成组件），搭配自备场景或 [6 张内置背景](SYSTEM-REQUIREMENTS.md#backdrops)。桌前机位建议用坐姿半身照。若原照的景别、姿势或服装不合适，先请用户换一张照片或调整取景。不得默认上传肖像。
 
 ### 默认逐项确认，不能静默批装
 
@@ -37,7 +35,7 @@
 ### 接入步骤
 
 1. **检查。** 运行 `node install.mjs --check --language zh`。若 PATH 没有独立 Node，可运行 `.\studio.cmd --check --language zh`。需要独立 Node.js ≥22.19。没有时，真人运行 `.\studio.cmd setup`，一个命令进入完整首次向导（含 Node、可选组件和助手选择）。没有交互终端的助手可在用户明确批准后运行 `winget install --id OpenJS.NodeJS.LTS --exact --source winget --no-upgrade`，然后重新打开终端并复检。没有 WinGet 或遇到权限提示就停下来交给用户；[官方安装包](https://nodejs.org/en/download)。不要借用某个编辑器自带的 Node。
-2. **按需补齐。** 检查 `node install.mjs --check` 输出中的 `readiness` 列表。`available` 只说明工具检查通过；`blocked` 表示该项有阻碍；`untested` 表示还要实测。如另行检查 H3 Image，`node setup-windows.mjs -CheckOnly -IncludeH3Image` 的 `readiness.rows` 还可能标出 `optional`（按需配置，不阻塞口播）。告诉用户缺什么、是否影响这次用途、需要多少空间。只接入或后期编辑无需全套权重。获批后的单项命令见下方。不要新建、改动或停止 ComfyUI；多个地址时由用户指定一个，例如在接入命令末尾加 `--comfy-url http://127.0.0.1:8188`。H3 和节点另见 [ComfyUI 交接](COMFYUI-HANDOFF.md)。
+2. **按需补齐。** 检查 `node install.mjs --check` 输出中的 `readiness` 列表。`available` 只说明工具检查通过；`blocked` 表示该项有阻碍；`untested` 表示还要实测。告诉用户缺什么、是否影响这次用途、需要多少空间。只接入或后期编辑无需全套权重。获批后的单项命令见下方。不要新建、改动或停止 ComfyUI；多个地址时由用户指定一个，例如在接入命令末尾加 `--comfy-url http://127.0.0.1:8188`。FastH3 视频权重和节点另见 [ComfyUI 交接](COMFYUI-HANDOFF.md)。
 3. **选择一条接入命令。** 普通助手默认用 cli，不改客户端。只有明确要求持久接入且允许写入用户目录时才用 codex 或 claude。确认已授权后再传 --yes。接入只保存首次检测到的配置、启动或复用本应用的本机服务并验证连接，不开网页、不下载、不生成。
 
 ```powershell
@@ -61,9 +59,7 @@ Extract the trusted package to a permanent, writable local Windows folder and op
 
 **Agree on data access first.** No second model does not mean offline. Your agent may pass tool results such as slide text, narration, timing and local paths to its own provider, which may charge for use. Connect only trusted clients. Ask separately before reading private files, inspecting preview images that may show faces or delegating to another model. `direct` and `rehearse` optionally delegate to Codex; they are not setup steps.
 
-**Prefer a cutout to redrawing the presenter.** Reuse a suitable approved portrait. For a new one, use BiRefNet HR (compositing tools alone for a transparent PNG) with the user’s scene or [one of six built-in backdrops](SYSTEM-REQUIREMENTS.md#backdrops-en). Desk scenes suit seated upper-body photos and cannot change a standing pose. For a custom scene, generate only the empty background with permission. If a headshot lacks the torso needed for the shot, ask for a wider photo or suggest tighter framing. For a new outfit or pose, ask for a matching photo first. The current H3 redraw prompt preserves clothing. Only if a cutout cannot work, suggest using an agent with image generation to create the portrait. Warn that the likeness may change, get consent, generate once from the original and obtain separate approval before import. Never upload portraits by default.
-
-**Skip H3 Image by default.** First run checks only FastH3 video workflows. Do not list manifest entries tagged `"optional":"h3-image"` as missing for presenter video. Approved portraits, cutouts, audio-driven video and first/last frames work without an image model. Only for an explicit request to use H3 Image for text-to-background or portrait redraw, run `node setup-windows.mjs -CheckOnly -IncludeH3Image` from the app folder. Inspection is not authorization to download. [Check sources, terms and free space](SYSTEM-REQUIREMENTS.md#h3-image-en), request approval per step, then recheck. Do not submit a render automatically.
+**Prepare a reference portrait.** Reuse an approved portrait or use BiRefNet HR to cut out the presenter (a transparent PNG needs only compositing tools). Add the user’s scene or [one of six built-in backdrops](SYSTEM-REQUIREMENTS.md#backdrops-en). A seated, waist-up photo works best for desk scenes. If the framing, pose or outfit doesn’t fit, ask for another photo or suggest a different framing. Never upload portraits by default.
 
 ### Ask per module by default. Never install silently.
 
@@ -76,7 +72,7 @@ Extract the trusted package to a permanent, writable local Windows folder and op
 ### Connection steps
 
 1. Inspect with `node install.mjs --check --language en`, or `.\studio.cmd --check --language en` if Node is not on PATH. Use standalone Node.js 22.19+. A person can run `.\studio.cmd setup` for the full first-run wizard including Node, optional dependencies and agent selection. Without a TTY, only after approval use `winget install --id OpenJS.NodeJS.LTS --exact --source winget --no-upgrade`, reopen the terminal and check again. If WinGet is unavailable or elevation is required, stop and ask the user; [official installer](https://nodejs.org/en/download).
-2. Read the `readiness` array returned by `node install.mjs --check`. Distinguish `available` (tool check passed), `blocked` (prerequisite problem) and `untested` (needs a real test). When explicitly checking H3 Image with `node setup-windows.mjs -CheckOnly -IncludeH3Image`, `readiness.rows` can also contain `optional` (not required for talking-head video). Explain downloads, disk space and relevance before asking for any components below. Do not install, change or stop ComfyUI. When multiple servers are detected ask which to reuse, e.g. append `--comfy-url http://127.0.0.1:8188`. See [ComfyUI handoff](COMFYUI-HANDOFF.en.md) for nodes and H3.
+2. Read the `readiness` array returned by `node install.mjs --check`. Distinguish `available` (tool check passed), `blocked` (prerequisite problem) and `untested` (needs a real test). Explain downloads, disk space and relevance before asking for any components below. Do not install, change or stop ComfyUI. When multiple servers are detected ask which to reuse, e.g. append `--comfy-url http://127.0.0.1:8188`. See [ComfyUI handoff](COMFYUI-HANDOFF.en.md) for FastH3 video nodes and weights.
 3. Run **one** after user consent. Default to cli for any assistant. This saves detected settings on first run, starts or reuses Bubu AI Avatar headlessly and checks the connection. It does not download components or generate media.
 
 ```powershell

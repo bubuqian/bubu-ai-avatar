@@ -1,6 +1,6 @@
 # Bubu AI Avatar · Local AI avatar video generator
 
-[中文](README.md) · [Agent setup](INSTALL.md) · [Manual setup](FIRST-RUN.en.md) · [System requirements](SYSTEM-REQUIREMENTS.md) · [User guide](START.md) · [v1.0.0-rc.8](CHANGELOG.md)
+[中文](README.md) · [Agent setup](INSTALL.md) · [Manual setup](FIRST-RUN.en.md) · [System requirements](SYSTEM-REQUIREMENTS.md) · [User guide](START.md) · [v1.0.0-rc.9](CHANGELOG.md)
 
 Turn a script, slide deck or idea into a video with your face and voice. **Generate avatar footage on your Windows PC without paying for a cloud video API or video credits.**
 
@@ -15,13 +15,31 @@ Verify the owner, project name and your access. Prefer the official Windows
 Share release, or use the default branch ZIP. Stop if the repo is unavailable.
 Check the source and paths. Extract into a new writable folder; never overwrite.
 Read INSTALL.md at the app root. Check first without changes. Reuse existing
-components and ComfyUI. Skip H3 Image by default. For each missing component,
+components and ComfyUI. For each missing component,
 explain its purpose, source, size, location and impact. Ask before installing
 each one, then recheck. Ask before saving settings, connecting clients or
-starting the app. Do not read personal media or render videos.
+starting the app. Do not read personal media or render videos. Tell me the installation path.
 ```
 
-**Already extracted?** Point your agent at the app folder: “Read INSTALL.md here. Start with read-only checks, skip H3 Image, and ask before each install, configuration step or launch. Do not read personal media or render videos.”
+**Already extracted?** Point your agent at the app folder: “Read INSTALL.md here. Start with read-only checks and ask before each install, configuration step or launch. Do not read personal media or render videos. Tell me the installation path.”
+
+### First video: send this to your agent after setup
+
+Continue in the local agent that installed the app, such as Codex or WorkBuddy. In a new chat, include the installation folder. No browser UI or second AI connection is required.
+
+```text
+Use Bubu AI Avatar installed on this PC. Do not bypass it with a standalone script.
+Use its connected MCP tools, or open its installation folder and read
+skills/avatar-studio/SKILL.md to use the node agent.mjs CLI. Ask if the path is unknown.
+Check capabilities first. Use guide, creative_guide and templates. If stopped, plan offline.
+Make a 60-second explainer: why does large popcorn at the movies look like a deal?
+Use fictional prices and Folio’s magazine collage style (folio-v2). Show me the mode,
+script, timings and storyboard first. Do not read private files or generate media yet.
+After approval, ask for my portrait and voice assets. Have Bubu AI Avatar create
+the project, audition narration, preview and render. Ask before adopting audio or rendering.
+```
+
+**For your own video**, keep the first four lines and specify the topic or materials, duration, style and what to review first. A chat assistant without local tool access can only suggest a plan.
 
 **Manual setup:** Choose **Code → Download ZIP** and extract the archive. Run `Setup-Bubu-AI-Avatar.bat`, then `Start-Bubu-AI-Avatar.bat`. To try the editor, skip the models and open **Projects → Guided sample**.
 
@@ -49,7 +67,6 @@ starting the app. Do not read personal media or render videos.
 | Animate a presenter from your own portrait and recording | Local ComfyUI, FastH3 OmniRef INT8, compatible nodes, encoder and both video and audio VAEs | 43.71 GB |
 | Read a new script in your voice | Optional VoxCPM2 and compatible NVIDIA CUDA hardware. Local ComfyUI must be running and idle for a queue check. | +4.96 GB |
 | Cut a person out of a photo | Optional BiRefNet HR. Skip it with a finished portrait. A transparent PNG needs just the compositing tools. | +0.44 GB |
-| Generate a backdrop from text or redraw a portrait | Optional H3 Image, skipped by default | +68.54 GB |
 
 **Video, voice and matting total about 49.12 GB.** This is disk space for model files from scratch, not VRAM or the app download. Reuse existing files. Allow extra space for runtimes, caches and projects. Some components go under `%LOCALAPPDATA%\AvatarStudio`, usually on the system drive. [Storage breakdown](SYSTEM-REQUIREMENTS.md#model-files)
 
@@ -59,7 +76,6 @@ starting the app. Do not read personal media or render videos.
 
 1. Start your existing installation or choose [Comfy Desktop](https://docs.comfy.org/installation/desktop/install) or [Windows Portable](https://docs.comfy.org/installation/comfyui_portable_windows). Review the [model terms and territories](LICENSE-AUDIT.md), then follow the [ComfyUI guide](COMFYUI-HANDOFF.en.md) and [model manifest](model-manifest.json) for missing components.
 2. Run setup again. It checks local ports `8188` and `8000`. For another port, enter the actual local URL. Save, then run **Compatibility check** in the app. A successful API check does not guarantee a successful render.
-3. **Only if you need image generation**, open **Studio status → [Set up H3 Image](SYSTEM-REQUIREMENTS.md#h3-image-en)**. Review the checklist or copy instructions for your agent. Replacing a background, reusing a portrait and using it for first and last frames do not require H3 Image.
 
 ## First video
 
@@ -74,11 +90,15 @@ Open the local app (default `http://127.0.0.1:8193/`) and choose **Projects → 
 
 ## Change the setting without redrawing the person
 
-Combine a photo cutout with your own scene or [six built-in backdrops](SYSTEM-REQUIREMENTS.md#backdrops-en): a study, tech studio, newsroom, office desk, reading desk or creator desk with a boom mic. No H3 Image required.
+Combine a photo cutout with your own scene or [six built-in backdrops](SYSTEM-REQUIREMENTS.md#backdrops-en): a study, tech studio, newsroom, office desk, reading desk or creator desk with a boom mic.
+
+When you combine a photo cutout or transparent PNG with a built-in or uploaded scene, the app automatically removes color fringes, gently softens the outline and blends a little ambient light into the edges. This step doesn’t redraw the face or require extra software or models. Green screens, solid backgrounds and approved portraits are unaffected.
 
 ![Creating a portrait from a source photo with built-in backdrops and desk setups](docs/backdrops-en.png)
 
-Choose **Create from a source photo → Keep the original photo, replace the background → Built-in scenes**. The creator desk places the mic near the estimated mouth position when composing the portrait. Check that it leaves the mouth visible. No H3 Image needed.
+Choose **Create from a source photo → Keep the original photo, replace the background → Built-in scenes**. The creator desk places the mic near the estimated mouth position when composing the portrait. Check that it leaves the mouth visible.
+
+**Advanced: generate a scene or redraw the presenter.** To do this locally, open **Create from a source photo**, choose **Generate a background** or **Redraw presenter and background with H3**, then click **[Set up H3 Image](SYSTEM-REQUIREMENTS.md#h3-image-en)**. A full set of model files takes about 68.54 GB. Reuse existing files.
 
 ## Present your slides
 
@@ -102,7 +122,13 @@ Six examples from the [22 built-in themes](VISUAL-TEMPLATES.md#english). When cr
 
 **For creative work**, choose **Explainer video** or **Presentation explainer → AI creative director**. Your agent can study template code or create HTML animation timed to approved narration. The app previews, renders and composites it. [Setup and permissions](INSTALL.md#english) · [Popcorn animation source](examples/popcorn-overlay.html)
 
-> Make a one-minute explainer about why the large popcorn at the movies looks like a deal. Use fictional prices and Folio’s magazine collage style. Show a small for ¥12 and a large for ¥20 on ticket stubs. When the narration mentions the medium, slide in a ¥19 ticket and circle the ¥1 difference. Show me the script and storyboard before generating anything.
+**Example follow-up in the same chat**
+
+```text
+Continue the popcorn plan in Bubu AI Avatar. Show ¥12 and ¥20 tickets first.
+As the narrator mentions the medium size, slide in the ¥19 ticket and circle the ¥1 gap.
+Use the app's preview and compositing tools. Don't render until I approve the preview.
+```
 
 ## Will this use GPU memory when I’m done?
 

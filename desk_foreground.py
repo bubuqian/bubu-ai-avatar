@@ -1,8 +1,9 @@
-"""Geometry for the three signed-off 4:3 desk plates. Never modify source RGB."""
+"""Geometry for seated portraits. Finish the silhouette before placing props."""
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
+from portrait_edges import blend
 
 
 def _face(fg, bounds):
@@ -93,7 +94,7 @@ def _microphone(base, mouth, span, rig):
     return {"micTip": [x + width, y + round(.20*mic.height)], "micWidth": width}
 
 
-def composite(base, fg, bounds, desk, rig, shot, position):
+def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(0, 0)):
     w, h = base.size
     l, t, r, b = bounds
     alpha = fg.getchannel("A")
@@ -114,12 +115,16 @@ def composite(base, fg, bounds, desk, rig, shot, position):
     x0, y0 = max(0,int(-x/scale)-4), max(0,int(-y/scale)-4)
     visible = fg.crop((x0, y0,
                        min(fg.width,int((w-x)/scale)+5), min(fg.height,int((h-y)/scale)+5)))
-    visible = visible.resize((max(1,round(visible.width*scale)),max(1,round(visible.height*scale))),
-                             Image.Resampling.LANCZOS)
+    size = (max(1,round(visible.width*scale)),max(1,round(visible.height*scale)))
+    extent = visible.size
+    visible = visible.resize(size, Image.Resampling.LANCZOS)
     original = base.copy() if desk != "creator" else None
-    base.alpha_composite(visible, (x+round(x0*scale),y+round(y0*scale)))
     mouth = (round(x+cx*scale),round(y+cy*scale))
+    base = blend(base, visible, (x+round(x0*scale), y+round(y0*scale)),
+                 face=(*mouth, span*scale), source=source,
+                 origin=(origin[0]+x0, origin[1]+y0), extent=extent)
     stats = {"desk":desk, "landmarkMethod":method, "mouthEstimate":list(mouth),
+             "edgeBlend":"natural-v1",
              "centerXPct":round(100*mouth[0]/w,1), "scale":round(scale,4)}
     if desk == "creator":
         stats.update(_microphone(base, mouth, span*scale, rig))

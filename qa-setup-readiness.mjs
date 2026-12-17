@@ -45,16 +45,17 @@ test('Partial dependencies do not block unrelated workflows',()=>{
   assert.match(result.video.detail,/Nodes and options match/u);
   assert.doesNotMatch(formatReadiness(setupReadiness(data)),/raw API response/u);
 });
-test('Default setup leaves H3 Image out of the checks and shows an opt-in route',()=>{
+test('Default setup omits image rows, optional counters and activation hints even with stale probe data',()=>{
   for(const lang of ['zh','en']){
     const data=snapshot(lang);
-    data.comfy.includeH3Image=false;
+    delete data.comfy.includeH3Image;
     const result=setupReadiness(data);
     assert.deepEqual(result.rows.filter(r=>['image','sceneAnchor','background'].includes(r.id)),[]);
-    assert.equal(result.counts.optional,0);
+    assert.ok(!Object.hasOwn(result.counts,'optional'));
+    assert.ok(!Object.hasOwn(result.labels,'optional'));
     assert.equal(result.counts.blocked,0);
-    assert.match(result.note,/-CheckOnly -IncludeH3Image/u);
-    assert.match(result.note,lang==='zh'?/定妆区/u:/portrait editor/u);
+    assert.doesNotMatch(JSON.stringify(result),/h3[-_ ]?image|optional setup|按需配置|定妆区|portrait editor/iu);
+    assert.match(formatReadiness(result),lang==='zh'?/非整片验收/u:/not to the finished video/u);
   }
 });
 test('Missing ComfyUI blocks previews and H3 even with working FFmpeg',()=>{
@@ -79,7 +80,7 @@ test('Optional H3 Image weights do not count as missing video dependencies',()=>
     const result=setupReadiness(data);
     assert.equal(result.counts.blocked,0);
     assert.equal(result.counts.optional,3);
-    assert.match(formatReadiness(result),lang==='zh'?/不依赖 H3 Image/u:/do not require H3 Image/u);
+    assert.match(formatReadiness(result),lang==='zh'?/不会下载模型/u:/does not download models/u);
   }
 });
 test('Incomplete media tools, separate PDF text extraction, localized setup summaries',()=>{

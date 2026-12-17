@@ -32,7 +32,7 @@ export const topics={
   ],
   portrait:[
     ['人物与定妆照','Presenter and portrait'],
-    ['首次配置跳过 H3 Image。需要文生背景或重绘时，在「工作室状态」或「从原照制作」点「配置 H3 Image」，复制指令给本机 Agent 或按文件清单手动配置。点「重新检测」后再手动生成。','First setup skips H3 Image. To generate a scene or redraw a portrait, choose Set up H3 Image in Studio status or the portrait editor. Copy the instructions for your local agent or use the manual checklist. Recheck, then click Generate yourself.'],
+    ['在「从原照制作」选择「AI 生成背景图」或「H3 重绘人物与背景」后，点「配置 H3 Image」。复制指令给本机 Agent 或按清单手动配置。点「重新检测」后再手动生成。','In Create from a source photo, choose Generate a background or Redraw presenter and background with H3, then Set up H3 Image. Copy the instructions for your local agent or use the manual checklist. Recheck, then click Generate.'],
     ['只换场景，首选原照抠图，搭配内置背景或自带照片，不用 H3 Image。需要新场景，优先只生成空背景。','Keep the original person. Use a cutout with a built-in or uploaded background, no H3 Image required. For custom settings, generate the empty scene only.'],
     ['只有头像却需要半身？先换原照或改近景。确实缺少身体、要换装或改姿势时才考虑重绘，五官可能改变，须重新验收。','Need a torso but only have a headshot? Try another photo or a closer crop. Only consider redrawing for missing anatomy, wardrobe or pose changes. Review likeness again.'],
     ['原照短边至少 600 像素，脸和肩膀要清楚。已有合适的 4:3 定妆照可以直接验收，不必重新生成。','Use a clear face and shoulders with a short edge of at least 600 px. Approve an existing 4:3 portrait directly if you have one.'],
@@ -116,8 +116,6 @@ export function agentPrompt(firstRun,target,language){
        `Check the avatar-studio Skill for ${name}. Reuse it if present. Ask separately before writing a personal Skill and never overwrite it. Explain how to verify it in a new chat.`):
     tr(...method.prompt);
   return [request,methodStep,
-    tr('默认跳过 H3 Image。原照抠图、内置背景、已验收定妆照与口播都不要求生图权重。不要把选装项目列为待修复错误。',
-       'Skip H3 Image by default. Cutouts, built-in scenes, approved portraits and talking-head videos need no image weights. Do not list optional components as required fixes.'),
     tr('接入后只读运行 node agent.mjs capabilities --language zh。默认由你自己编排和创作动画，无需额外配置 Codex CLI 或 API。',
        'After connecting, run node agent.mjs capabilities --language en for a read-only check. Plan and author animations yourself by default. No separate Codex CLI or API setup is required.'),
     tr('不改动 ComfyUI，不上传本机资料，不建项目、不生成。最后报告连接结果和待办事项。',

@@ -24,12 +24,12 @@ Use the installed PowerShell command prefix below, or the matching MCP tools nam
 
 ## Portrait decision · 定妆先保本人
 
-**H3 Image is opt-in.** `portrait` uses a cutout, not H3 redraw. Video with an approved portrait, including first/last frames, also needs no image model. Only on an explicit H3 Image request, check with `node setup-windows.mjs -CheckOnly -IncludeH3Image` in the app folder. Read `COMFYUI-HANDOFF.md` there. Report only missing parts, terms and disk impact; get separate approval before any download or render. Never treat a skipped or offline check as a failed installation.
+**Local compositing.** `portrait` uses a cutout. When you combine a photo cutout or transparent PNG with a built-in or uploaded scene, the app automatically removes color fringes, gently softens the outline and blends a little ambient light into the edges. This requires no extra software or models and doesn’t redraw the face. Green screens, solid backgrounds and approved portraits are unaffected. You can reuse the same approved portrait for the first and last frames.
 
-**H3 Image 是单独选装项。** `portrait` 只做原照合成，不调用 H3 重绘。已验收定妆照可直接用于口播和首尾帧。只有用户明确要用 H3 Image 生成空背景或重绘时，才在应用目录用上述命令检查，按该目录的 `COMFYUI-HANDOFF.md` 核对缺项、授权与磁盘；下载、生成分别征得同意。跳过检查或接口离线都不能当作缺失。
+**本地合成。** `portrait` 只做原照合成。原照抠图或透明 PNG 与内置或上传的实景合成时，应用会自动清理杂边，轻微柔化人物轮廓，并在边缘融入少量环境光。无需额外安装软件或模型，不重画脸，也不影响绿幕、素色背景或已采用的定妆照。口播首尾帧可复用同一张已验收的定妆照。
 
 1. Reuse a matching approved look. For a new portrait **prefer local cutout, even if you can generate images**. Check framing, shoulders, torso and pose against the shot. Changing scenery alone is not a reason to redraw a person.
-2. With rights confirmed, call `portrait` with the original `photo` and either the user's `background` file or a `backdropId` from offline `backdrops` (MCP: `avatar_backdrops`). E.g. `{"photo":"C:/photos/source.jpg","backdropId":"study","consent":true}`. Choose a background matching the light. For a custom setting use your authorized image tool to generate **only an empty 4:3 background**, then pass its local path as `background`. Local H3 Image is optional; cutout does not require it.
+2. With rights confirmed, call `portrait` with the original `photo` and either the user's `background` file or a `backdropId` from offline `backdrops` (MCP: `avatar_backdrops`). E.g. `{"photo":"C:/photos/source.jpg","backdropId":"study","consent":true}`. Choose a background matching the light. For a custom setting use your authorized image tool to generate **only an empty 4:3 background**, then pass its local path as `background`.
 3. A headshot cannot supply a missing torso. First offer a closer shot or request a better original. Only propose redrawing if the requested framing is still impossible or the user needs an outfit or pose change. Explain likeness drift and obtain approval. If authorized, use the original once, not a chain of generated portraits. Never transmit personal media to a cloud service without separate permission.
 4. For `portrait`, use `inspect`, show the draft and check face, edges and framing. Only after review pass `anchorAsset` and `stage` to `create`. For a separately approved finished file use `anchor` instead.
 
@@ -40,7 +40,7 @@ For a seated presenter, start with a waist-up photo showing the face, shoulders 
 
 Pass only the chosen ID as `backdropId`; do not send catalog flags as inputs. Cutouts do not change posture or add hands. The built-in H3 redraw prompt preserves clothing but cannot guarantee foreground placement. For wardrobe changes prefer another photo, or import a separately authorized and approved one-pass agent result.
 
-优先复用符合要求的已验收定妆照。新做时，**即使你能生图，也首选原照抠图合成**。先看原照的肩膀、上身、姿态能否满足构图。只换场景不重绘人像：用自带背景或从 `backdrops` 选光线相近的内置背景；需要定制时，优先只生成无人空景，再交给 `portrait` 与原照合成，不依赖 H3 Image。
+优先复用符合要求的已验收定妆照。新做时，**即使你能生图，也首选原照抠图合成**。先看原照的肩膀、上身、姿态能否满足构图。只换场景不重绘人像：用自带背景或从 `backdrops` 选光线相近的内置背景；需要定制时，优先只生成无人空景，再交给 `portrait` 与原照合成。
 
 只有头像却要半身，先询问能否补原片或改近景。确实无法满足构图，或用户明确要换装、改姿势，才建议重绘。先说明相貌可能改变，征得同意后直接从原照一次生成，不逐轮重绘。未经单独允许不把个人素材传到云端。展示草稿，待用户核对相貌、边缘和构图并验收后再用于视频。
 
@@ -50,6 +50,10 @@ Pass only the chosen ID as `backdropId`; do not send catalog flags as inputs. Cu
 - 个人 Vlog 选创作者电脑桌 `creator`，前方没有桌沿。合成定妆照时，系统根据脸部估计嘴位，摆放独立的悬臂麦克风（`autoMic:true`）；未检测到脸时按抠图轮廓估算。检查麦克风是否靠近嘴边且不遮脸，必要时从原照调节 `position` 或 `shot` 重试。视频不逐帧跟踪麦克风。
 
 选景只需把编号传给 `backdropId`，不要把目录标记传进 `portrait`。抠图不改姿势、不补手。内置 H3 重绘提示词会要求保留衣着，但不保证前景物件的位置。换装先换原照，必要时由获准的 Agent 一次生成，单独验收后导入。
+
+**Only on an explicit request to generate a background or redraw locally:** Open **Create from a source photo**, choose **Generate a background** or **Redraw presenter and background with H3**, then click **Set up H3 Image**. In the app folder, read `SYSTEM-REQUIREMENTS.md#h3-image-en`. Use `node setup-windows.mjs -CheckOnly -IncludeH3Image` to check the existing ComfyUI instance. Verify the `MiniMaxH3ImageConditioning` node and the three `optional=h3-image` entries in `model-manifest.json`. An offline or skipped check does not prove files are missing. Report missing parts, terms and disk impact. Get separate approval before any download or render.
+
+**仅在用户明确要求本机生成背景或重绘时：** 在「从原照制作」中选「AI 生成背景图」或「H3 重绘人物与背景」，再点「配置 H3 Image」。在应用目录阅读 `SYSTEM-REQUIREMENTS.md#h3-image`，用 `node setup-windows.mjs -CheckOnly -IncludeH3Image` 只读检查现有 ComfyUI，核对 `MiniMaxH3ImageConditioning` 节点和 `model-manifest.json` 中标有 `optional=h3-image` 的三项。接口离线或未检查不能当作缺失。说明缺项、授权与磁盘占用；下载和生成分别征得同意。
 
 ## Production · 制作
 - `create` requires real project rights and portrait approval; never infer these from files. For a script supply script or scenes. For a deck create first with deck and mode, then `apply` with page, exact 4–110 character quote from that page, and text for each scene. Narrate only the words to speak. Put gestures in cues, graphics in title/body, not in speech. Keep scenes short, normally 5–12 seconds.

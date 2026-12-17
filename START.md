@@ -15,12 +15,15 @@
 ### 从示例到第一条口播
 
 1. **选有数字人的片段。** 爆米花示例的第 1 段是人物，第 2 段有人物和图解，第 3 段是全屏图解。想检查口型就选前两段之一。想从空白开始可新建「自由编排」。
-2. **准备画面。** 直接复用已验收的定妆照，或选「从原照制作 → 保留原照，只换背景」。用坐姿半身照片试 [3 种桌前机位](SYSTEM-REQUIREMENTS.md#backdrops)。先看草稿里的肩膀、桌沿和麦克风，再决定是否采用。已有背景或自己上传都不需要 H3 Image。
+2. **准备画面。** 直接复用已验收的定妆照，或选「从原照制作 → 保留原照，只换背景」。用坐姿半身照片试 [3 种桌前机位](SYSTEM-REQUIREMENTS.md#backdrops)。先看草稿里的肩膀、桌沿和麦克风，再决定是否采用。
 3. **听声音。** 音色参考提供的是声音样本，并不会自动成为台词。先填台词，生成候选并点「采用所选音轨」；已经录好这句话可直接用「备选：上传已有音轨」。
 4. **先做 5–10 秒。** 检查台词前后有没有被截断、眼神和手势是否自然、桌面物件是否稳定。口型、身份和表情仍需人工复核。更改字幕或图解后，优先查看[能否复用口播](PRODUCTION-TOOLS.md)。
-5. **决定是否继续。** 只有要本机文生背景或重绘人物时才点「配置 H3 Image」。如果暂时不装，定妆页的配置窗口里选「跳过安装，给原照片换背景」。这只会切换制作方式，不会立即生成。
 
 ![内置背景和桌前机位](docs/backdrops-zh.png)
+
+**实景合成。** 原照抠图或透明 PNG 与内置或上传的实景合成时，应用会自动清理杂边，轻微柔化人物轮廓，并在边缘融入少量环境光。无需额外安装软件或模型，不重画脸，也不影响绿幕、素色背景或已采用的定妆照。
+
+**进阶：用文字生成背景或重绘人物。** 在「从原照制作」中选「AI 生成背景图」或「H3 重绘人物与背景」，再点「[配置 H3 Image](SYSTEM-REQUIREMENTS.md#h3-image)」。
 
 **每周做一期？** 保存栏目，每次套用会新建独立项目。可选数字人库造型、语言、字幕、配音偏好及适用的画幅、时长、风格。不会复用上一期台词和授权。Agent 可先读 shows，按栏目 ID 和版本创建新一期，遵循[本机工作流](skills/avatar-studio/SKILL.md)。
 
@@ -51,8 +54,7 @@ node upgrade.mjs --from "D:\Apps\Bubu-Previous" --apply
 |---|---|
 | Windows x64、独立 Node.js 22.19+ | 本地网页与 Agent 入口；不提供公网多人服务 |
 | 自备音轨、复用口播、纯图解 | 按配方使用 FFmpeg；HTML 动画另需本机浏览器与动效组件 |
-| FastH3 视频 | 先配置视频模型、视频编码器和音视频 VAE。首尾帧复用定妆照，无需生图。接口检查不等于生成通过。 |
-| H3 Image（选装） | 首次配置跳过。要文生空背景或重绘时，从「工作室状态 → [配置 H3 Image](SYSTEM-REQUIREMENTS.md#h3-image)」按需补齐。 |
+| FastH3 视频 | 先配置视频模型、视频编码器和音视频 VAE。首尾帧复用定妆照。接口检查不等于生成通过。 |
 | 网页一键重启 | 需新版启动器托管、队列可确认且空闲、无未完成传输；关闭仅针对本应用 |
 
 **下一步验证：** 全新 Windows 实机安装、更多显存档位与多期栏目维护。暂不承诺 ARM 原生包或跨机自动迁移。更新版本不会自动改动模型。
@@ -69,7 +71,7 @@ These screenshots use an offline sample. Editing does not require ComfyUI and is
 
 [Agent setup](INSTALL.md#english) · [Requirements](SYSTEM-REQUIREMENTS.md#english) · [First clip](README.en.md)
 
-**Compatibility:** Windows x64 and standalone Node.js 22.19+ for editing and Agent use. FFmpeg for assembly; local browser and motion tools for animated HTML. Configure ComfyUI and FastH3 for video. First/last frames reuse your portrait. Setup skips H3 Image; for local text-to-background or portrait redraw use **Studio status → [Set up H3 Image](SYSTEM-REQUIREMENTS.md#h3-image-en)**. API checks do not guarantee inference. One-click restart requires the new launcher, an idle queue and no active transfers. Local single-user access only. Next checks: clean Windows hardware, different VRAM tiers and long-running series. No ARM release or automated cross-device migration promised.
+**Compatibility:** Windows x64 and standalone Node.js 22.19+ for editing and Agent use. FFmpeg for assembly; local browser and motion tools for animated HTML. Configure ComfyUI and FastH3 for video. First/last frames reuse your portrait. API checks do not guarantee inference. One-click restart requires the new launcher, an idle queue and no active transfers. Local single-user access only. Next checks: clean Windows hardware, different VRAM tiers and long-running series. No ARM release or automated cross-device migration promised.
 
 1. Launch Start-Bubu-AI-Avatar.bat. Open Guided sample in Projects. Explore the question, comparison and reveal. Close to discard without writing a project.
 2. Choose Create editable sample and edit the timeline. No real identity, voice or models are supplied. Use only authorized media.
@@ -78,12 +80,15 @@ These screenshots use an offline sample. Editing does not require ComfyUI and is
 ### Turn the sample into a real take
 
 1. **Pick a presenter segment.** In the popcorn sample, segment 1 is the presenter, segment 2 adds a visual, and segment 3 is a full-screen graphic. Use 1 or 2 to check lip movement.
-2. **Choose a portrait.** Reuse an approved portrait or keep the person in the photo and change the background. Try a seated upper-body photo with the [three desk setups](SYSTEM-REQUIREMENTS.md#backdrops-en). Check the shoulders, desk edge and mic before approval.
+2. **Choose a portrait.** Reuse an approved portrait or choose **Create from a source photo → Keep the original photo, replace the background**. Try a seated upper-body photo with the [three desk setups](SYSTEM-REQUIREMENTS.md#backdrops-en). Check the shoulders, desk edge and mic before approval.
 3. **Choose the actual audio.** A voice reference supplies the voice, not the words. Enter the line and generate a candidate, then click **Use selected audio**. If you recorded this line already, use **Alternative: upload audio**.
 4. **Start with 5–10 seconds.** Check the start and end of the audio, expression, identity, lips, gestures and nearby objects. These need human review. For caption or graphics edits, [check whether you can reuse the take](PRODUCTION-TOOLS.md).
-5. **Only set up H3 Image for text-to-background or redrawing.** In the portrait editor’s setup panel, **Skip setup and change the background** switches modes without starting a render.
 
 ![Built-in scenes and desk setups](docs/backdrops-en.png)
+
+**Compositing a scene.** When you combine a photo cutout or transparent PNG with a built-in or uploaded scene, the app automatically removes color fringes, gently softens the outline and blends a little ambient light into the edges. This requires no extra software or models and doesn’t redraw the face. Green screens, solid backgrounds and approved portraits are unaffected.
+
+**Advanced: generate a scene from text or redraw the presenter.** Open **Create from a source photo**, choose **Generate a background** or **Redraw presenter and background with H3**, then click **[Set up H3 Image](SYSTEM-REQUIREMENTS.md#h3-image-en)**.
 
 **Series:** create an independent episode from a show. Use an optional saved look, language, captions, voice preference and applicable runtime, orientation and style. Previous scripts and consent are not carried over. Agents can read shows and use a specific ID and revision. See [local workflow](skills/avatar-studio/SKILL.md).
 

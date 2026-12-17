@@ -1,6 +1,6 @@
 # Bubu AI Avatar · 本地数字人视频生成
 
-[English](README.en.md) · [Agent 安装](INSTALL.md) · [手动安装](FIRST-RUN.md) · [系统要求](SYSTEM-REQUIREMENTS.md) · [使用指南](START.md) · [v1.0.0-rc.8](CHANGELOG.md)
+[English](README.en.md) · [Agent 安装](INSTALL.md) · [手动安装](FIRST-RUN.md) · [系统要求](SYSTEM-REQUIREMENTS.md) · [使用指南](START.md) · [v1.0.0-rc.9](CHANGELOG.md)
 
 用自己的形象和声音，把讲稿、PPT 或一个选题做成视频。**在 Windows 本机生成数字人，无需付费云视频 API 或视频额度。**
 
@@ -14,12 +14,29 @@ https://github.com/bubuqian/bubu-ai-avatar
 核对仓库名称、作者和已有访问权限。优先选官方 Release 的 Windows Share 包，
 没有就用默认分支 ZIP。仓库不可用时停下，不要换源。
 核对下载来源和解压路径，解压到新的可写目录，不覆盖现有文件。
-读根目录 INSTALL.md，先只读检查，复用已有环境和 ComfyUI，默认跳过 H3 Image。
+读根目录 INSTALL.md，先只读检查，复用已有环境和 ComfyUI。
 逐项说明缺什么、来源、下载量、安装位置和影响；每项经我同意后再安装和复检。
-保存设置、接入客户端和启动前先问我。不要读取私人素材或生成视频。
+保存设置、接入客户端和启动前先问我。不要读取私人素材或生成视频。请告诉我安装目录。
 ```
 
-**已经解压？** 把程序目录交给助手，直接发：「读这个目录下的 INSTALL.md，先只读检查。默认跳过 H3 Image，逐项征得我同意后再安装、配置并启动。不要读取私人素材或生成视频。」
+**已经解压？** 把程序目录交给助手，直接发：「读这个目录下的 INSTALL.md，先只读检查，逐项征得我同意后再安装、配置并启动。不要读取私人素材或生成视频。请告诉我安装目录。」
+
+### 安装后，给你的 Agent 第一条创作指令
+
+继续发给刚才安装应用的 Codex、WorkBuddy 等本机助手。新对话请附上安装目录。无需打开网页或在应用里再配一个大模型。
+
+```text
+请实际调用这台电脑上已安装的 Bubu AI Avatar，不要另写脚本绕过它。
+优先用已连接的 Bubu AI Avatar MCP；没有就进入安装目录，
+读 skills/avatar-studio/SKILL.md，用 node agent.mjs 调用 CLI。
+找不到目录就问我。先查 capabilities，用 guide、creative_guide、templates 规划。未启动就先离线规划。
+用「知识讲解」做一条约 60 秒的视频：为什么电影院大杯爆米花显得划算？
+用假设价格和 Folio 杂志拼贴风（folio-v2）。先给我看所选模式、逐段台词、时长和分镜。
+此时不要读取私人素材或生成。确认后再问我要定妆照或原照和配音素材，
+由 Bubu AI Avatar 建项目、试音、预演和渲染；采用声音和出片前分别问我。
+```
+
+**换题时**，保留前四行，替换「素材或主题＋时长＋风格＋先给我看什么」。没有本机执行权限的聊天助手只能提供方案。
 
 **手动安装：** 从仓库选 **Code → Download ZIP**，完整解压。在程序目录依次运行 `Setup-Bubu-AI-Avatar.bat` 和 `Start-Bubu-AI-Avatar.bat`。只试编辑器可跳过模型，打开「项目库 → 3 步试做」。
 
@@ -47,7 +64,6 @@ https://github.com/bubuqian/bubu-ai-avatar
 | 自备定妆照和录音，生成数字人 | 本机 ComfyUI、FastH3 OmniRef INT8、配套节点、编码器和音视频 VAE | 43.71 GB |
 | 让数字人用你的声音读新台词 | 选装 VoxCPM2，需要兼容的 NVIDIA CUDA 环境。配音前会检查本机 ComfyUI 队列，需已启动且空闲 | +4.96 GB |
 | 从普通照片抠出人物 | 选装 BiRefNet HR。已有定妆照可跳过，透明 PNG 只需合成组件 | +0.44 GB |
-| 用文字生成空背景、重绘人物 | 选装 H3 Image，首次配置默认跳过 | +68.54 GB |
 
 **视频、配音、抠图三项合计约 49.12 GB。** 这是模型文件从零安装的磁盘占用，不是显存或程序包大小。已有模型先复用。为运行库、缓存和作品另留空间；部分组件默认在 `%LOCALAPPDATA%\AvatarStudio`，通常位于系统盘。[硬盘占用明细](SYSTEM-REQUIREMENTS.md#weights)
 
@@ -57,7 +73,6 @@ https://github.com/bubuqian/bubu-ai-avatar
 
 1. 启动已有 ComfyUI，或在 [Windows 桌面版](https://docs.comfy.org/installation/desktop/install)和[便携版](https://docs.comfy.org/installation/comfyui_portable_windows)中选一种。先看[模型许可与地域限制](LICENSE-AUDIT.md)，再按[配置指南](COMFYUI-HANDOFF.md)和[文件清单](model-manifest.json)补齐所需组件。
 2. 再跑一次首次配置。向导查找本机端口 `8188` 和 `8000`，其他端口填实际地址。保存后在网页点「兼容性检查」。接口通过不等于能出片，先试一段。
-3. **只有要生图时**，再从顶部「工作室状态 → [配置 H3 Image](SYSTEM-REQUIREMENTS.md#h3-image)」查看缺项，手动补齐或复制指令给 Agent。仅换背景、沿用定妆照和约束口播首尾帧都不需要它。
 
 ## 先做一段 5–10 秒的口播
 
@@ -74,11 +89,15 @@ https://github.com/bubuqian/bubu-ai-avatar
 
 ## 换背景，保留原照片中的人物
 
-把原照中的人物放进自己的背景，或选 [6 个内置机位](SYSTEM-REQUIREMENTS.md#backdrops)：书房、科技棚、新闻演播室、办公桌、阅读书桌、带悬臂麦克风的创作者电脑桌。无需 H3 Image。
+把原照中的人物放进自己的背景，或选 [6 个内置机位](SYSTEM-REQUIREMENTS.md#backdrops)：书房、科技棚、新闻演播室、办公桌、阅读书桌、带悬臂麦克风的创作者电脑桌。
+
+原照抠图或透明 PNG 与内置或上传的实景背景合成时，应用会自动清理杂边，轻微柔化人物轮廓，并在边缘融入少量环境光。这一步不重画脸，无需额外安装软件或模型。绿幕、素色背景和已采用的定妆照不受影响。
 
 ![从原照制作定妆照，选择内置背景和桌前机位](docs/backdrops-zh.png)
 
-选「从原照制作 → 保留原照，只换背景 → 内置背景」。电脑桌机位会在合成定妆照时按估计嘴位摆放麦克风，采用前请检查是否挡住嘴。没有安装 H3 Image 也能使用。
+选「从原照制作 → 保留原照，只换背景 → 内置背景」。电脑桌机位会在合成定妆照时按估计嘴位摆放麦克风，采用前请检查是否挡住嘴。
+
+**进阶：生成背景或重绘人物。** 如需在本机用文字生成场景或重绘人物，在「从原照制作」中选「AI 生成背景图」或「H3 重绘人物与背景」，再点「[配置 H3 Image](SYSTEM-REQUIREMENTS.md#h3-image)」。从零配置约需 68.54 GB 模型空间，已有文件可复用。
 
 ## 用幻灯片讲解
 
@@ -102,7 +121,13 @@ PPTX 和 PDF 按静态页导入。排版有偏差或使用 Keynote 时，先导�
 
 **开始创作时**，让 Agent 用「知识讲解」或「演示讲解 → 智能自由编排」。它可以读模板源码，也可以按已采用的旁白另做 HTML 动画，交给本应用预演、渲染和合成。[安装与权限](INSTALL.md) · [爆米花动画源码](examples/popcorn-overlay.html)
 
-> 做一期一分钟的知识分享，解释为什么电影院的大杯爆米花显得划算。用假设价格，参考 Folio 杂志拼贴风格。先放 12 元小杯和 20 元大杯两张票根，讲到中杯时再滑入 19 元的票，圈出一元差价。先给我看讲稿和分镜，不要提交生成。
+**同一对话里，继续给 Agent 提修改要求**
+
+```text
+继续用 Bubu AI Avatar 修改刚才的爆米花分镜。先放 12 元小杯和 20 元大杯两张票根，
+讲到中杯时再滑入 19 元的票，圈出一元差价。用应用的预演和合成接口，
+先给我看预演，确认前不要提交成片渲染。
+```
 
 ## 日常会占用显存吗？用完怎么退出？
 

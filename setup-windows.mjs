@@ -397,7 +397,7 @@ async function setup(opts,vars){
     notify(S('matteStatus',{detail:describe(matte),weights:modelLabel(matte)}));
     notify(S('qcStatus',{detail:describe(qc)}));
     const report={version:1,language:setupLanguage(),architecture:arch,node:{path:process.execPath,version:process.version,architecture:process.arch},ffmpeg:media,pdf,motion,
-      codexExe,office,comfy:{chosen,reachable,requested,graphs,modelDirectory:modelRoot,includeH3Image},voice,matte,qc,modelFiles,gpuTest:'not-run',dataDirectory:data,reportDirectory:reports};
+      codexExe,office,comfy:{chosen,reachable,requested,graphs,modelDirectory:modelRoot,...(includeH3Image?{includeH3Image}:{})},voice,matte,qc,modelFiles,gpuTest:'not-run',dataDirectory:data,reportDirectory:reports};
     report.readiness=setupReadiness(report);
     if(opts.checkonly){console.log(stringify(report).trimEnd());return;}
     const summary=formatReadiness(report.readiness);
@@ -406,7 +406,7 @@ async function setup(opts,vars){
     await safeWrite(join(reports,'Setup-Readiness.txt'),summary+'\n');
     const guide=readFileSync(join(root,setupHandoff()),'utf8');
     const rows=modelFiles.map(r=>`- ${r.optional?S('optionalImageLabel'):''}${r.group}/${r.path} · ${r.expectedBytes} bytes · ${r.status}`).join('\n');
-    const scope=S(includeH3Image?'imageProbeRequested':'imageProbeSkipped');
+    const scope=S(includeH3Image?'imageProbeRequested':'standardScope');
     await safeWrite(join(reports,'COMFYUI-TO-CODEX.md'),scope+'\n\n'+guide+'\n'+S('reportSummary',{arch:text(arch),comfy:chosen?chosen.url+' · '+chosen.version:S('notConfirmed'),rows})+'\n');
     if(opts.savedetected||await yes(S('savePrompt'))){
       if(exists(configPath))await copyFile(configPath,join(reports,'Config-before-'+randomUUID()+'.json'));

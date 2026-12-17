@@ -3,8 +3,8 @@
 export function setupReadiness(report){
   const en=report.language==='en', t=(zh,english)=>en?english:zh;
   const {ffmpeg:media,pdf,motion,voice,matte,qc,comfy}=report;
-  const rows=[],counts={available:0,blocked:0,untested:0,optional:0};
-  const labels={available:t('可用','Available'),blocked:t('需处理','Blocked'),untested:t('待实测','Untested'),optional:t('按需配置','Optional setup')};
+  const rows=[],counts={available:0,blocked:0,untested:0};
+  const labels={available:t('可用','Available'),blocked:t('需处理','Blocked'),untested:t('待实测','Untested')};
   function add(id,label,checks,detail,verified=false,optional=false){
     const blockers=checks.filter(Boolean);
     const status=blockers.length?(optional?'optional':'blocked'):verified?'available':'untested';
@@ -47,14 +47,20 @@ export function setupReadiness(report){
   const graphs={
     video:t('FastH3 基础口播','FastH3 presenter'),
     tailVideo:t('FastH3 首尾帧','FastH3 first/last frames'),
-    motion:t('FastH3 动作参考','FastH3 motion reference'),
-    image:t('选装 H3 Image · 人物重绘','Optional H3 Image · portrait redraw'),
-    sceneAnchor:t('选装 H3 Image · 带背景重绘','Optional H3 Image · redraw with scene'),
-    background:t('选装 H3 Image · 空背景生成','Optional H3 Image · generate backdrop')
+    motion:t('FastH3 动作参考','FastH3 motion reference')
   };
+  let note=t('可用仅指所列工具通过检测，非整片验收。','Available applies to the listed tools only, not to the finished video.');
+  if(comfy.includeH3Image){
+    counts.optional=0;
+    labels.optional=t('按需配置','Optional setup');
+    graphs.image=t('选装 H3 Image · 人物重绘','Optional H3 Image · portrait redraw');
+    graphs.sceneAnchor=t('选装 H3 Image · 带背景重绘','Optional H3 Image · redraw with scene');
+    graphs.background=t('选装 H3 Image · 空背景生成','Optional H3 Image · generate backdrop');
+    note+='\n'+t('本次额外检查了选装的 H3 Image，不会下载模型，也不会更改下次检查的范围。',
+      'This check includes optional H3 Image. It does not download models or change the next check’s scope.');
+  }
   for(const [name,label] of Object.entries(graphs)){
     const image=['image','sceneAnchor','background'].includes(name);
-    if(image&&!comfy.includeH3Image)continue;
     const graph=comfy.graphs?.[name];
     const mediaCheck=name==='background'?false:['image','sceneAnchor'].includes(name)?probeIssue:mediaIssue;
     const invalid=graph?.status==='incomplete'&&t('节点或模型选项不匹配','Node or model options mismatch');
@@ -64,16 +70,9 @@ export function setupReadiness(report){
     add(name==='motion'?'motionVideo':name,label,[offline,invalid,mediaCheck],detail,false,image);
   }
   const title=t('布布 AI 数字人 · 功能检查结果','Bubu AI Avatar · Feature checks');
-  const note=t('可用仅指所列工具通过检测，非整片验收。原照抠图搭配内置或自带背景、复用定妆照、口播生成均不依赖 H3 Image。',
-               'Available applies to the listed tools only. Cutouts with built-in or custom backgrounds, approved portraits and talking-head videos do not require H3 Image.');
-  const imageScope=comfy.includeH3Image?
-    t('本次额外检查了选装的 H3 Image，不会下载模型，也不会更改下次检查的范围。',
-      'This check includes optional H3 Image. It does not download models or change the next check’s scope.'):
-    t('已跳过选装的 H3 Image。仅在需要文生背景或重绘人物时，进入工作室的定妆区按需配置。只检查：node setup-windows.mjs -CheckOnly -IncludeH3Image',
-      'Optional H3 Image skipped. Only for text-to-background or portrait redraw, open H3 Image setup in the portrait editor. Check only: node setup-windows.mjs -CheckOnly -IncludeH3Image');
   const next=t('本次未执行 GPU 生成。使用 Start-Bubu-AI-Avatar.bat 打开应用，先试做一段短样片。',
                'No GPU generation was run. Open Start-Bubu-AI-Avatar.bat and test one short clip first.');
-  return {title,labels,counts,rows,note:note+'\n'+imageScope,next};
+  return {title,labels,counts,rows,note,next};
 }
 
 export function formatReadiness({title,labels,counts,rows,note,next}){

@@ -10,7 +10,7 @@
 
 > 请从 https://github.com/bubuqian/bubu-ai-avatar 获取应用。优先选择我确认的官方 Release 分享版 ZIP；没有合适的发行包时，先问我是否使用官方仓库默认分支。在我确认的全新可写目录中解压，找到同时包含 INSTALL.md 和 studio.cmd 的文件夹。若无法访问、来源不符或需要覆盖文件，请停止，不找镜像。
 
-> 请在这台电脑上读 Bubu AI Avatar 应用目录中的 INSTALL.md，先只读检查。告诉我哪些能复用、哪些缺失。按我的用途一次说明一个组件、下载量和安装位置，等我同意再装并复检。默认跳过 H3 Image。保存配置、启动服务、接入客户端、读取私人素材或生成视频前分别问我。
+> 请在这台电脑上读 Bubu AI Avatar 应用目录中的 INSTALL.md，先只读检查。告诉我哪些能复用、哪些缺失。按我的用途一次说明一个组件、下载量和安装位置，等我同意再装并复检。保存配置、启动服务、接入客户端、读取私人素材或生成视频前分别问我。
 
 配置完成后，请助手报告可用功能和待实测项。可继续用助手制作，也可以双击 **Start-Bubu-AI-Avatar.bat** 打开网页。已经配好就不用再跑手动安装。
 
@@ -47,13 +47,9 @@ Windows ARM64 暂不自动补装这些 Python 组件，可以填写已有兼容�
 
 **文件放在哪？** 项目、上传素材和成片默认在程序目录下的 `local-data`。向导补装的动效、托管 Python 环境及配音、抠图模型默认在 `%LOCALAPPDATA%\AvatarStudio`（通常在系统盘）。两处都要留空间。ComfyUI 保留原输出目录。不要把本机配置 `avatar-studio.local.json` 或 `avatar-node.path` 复制到其他电脑。
 
-**首次做定妆照也不用先装 H3 Image。** 有已验收的定妆照就复用；普通照片优先用 BiRefNet HR 抠图，自带透明度的 PNG 只需合成组件。搭配自备场景或 [6 张内置背景](SYSTEM-REQUIREMENTS.md#backdrops)，不用启动 ComfyUI。
+**如何准备定妆照？** 有已验收的定妆照就复用；普通照片优先用 BiRefNet HR 抠图，自带透明度的 PNG 只需合成组件。搭配自备场景或 [6 张内置背景](SYSTEM-REQUIREMENTS.md#backdrops)，不用启动 ComfyUI。
 
-**以后需要生图？** 首次配置默认跳过 H3 Image，不下载，也不把它算作缺项。到「从原照制作」选择「AI 生成背景图」或「H3 重绘人物与背景」，再点 **[配置 H3 Image](SYSTEM-REQUIREMENTS.md#h3-image)**；也可从顶部「工作室状态」进入。按清单手动配置或复制指令给本机 Agent，先核对已有文件，逐项同意后再补缺。重新检测不会自动开始生成。
-
-**不想装？** 从项目的定妆区打开配置时，如果当前生图功能未就绪，可点「跳过安装，给原照片换背景」。这只会切换制作方式，保留原照片中的人物。选好背景后，点「合成定妆照草稿」。
-
-**需要启动 ComfyUI 吗？** 只看示例、编辑讲稿或用已有素材做纯后期，不用启动它。用 VoxCPM2 合成配音不需要 H3 权重，但工作室会检查共享队列，ComfyUI 必须已启动且空闲。要用 H3 生成数字人或图片，还需另配对应的节点和权重。
+**需要启动 ComfyUI 吗？** 只看示例、编辑讲稿或用已有素材做纯后期，不用启动它。用 VoxCPM2 合成配音不需要 H3 权重，但工作室会检查共享队列，ComfyUI 必须已启动且空闲。生成数字人视频还需配置 FastH3 的节点和权重。
 
 **用完怎么退出？** 关网页不等于停服务，关终端也不能保证服务已停止。先保存所有标签页、停止预览、等下载结束，确认工作室和 ComfyUI 的任务都已完成且无排队。点顶栏显示 ComfyUI 的状态按钮 → **工作室状态 → 停止工作室**。这不会关闭 ComfyUI。若要释放它占用的内存和显存，确认没有其他项目在用，再从原启动入口单独退出 ComfyUI。
 
@@ -81,12 +77,11 @@ Windows ARM64 暂不自动补装这些 Python 组件，可以填写已有兼容�
 | 可用 `available` | 列出的工具已通过检查，不等于整片生成成功。 |
 | 需处理 `blocked` | 这项功能缺少依赖或检查失败。先查看该行原因，不影响独立功能。 |
 | 待实测 `untested` | 还没验证真实任务。先确认接口可用，再用获准素材试做。 |
-| 按需配置 `optional` | 主动检查的 H3 Image 功能尚未就绪。无需生图可以跳过，不影响口播。 |
 
 详细结果见同目录 `Setup-Report.json` 的 `readiness.rows`。首次配置不会读取 AI 凭据或提交视频生成。
 
-- 本机验证过的参考组合：ComfyUI 0.46.0、T8 节点 1.65.0、FastH3 OmniRef INT8 8 步和可选的 H3 Image BF16。它们不是强制的唯一版本，不需要因为版本号不同重装后端。按 [后端交接](COMFYUI-HANDOFF.md) 和 `model-manifest.json` 核对文件。
-- 首次配置仅检查基础口播、首尾帧和动作参考工作流。首尾帧需要 T8 的 `first_frame` 和 `last_frame`，默认复用同一张定妆照，**不调用生图模型**。`api-verified` 只说明节点和选项匹配，不代表显存足够或成片已验收。
+- 本机验证过的参考组合：ComfyUI 0.46.0、T8 节点 1.65.0、FastH3 OmniRef INT8 8 步。它们不是强制的唯一版本，不需要因为版本号不同重装后端。按[后端交接](COMFYUI-HANDOFF.md)和 `model-manifest.json` 核对视频工作流所需的文件。
+- 首次配置仅检查基础口播、首尾帧和动作参考工作流。首尾帧需要 T8 的 `first_frame` 和 `last_frame`，默认复用同一张定妆照。`api-verified` 只说明节点和选项匹配，不代表显存足够或成片已验收。
 - 安装器检查托管模型的完整性并尝试导入 Python 依赖；外部指定的目录由你自行信任。用 VoxCPM2 试音前，确保共享 ComfyUI 已启动且队列空闲。动效检测会用临时浏览器会话试启动，失败时尝试其他已安装的浏览器。
 - 导出的 JSON 只是配方，不含媒体。备份前关闭应用，复制完整数据目录（默认 `local-data`）。同机导入配方保留原项目与课件归属。恢复任务会先检查旧记录，只有明确失败的生成才提供重新计算入口。
 
@@ -95,7 +90,6 @@ Windows ARM64 暂不自动补装这些 Python 组件，可以填写已有兼容�
 在此目录用普通 PowerShell 运行以下入口。它们都不提交 GPU 生成任务：
 
 - `./Setup-Bubu-AI-Avatar.bat -CheckOnly -Language zh`：只扫描，不写配置、报告或项目。有 Node.js 时输出完整 JSON；没有时显示初步检查结果。
-- `node setup-windows.mjs -CheckOnly -IncludeH3Image`：仅在需要生图时使用。额外检查人物重绘、带背景重绘和空背景生成，不安装、不生成。
 - `./Setup-Bubu-AI-Avatar.bat -SaveDetected -Language en -ComfyUrl http://127.0.0.1:8188`：复用检测到的依赖，保存配置、英语默认界面和英文交接报告，不安装组件。可将 `en` 改为 `zh`。
 - `./Setup-Bubu-AI-Avatar.bat -InstallMotion`：明确选择仅从官方 npm 仓库安装锁定的动效组件；需要联网，失败后可重试。不运行生成、不连接 ComfyUI，也不写项目配置。
 - `./Start-Bubu-AI-Avatar.bat --check`：验证日常启动所用的 Node.js。

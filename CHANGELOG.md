@@ -1,5 +1,12 @@
 # Bubu AI Avatar · 更新日志 / Changelog
 
+## v1.0.0-rc.9 · 2026-12-17
+
+- 原照或透明 PNG 搭配实景背景时，自动清理发丝与衣物边缘的杂色，并加入少量环境反光。无需新模型。已采用的定妆照、绿幕和素底不变。
+- 首次安装、Agent 接入和常规检查只列相关组件。要在本机生成背景或重绘人物时，在「从原照制作」中选择相应操作，再点「配置 H3 Image」。
+- Portraits composited over a scene now get automatic fringe cleanup, gentle feathering and subtle reflected light. No extra model. Existing references, plain backgrounds and green screens stay unchanged.
+- Initial setup, agent connection and routine checks show only relevant components. For local image generation, select a background generation or redraw option under Create from a source photo, then choose Set up H3 Image.
+
 ## v1.0.0-rc.8 · 2026-12-17
 
 - 首次配置、Agent 接入和口播检查默认跳过 H3 Image。仅在文生背景或人物重绘时按需核对；原照合成、已有背景和首尾帧不受影响。

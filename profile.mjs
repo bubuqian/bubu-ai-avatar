@@ -43,10 +43,10 @@ export const videoPromptVersionFor=plan=>plan.videoPromptVersion??LEGACY_VIDEO_P
 export const ANCHOR_SCENE_PROFILE='avatar-anchor-scene@1.6.0';
 export const BACKGROUND_SCENE_PROFILE='avatar-background-scene@1.3.0';
 export const ANCHOR_RULES=Object.freeze({width:1536,height:1152,sourceMin:600,approvedMin:768,aspectTolerance:0.025,backgroundMin:600,briefMax:400,framing:ANCHOR_FRAMING,styles:ANCHOR_STYLES});
-export const ANCHOR_COMPOSITE_PROFILE='avatar-anchor-composite@1.0.0';
+export const ANCHOR_COMPOSITE_PROFILE='avatar-anchor-composite@1.1.0';
 // Versioned framing for the three seated plates only. Values are fractions
 // of the 4:3 output; zoom is relative to the approved medium camera.
-export const DESK_COMPOSITE_PROFILE='avatar-desk-composite@2.0.0';
+export const DESK_COMPOSITE_PROFILE='avatar-desk-composite@2.1.0';
 const seated=(headWidth,headroom,edge=null)=>Object.freeze({
   headWidth,headroom,edge,zoom:{wide:.83,medium:1,close:1.12},
   minHeadroom:.043,maxHeadroom:.18,micGap:.53,micDrop:.36,
