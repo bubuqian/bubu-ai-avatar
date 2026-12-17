@@ -1,0 +1,2 @@
+未强制升级已有的 Node.js。可安装官方 Windows LTS 后再重试。
+https://nodejs.org/en/download | FIRST-RUN.md

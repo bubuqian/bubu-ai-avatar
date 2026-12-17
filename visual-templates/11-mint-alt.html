@@ -1,0 +1,162 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas width="1280" height="720"></canvas><script>
+const wording={"title":"一段录音，如何变成行动？","copy":[["录下","一段会议录音"],["提炼","找出关键决定"],["执行","明确负责人和日期"]]};
+
+function paint(c,t,id,art,copy,title) {
+ const {min,max,cos,sin,abs,sqrt,PI}=Math,tau=2*PI,w=1280,h=720,ease=v=>1-(1-min(1,max(0,v)))**4;
+ const items=copy||[['知识讲解','从一个问题开始'],['演示讲解','用一页图表说清楚'],['竖屏口播','把重点讲给手机观众']];
+ const positions=[262,640,1018],smooth=x=>{x=max(0,min(x,1));return x*x*(3-2*x)};
+ const index=smooth((t-2)/.69)+smooth((t-3.92)/.69);
+ function colors(g,a){a.forEach((s,i)=>g.addColorStop(i/(a.length-1),s));return g}
+ function grad(x,y,X,Y,...a){return colors(c.createLinearGradient(x,y,X,Y),a)}
+ function halo(x,y,rx,ry,color){
+  c.save();c.translate(x,y);c.scale(rx,ry);c.fillStyle=colors(c.createRadialGradient(0,0,0,0,0,1),[color,color.slice(0,7)+'00']);
+  c.fillRect(-1,-1,2,2);c.restore()
+ }
+ function type(s,x,y,size,f,weight,lim){
+  c.font=weight+' '+size+'px "Microsoft YaHei",sans-serif';c.textBaseline='middle';c.textAlign='center';c.fillStyle=f;c.fillText(s,x,y,lim)
+ }
+ function wave(x1,y1,x2,y2,x3,y3,x4,y4,pal,edge){
+  const g=grad(0,100,1160,690,...pal);
+  c.beginPath();c.moveTo(x1,y1);c.bezierCurveTo(x2,y2,x3,y3,x4,y4);c.lineTo(1410,840);c.lineTo(-120,840);c.closePath();
+  c.fillStyle=g;c.fill();c.strokeStyle=edge;c.lineWidth=1.4;c.stroke()
+ }
+ function canvas(W,H){
+   const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+   return cv.getContext('2d',{willReadFrequently:true})
+ }
+ const b=65*sin(t*.76),d=34*cos(t*1.24),zoom=1-ease(t/.94);
+ (function mint(c,t){
+ const {sin,cos,PI}=Math,q=t*PI/3,x=sin(q),y=cos(q);
+ function tint(g,a){for(const [p,v]of a)g.addColorStop(p,v);return g}
+ function wash(x,y,X,Y,...a){
+   c.fillStyle=tint(c.createLinearGradient(x,y,X,Y),a);
+   c.fillRect(-1500,-1500,3000,3000)
+ }
+ function glow(X,Y,w,h,color){
+   c.save();c.translate(X,Y);c.scale(w,h);
+   c.fillStyle=tint(c.createRadialGradient(0,0,0,0,0,1),[[0,color],[1,color.slice(0,7)+'00']]);
+   c.fillRect(-1,-1,2,2);c.restore()
+ }
+ function lens(X,Y,w,h,angle,water){
+   c.save();c.translate(X,Y);c.rotate(angle);
+   c.scale(w/500,h/500);
+   const path=()=>{c.beginPath();c.arc(0,0,500,0,2*PI)};
+   path();c.save();c.clip();
+   wash(-125,-510,87,451,[0,'#ffffff94'],[.22,water+'62'],[.5,'#edfffbaa'],[.93,'#ffffff21']);
+   c.fillStyle=tint(c.createRadialGradient(0,0,0,0,0,500),[
+     [0,'#fffffd00'],[.52,'#fffffd03'],[.8,'#eefff975'],[.918,'#ffffffa1'],
+     [.962,water+'86'],[.986,water+'b6'],[.995,'#ffffff7b'],[1,'#ffffffdc']]);
+   c.fillRect(-500,-500,1000,1000);
+   glow(-236+x*73,-420,250,290,'#ffffffd9');
+   glow(256+86*y,-330,161,178,'#f7ffcf80');
+   glow(-150+42*y,-125,365,128,'#ffffff80');
+   c.restore();
+   path();c.strokeStyle='#ffffffbc';c.lineWidth=2;c.stroke();
+   c.restore()
+ }
+ c.save();
+ wash(0,14,0,720,[0,'#fcfffd'],[.29,'#e8fff9'],[.72,'#8af4d7'],[1,'#e1ffff']);
+ glow(194+40*x,335,640,235,'#58efd4d1');
+ glow(1021-48*y,364,559,316,'#3dd6d8e8');
+ lens(-32+36*y,650,807,387,.285+.04*x,'#44dbb3');
+ lens(1014+24*x,601+21*y,782,355,-.282+.04*y,'#06bab5');
+ lens(168-30*y,895,908,356,-.36-.03*x,'#29c6c6');
+ lens(1049+40*x,832,607,321,-.25+.043*y,'#65ebb6');
+ glow(647,42,760,212,'#fffffffc');
+ glow(615+50*y,743,962,148,'#edffffc0');
+ c.restore()
+})(c,t);
+ const base=c.getImageData(0,0,w,h).data;
+ const blur=canvas(640,360);blur.filter='blur(4px)';blur.drawImage(c.canvas,0,0,640,360);
+ const milk=blur.getImageData(0,0,640,360).data;
+ const A=.83+.58*sin(t*1.2),lx=-cos(A),ly=-sin(A);
+ function glass(cx,cy,width,height,r,mode){
+   const W=Math.round(width),H=Math.round(height),x=Math.round(cx-W/2),y=Math.round(cy-H/2),rx=W/2-r,ry=H/2-r;
+   const surface=canvas(W,H),im=surface.createImageData(W,H),buf=im.data;
+   const ridge=mode===0?27:mode===1?20:19;
+   cx=x+W/2;cy=y+H/2;
+   for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+      const u=i+.5-W/2,v=j+.5-H/2;
+      const dx=max(abs(u)-rx,0),dy=max(abs(v)-ry,0),length=sqrt(dx*dx+dy*dy),dist=r-length;
+      if(dist<-.5)continue;
+      const q=max(0,1-max(0,dist)/ridge),q2=q*q;
+      const nx=(u<0?-dx:dx)/max(length,.001),ny=(v<0?-dy:dy)/max(length,.001);
+      // Snell-like inset plus a slight, wavelength-dependent offset through the meniscus.
+      const down=mode===0?.86:mode===1?.965:.94;
+      const off=(mode===0?116:67)*q2*(1.55-.55*q);
+      const X=cx+u*down-nx*off,Y=cy+v*down-ny*off;
+      const p=4*(j*W+i);
+      const incidence=lx*nx+ly*ny,reflection=abs(incidence),sharp=reflection**10;
+      const key=1/(1+4*(dist-1)**2),band=1/(1+.52*(dist-4)**2);
+      const flash=1/(1+((dist-9+sin(t+cx)*2)*.54)**2);
+      const caustic=(.04+.8*sharp)*key*238+q2*(.25+reflection*reflection)*67-57*band;
+      const spec=32*(1-v/(H*.5))*.45+51*sharp*q+caustic+44*flash*sharp;
+      const frost=(mode===0?.3:mode===2?.38:.74)*(1-q),gain=mode===1?.94:mode===2?.95:.925;
+      const a=4*((Y>>1)*640+(X>>1));
+      const kr=4*(min(h-1,max(0,(y+j+ny*79)|0))*1280+min(w-1,max(0,(x+i+nx*79)|0)));
+      const fresnel=mode===0?.56*q2:.27*q2;
+      let rb=0,gb=0,bb=0;
+      for(let m=0;m<3;m++){
+        const offset=2.8*q*(1-m);
+        const col=4*(((Y+ny*offset)|0)*1280+((X+nx*offset)|0))+m;
+        const s=(base[col]*(1-frost)+milk[a+m]*frost)*(1-fresnel)+base[kr+m]*fresnel;
+        if(m===0)rb=s;else if(m===1)gb=s;else bb=s
+      }
+      const lum=(rb*2+gb*3+bb)/6;
+      const add=spec+(mode===1?2:mode===2?27:13)-lum*.16;
+      buf[p]=rb*(gain+.16)+add;buf[p+1]=gb*(gain+.16)+add+3;buf[p+2]=bb*(gain+.16)+add+6;
+      buf[p+3]=255*min(1,dist+.5)
+   }
+   surface.putImageData(im,0,0);
+   c.save();c.shadowColor=mode===2?'#08766e5a':'#00767349';c.shadowBlur=mode===2?14:31;c.shadowOffsetY=mode===2?6:14;
+   c.drawImage(surface.canvas,x,y);c.restore();
+   c.save();c.beginPath();c.roundRect(x+1.4,y+1.4,W-2.8,H-2.8,r-1.4);
+   const dir=sin(.94*t)*.1;
+   c.strokeStyle=grad(x+dir*W,y,x+W,y+H,'#ffffffed','#ffffffeb','#ffffff09','#ffffff40','#fffffff7');
+   c.lineWidth=1.85;c.stroke();c.restore();
+ }
+
+ function icon(x,y,j,v){
+  c.save();c.translate(x,y);c.scale(1+.05*v,1+.05*v);
+  c.shadowColor='#ffffffae';c.shadowBlur=4;c.shadowOffsetY=2;c.lineJoin='round';c.lineCap='round';
+  const ink=grad(0,-59,10,62,'#344457','#182537','#151e2a');c.strokeStyle=c.fillStyle=ink;c.lineWidth=12;
+  const word=items[j].join(' ');j=/录下|录音|口播|音频/.test(word)?2:/提炼|演示|图表|决定/.test(word)?1:/知识|问题/.test(word)?0:3;
+  if(j===0){
+    c.beginPath();c.arc(0,-5,51,2.3,2.05+tau);c.lineTo(-46,56);c.closePath();c.stroke();
+    c.shadowBlur=0;c.shadowOffsetY=0;
+    type('?',0,2,69,ink,700,78);
+  }else if(j===1){
+    for(let k=0;k<3;k++){
+      const a=40+29*k+10*sin(t*3.3+k*1.95);
+      c.beginPath();c.roundRect(k*40-54,51-a,28,a,9);c.fill()
+    }
+  }else if(j===3){c.beginPath();c.moveTo(-48,1);c.lineTo(-12,36);c.lineTo(49,-36);c.stroke();
+  }else{
+    for(let k=-3;k<=3;k++){
+      const r=6+(3.5-abs(k))*(11+5*cos(t*5+k*2.8));
+      c.beginPath();c.moveTo(18*k,r);c.lineTo(18*k,-r);c.stroke()
+    }
+  }
+  c.restore()
+ }
+ const reveal=ease(t/.9);
+ c.save();c.shadowColor='#ffffffc2';c.shadowBlur=16;
+ type(title||'一份选题，三种讲法',640,115+63*(1-reveal),85,'#181c23',700,1040);c.restore();
+ for(let j=0;j<3;j++){
+   const v=max(0,1-abs(index-j)),p=ease((t-j*.14)/1.03);
+   const r=Math.round(87+p*14+v*15),x=positions[j]+6*sin(t*1.4+j),y=327+8*cos(t*2+j)-12*v+(1-p)*87;
+   c.save();c.globalAlpha=.3+p*.7;glass(x,y,2*r,2*r,r,0);icon(x,y,j,v);c.restore()
+ }
+ const yBar=565+24*zoom;
+ glass(640,yBar,1158,174,87,1);
+ glass(262+index*378,yBar,377,151,75.5,2);
+ items.forEach(([a,b],j)=>{
+   const x=positions[j];
+   c.save();c.shadowColor='#ffffffd9';c.shadowBlur=6;
+   type(a,x,yBar-26,44,'#171c25',700,308);
+   type(b,x,yBar+33,30,'#324256',500,336);c.restore()
+ })
+}
+const surface=document.querySelector("canvas").getContext("2d",{willReadFrequently:true});
+window.avatarAnimation={seek(t,presenter=null){surface.save();try{surface.clearRect(0,0,1280,720);paint(surface,t,"glass",presenter,wording.copy,wording.title)}finally{surface.restore()}}};
+window.avatarAnimation.seek(0);</script>

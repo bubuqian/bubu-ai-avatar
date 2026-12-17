@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile,readdir} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {spawn,execFileSync} from 'node:child_process';
+import {setTimeout as delay} from 'node:timers/promises';
+import {BACKDROPS} from './dist/backdrops.js';
+import {sha, DESK_RIG, DESK_COMPOSITE_PROFILE} from './profile.mjs';
+
+test('Six offline plates: isolated previews, idempotent registration and real CLI desk compositing', {timeout:90000}, async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'bubu plate ')),cwd=import.meta.dirname;
+  const env={...process.env,AVATAR_STUDIO_PORT:'0',AVATAR_STUDIO_DATA:dir,AVATAR_COMFY_URL:'http://127.0.0.1:1',
+    AVATAR_MATTE_NATIVE:'1',AVATAR_MATTE_PYTHON:process.env.AVATAR_QA_PYTHON||'',PYTHONDONTWRITEBYTECODE:'1'};
+  const child=spawn(process.execPath,['server.mjs'],{cwd,env,windowsHide:true});
+  t.after(()=>{if(child.exitCode===null)child.kill()});
+  const base=await new Promise((yes,no)=>{
+    let errors='';
+    child.stderr.on('data',s=>errors+=s);
+    child.on('error',no);child.once('exit',()=>no(Error(errors)));
+    child.stdout.on('data',s=>{const m=String(s).match(/http:\/\/127\.0\.0\.1:\d+/u);if(m)yes(m[0]);});
+  });
+  env.AVATAR_STUDIO_PORT=new URL(base).port;
+  const get=async url=>(await fetch(base+url)).json();
+  const register=id=>fetch(base+'/api/backdrops',{method:'POST',body:JSON.stringify({id})});
+  assert.equal((await get('/api/config')).backdrops,true);
+  assert.equal((await get('/api/agent/identity')).backdrops,1);
+  assert.equal((await get('/api/agent/identity')).deskRig,1);
+  assert.equal((await get('/api/config')).deskRig,1);
+  assert.equal(BACKDROPS.length,6);
+  const keys=new Map();
+  for(const item of BACKDROPS){
+    const r=await fetch(base+item.src);
+    assert.equal(r.headers.get('content-type'),'image/webp');
+    const b=Buffer.from(await r.arrayBuffer());
+    assert.equal(b.toString('ascii',8,12),'WEBP');
+    keys.set(item.id,'a-'+sha(b).slice(0,16)+'.webp');
+  }
+  assert.equal((await fetch(base+'/backdrops/unknown.webp')).status,404);
+  for(const id of ['office','../../server.mjs','constructor',{},null])
+    assert.equal((await register(id)).status,400);
+  const lib=join(dir,'assets');
+  assert.deepEqual(await readdir(lib),[]);
+  const copies=await Promise.all(Array.from({length:4},async()=>(await (await register('study')).json()).asset));
+  assert.deepEqual(copies,Array(4).fill(keys.get('study')));
+  assert.deepEqual(await readdir(lib),[keys.get('study')]);
+  if(!process.env.AVATAR_QA_PYTHON){t.diagnostic('Set AVATAR_QA_PYTHON for the alpha compositing check');return;}
+  const ff=args=>execFileSync('ffmpeg',['-v','error','-nostdin','-n',...args],{cwd:dir,windowsHide:true,maxBuffer:8000000});
+  // A deliberately broad opaque swatch intersects the mic, computer and books.
+  // The transparent border selects source-alpha; no model or private media.
+  const photo=join(dir,'swatch.png');
+  ff(['-f','lavfi','-i','color=c=0xff00ff:s=1240x800,format=rgba,pad=1260:810:10:10:color=black@0','-frames:v','1',photo]);
+  const cli=(cmd,data)=>JSON.parse(execFileSync(process.execPath,['agent.mjs',cmd,'-'],
+    {cwd,env,windowsHide:true,encoding:'utf8',input:JSON.stringify(data)}));
+  const rgb=f=>ff(['-i',f,'-vf','scale=1536:1152:flags=lanczos','-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-']);
+  const magenta=(data,x,y)=>{const i=3*(x+1536*y);return data[i]>225&&data[i+1]<25&&data[i+2]>225;};
+  const tips=[];
+  const creator=BACKDROPS.find(b=>b.id==='creator');
+  for(const item of [...BACKDROPS,{...creator,repeat:true}]){
+    const {id,deskY}=item;
+    const position=id==='reading'||item.repeat?'right':'left';
+    const job=cli('portrait',{ui:deskY?'zh':'en',photo,consent:true,backdropId:id,position});
+    const query={projectId:job.projectId,jobId:job.jobId};
+    let state;
+    for(let n=0;n<150;n++){
+      await delay(100);
+      state=JSON.parse(await readFile(join(dir,'jobs',job.jobId,'status.json'),'utf8'));
+      if(state.status!=='running')break;
+    }
+    const review=cli('inspect',query);
+    assert.equal(review.status,'done',JSON.stringify(state).slice(-850));
+    assert.equal(review.next,'review');
+    assert.equal(review.stage,'studio');
+    assert.equal(state.stats.maskMethod,'source-alpha');
+    assert.equal(state.anchorMethod,'cutout');
+    const saved=await get('/media/'+job.jobId+'/project.json');
+    assert.equal(saved.background,keys.get(id));
+    assert.equal(saved.backdropId,id);
+    const anchor=join(lib,review.anchorAsset);
+    const bytes=await readFile(anchor);
+    assert.equal(bytes.readUInt32BE(16),1536);
+    assert.equal(bytes.readUInt32BE(20),1152);
+    const pixels=rgb(anchor);
+    assert(magenta(pixels,764,670),id+' foreground retained');
+    if(item.framing){
+      assert.deepEqual(saved.rig,DESK_RIG[id]);
+      assert.equal(state.sceneProfile,DESK_COMPOSITE_PROFILE);
+      assert.equal(state.stats.desk,id);
+      assert(state.stats.personHeightPct<=100 && state.stats.scale<=1);
+    }else assert.equal(saved.rig,undefined);
+    if(deskY){
+      const line=Math.round(1152*deskY);
+      assert.equal(state.stats.deskLine,line);
+      assert(magenta(pixels,764,line-4),id+' meets desk');
+      assert(!magenta(pixels,764,line+3),id+' behind desk');
+      if(id==='desk'){
+        assert(!magenta(pixels,320,892),'sleeve behind laptop');
+        assert(magenta(pixels,450,892),'sleeve not cropped beyond laptop');
+      }else{
+        assert(magenta(pixels,480,1044),'rising edge: left side of torso visible');
+        assert(!magenta(pixels,1050,1044),'rising edge: right side occluded');
+        assert(!magenta(pixels,1400,942),'behind books');
+      }
+    }else if(item.mic){
+      const {mouthEstimate:[mx,my],micTip:[tx,ty]}=state.stats;
+      assert.equal(state.stats.deskLine,undefined);
+      assert(tx<mx-100&&ty>my&&magenta(pixels,mx,my),'mic must clear mouth');
+      assert(!magenta(pixels,tx-52,ty+4),'actual mic above shoulder');
+      assert(magenta(pixels,764,1146),'no fixed desk');
+      tips.push(tx);
+    }else assert(magenta(pixels,764,1146),id+' no desk');
+  }
+  assert.equal(tips.length,2);
+  assert(tips[1]-tips[0]>300,'mic must move with a right-aligned portrait');
+});

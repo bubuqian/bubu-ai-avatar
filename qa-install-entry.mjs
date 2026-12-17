@@ -1,0 +1,202 @@
+// Exercise the real installer/connector, but never run setup, clients, servers or downloads.
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {copyFile,mkdir,mkdtemp,readFile,readdir,rm,stat,utimes,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {basename,dirname,join} from 'node:path';
+import test from 'node:test';
+
+const nodeExe=process.platform==='win32'&&/WindowsApps.+OpenAI[.]Codex/iu.test(process.execPath)?
+  join(process.env.LOCALAPPDATA,'Programs','nodejs','node.exe'):process.execPath;
+const trace=String.raw`
+  import {appendFileSync} from 'node:fs';
+  const log=new URL('../calls.log',import.meta.url);
+  const record=value=>appendFileSync(log,value+'\n');
+`;
+const agent=(portConflict,missingRunning)=>trace+`
+  import {readFileSync} from 'node:fs';
+  import {createInterface} from 'node:readline';
+  const action=process.argv[2];
+  record(action);
+  if(action==='doctor'&&${portConflict}){
+    console.log(JSON.stringify({ok:false,error:'Another workspace is using this port.'}));
+    process.exitCode=1;
+  }else if(action==='start'||action==='doctor'){
+    const running=readFileSync(log,'utf8').split('\\n').includes('start');
+    const phase=action==='start'?'start':running?'after':'before';
+    console.log(JSON.stringify(phase===${JSON.stringify(missingRunning)}?{ok:true}:{running}));
+  }else if(action==='mcp'){
+    for await(const line of createInterface({input:process.stdin})){
+      const m=JSON.parse(line);
+      if(m.method==='notifications/initialized')continue;
+      if(!['initialize','tools/list'].includes(m.method))process.exit(3);
+      const result=m.method==='initialize'?{protocolVersion:m.params.protocolVersion,capabilities:{tools:{}}}:{tools:[{name:'avatar_guide'}]};
+      console.log(JSON.stringify({jsonrpc:'2.0',id:m.id,result}));
+    }
+  }else process.exit(2);
+`;
+const setup=reachable=>trace+`
+  import {writeFile} from 'node:fs/promises';
+  const mode=process.argv.find(arg=>['-CheckOnly','-SaveDetected'].includes(arg));
+  record(mode);
+  if(mode==='-CheckOnly'){
+    const comfy={chosen:null,requested:'',reachable:${JSON.stringify(reachable)}};
+    console.log(JSON.stringify({version:1,comfy,readiness:{rows:[]},gpuTest:'not-run'}));
+  }else if(mode==='-SaveDetected'){
+    await writeFile(new URL('avatar-studio.local.json',import.meta.url),JSON.stringify({version:1,variables:{}}));
+    console.log('Local configuration saved.');
+  }else process.exit(2);
+`;
+
+async function fixture(t,{reachable=[],portConflict=false,missingRunning=null}={}){
+  const parent=tmpdir(),root=await mkdtemp(join(parent,'avatar-install-'));
+  t.after(async()=>{
+    assert.equal(dirname(root),parent);assert.match(basename(root),/^avatar-install-\w+$/u);
+    await rm(root,{recursive:true,maxRetries:3});
+  });
+  const dir=join(root,"布布 AI 数字人 $& it's"),profile=join(root,'visitor'),log=join(root,'calls.log');
+  const source=join(dir,'skills','avatar-studio');
+  await mkdir(join(source,'agents'),{recursive:true});await mkdir(profile);
+  for(const name of ['install.mjs','connect-agent.mjs'])await copyFile(join(import.meta.dirname,name),join(dir,name));
+  await writeFile(join(source,'SKILL.md'),'Bubu AI Avatar\n@@STUDIO_CLI@@ doctor\n');
+  await writeFile(join(source,'agents','openai.yaml'),'interface: {}\n');
+  await writeFile(join(dir,'agent.mjs'),agent(portConflict,missingRunning));
+  await writeFile(join(dir,'setup-windows.mjs'),setup(reachable));
+  const initial=await readdir(dir,{recursive:true});
+  const unchanged=async()=>{
+    assert.deepEqual(await readdir(profile),[]);
+    assert.deepEqual(await readdir(dir,{recursive:true}),initial);
+  };
+  const run=async(status,...args)=>{
+    await writeFile(log,'');
+    const result=spawnSync(nodeExe,['install.mjs',...args],{cwd:dir,env:{USERPROFILE:profile},
+      encoding:'utf8',windowsHide:true,timeout:20000});
+    assert.ifError(result.error);
+    assert.equal(result.status,status,result.stderr+result.stdout);
+    const json=JSON.parse(result.stdout);
+    assert.equal(json.ok,status===0);
+    if(status)assert.ok(json.error);
+    const calls=(await readFile(log,'utf8')).trim().split('\n').filter(Boolean);
+    return {json,calls};
+  };
+  return {dir,profile,run,unchanged,config:join(dir,'avatar-studio.local.json')};
+}
+
+for(const language of ['zh','en']){
+  test(language+' check returns a local MCP probe without saving or starting',async t=>{
+    const {run,unchanged}=await fixture(t);
+    const {json,calls}=await run(0,'--check','--language',language);
+    assert.equal(json.language,language);assert.equal(json.mcp.ok,true);
+    assert.equal(json.mode,'check');assert.equal(json.gpuTest,'not-run');
+    assert.equal(/\p{Script=Han}/u.test(json.note),language==='zh');
+    assert.equal(json.comfy.includeH3Image,false);
+    assert.match(json.comfy.optionalImage,/-CheckOnly -IncludeH3Image/u);
+    assert.equal(/\p{Script=Han}/u.test(json.comfy.optionalImage),language==='zh');
+    assert.deepEqual(calls.sort(),['-CheckOnly','mcp']);
+    await unchanged();
+  });
+  test(language+' installation without --yes cannot write or start',async t=>{
+    const {run,unchanged}=await fixture(t);
+    const {json,calls}=await run(2,'codex','--language',language);
+    assert.equal(json.language,language);assert.deepEqual(calls,[]);
+    await unchanged();
+  });
+}
+
+function assertInstalled(calls){
+  assert(calls.includes('mcp'));
+  assert.deepEqual(calls.filter(c=>c.startsWith('-')),['-CheckOnly','-SaveDetected']);
+  assert(calls.includes('doctor')&&calls.indexOf('doctor')<calls.indexOf('-SaveDetected'));
+  assert(calls.indexOf('start')>calls.indexOf('-SaveDetected'));
+  assert(calls.lastIndexOf('doctor')>calls.indexOf('start'));
+}
+
+test('Codex installs for this user once, and protects local edits',async t=>{
+  const {dir,profile,config,run}=await fixture(t);
+  const args=['codex','--yes','--language','en'];
+  const {json,calls}=await run(0,...args);
+  assert.equal(json.language,'en');assertInstalled(calls);
+  assert.equal(json.start.running,true);assert.equal(json.connection.running,true);
+  assert.equal(json.config,'created');assert.equal(json.skill,'installed');
+  assert.deepEqual(JSON.parse(await readFile(config,'utf8')),{version:1,variables:{}});
+  const dest=join(profile,'.codex','skills','avatar-studio');
+  const skill=join(dest,'SKILL.md'),metadata=join(dest,'agents','openai.yaml');
+  const body=await readFile(skill,'utf8');
+  assert(body.includes(join(dir,'agent.mjs').replaceAll("'","''")));
+  assert(!body.includes('@@STUDIO_CLI@@'));
+  assert.equal(await readFile(metadata,'utf8'),'interface: {}\n');
+  const past=new Date('2001-01-01T00:00:00Z');
+  for(const file of [config,skill,metadata])await utimes(file,past,past);
+  const again=await run(0,...args);
+  assert.equal(again.json.config,'existing');assert.equal(again.json.skill,'unchanged');
+  assert(!again.calls.includes('-SaveDetected'));
+  for(const file of [config,skill,metadata])assert.equal((await stat(file)).mtimeMs,past.getTime());
+  await writeFile(skill,'local edits');
+  const conflict=await run(1,...args);
+  assert.equal(conflict.json.language,'en');
+  assert.match(conflict.json.error,/not overwritten/iu);
+  assert.equal(await readFile(skill,'utf8'),'local edits');
+  assert.equal((await stat(config)).mtimeMs,past.getTime());
+});
+
+test('CLI-only installation saves configuration but does not install a Skill',async t=>{
+  const {profile,config,run}=await fixture(t);
+  const {calls}=await run(0,'cli','--yes');
+  assertInstalled(calls);
+  assert.deepEqual(JSON.parse(await readFile(config,'utf8')),{version:1,variables:{}});
+  assert.deepEqual(await readdir(profile),[]);
+});
+
+test('multiple unselected ComfyUI instances block automatic setup',async t=>{
+  const reachable=[{url:'http://127.0.0.1:8188'},{url:'http://127.0.0.1:8000'}];
+  const {run,unchanged}=await fixture(t,{reachable});
+  const {json,calls}=await run(1,'codex','--yes','--language','zh');
+  assert.equal(json.comfy.ambiguous,true);assert.match(json.error,/--comfy-url/u);
+  assert(calls.includes('-CheckOnly'));
+  assert(!calls.includes('-SaveDetected')&&!calls.includes('start'));
+  await unchanged();
+});
+
+test('doctor rejects another workspace on this port before any write or start',async t=>{
+  const {run,unchanged}=await fixture(t,{portConflict:true});
+  const {json,calls}=await run(1,'codex','--yes','--language','en');
+  assert.match(json.error,/Another workspace is using this port/u);
+  assert(calls.includes('doctor'));
+  assert(!calls.includes('-SaveDetected')&&!calls.includes('start'));
+  await unchanged();
+});
+
+for(const phase of ['before','start','after']){
+  test('missing running flag blocks installation: '+phase,async t=>{
+    const {profile,run,unchanged}=await fixture(t,{missingRunning:phase});
+    const {calls}=await run(1,'codex','--yes','--language','en');
+    assert(calls.includes('doctor'));
+    if(phase==='before'){
+      assert(!calls.includes('-SaveDetected')&&!calls.includes('start'));
+      await unchanged();
+    }else{
+      assert(calls.includes('start'));
+      if(phase==='after')assert(calls.lastIndexOf('doctor')>calls.indexOf('start'));
+      assert.deepEqual(await readdir(profile),[]);
+    }
+  });
+}
+
+test('Claude targets only its user Skill directory',async t=>{
+  const {profile,run}=await fixture(t);
+  const {json,calls}=await run(0,'claude','--yes','--language','zh');
+  assertInstalled(calls);assert.equal(json.skill,'installed');
+  assert.deepEqual(await readdir(profile),['.claude']);
+  const body=await readFile(join(profile,'.claude','skills','avatar-studio','SKILL.md'),'utf8');
+  assert(body.includes('agent.mjs'));assert(!body.includes('@@STUDIO_CLI@@'));
+});
+
+test('MCP returns a manual registration snippet without client changes',async t=>{
+  const {dir,profile,run}=await fixture(t);
+  const {json,calls}=await run(0,'mcp','--yes','--language','en');
+  assertInstalled(calls);
+  const target=json.clientConfig.mcpServers['avatar-studio'];
+  assert.equal(target.command,json.node);
+  assert.deepEqual(target.args,[join(dir,'agent.mjs'),'mcp']);
+  assert.deepEqual(await readdir(profile),[]);
+});

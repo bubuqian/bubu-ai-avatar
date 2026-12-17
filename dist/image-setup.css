@@ -1,0 +1,15 @@
+#image-setup{width:min(40rem,calc(100vw - 28px));max-height:calc(100dvh - 36px);overflow:auto;padding:clamp(16px,3vw,26px)}
+#image-setup p{font-size:.92rem;line-height:1.55;color:var(--sub);margin:.55rem 0 .9rem}
+#image-setup h3{margin:.35rem 0}
+#image-setup #h3-status{border-radius:12px;padding:13px 16px;margin:12px 0;background:#fff5dd;color:#875712}
+#image-setup #h3-status[data-state=ready]{background:#e5f5ef;color:#105e49}
+#image-setup #h3-status p{margin:.24rem 0 0;color:inherit}
+#image-setup .h3-workflows{display:flex;gap:.4rem 1rem;flex-wrap:wrap;font-size:.85rem;color:var(--sub)}
+#image-setup .chosen{color:var(--accent);font-weight:650}
+#image-setup .h3-handoff{margin:1rem 0}
+#image-setup .h3-handoff textarea{font:13px/1.5 monospace;margin-top:.6rem;width:100%;resize:vertical}
+#image-setup .h3-model{border-bottom:1px solid var(--line);padding:.45rem 0;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.3rem;font-size:.85rem}
+#image-setup code,#image-setup .h3-nodes{overflow-wrap:anywhere;min-width:0}
+#image-setup details{margin:1rem 0;border:1px solid var(--line);padding:.7rem;border-radius:10px}
+#image-setup details summary{cursor:pointer;color:var(--accent);font-weight:600}
+#image-setup .row{display:flex;justify-content:flex-end;gap:.6rem;flex-wrap:wrap}

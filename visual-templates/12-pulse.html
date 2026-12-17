@@ -1,0 +1,79 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas width="1280" height="720"></canvas><script>
+const wording={"title":"一份选题，三种讲法","copy":[["知识讲解","从一个问题开始"],["演示讲解","用一页图表说清楚"],["竖屏口播","把重点讲给手机观众"]]};
+
+function paint(c,t,id,art,copy,title) {
+ const {sin,cos,PI,abs}=Math,tau=PI*2, sat=x=>Math.max(0,Math.min(1,x)),ease=x=>1-(1-sat(x))**4;
+ const head=String(title||'一份选题，三种讲法'),split=head.search(/[，。！？、：,!? :;；]/u);
+ const cut=split>=0&&split<head.length-1?split+1:Math.max(1,Math.ceil(head.length*.5));
+ const first=head.slice(0,cut),last=head.slice(cut);
+ copy=copy||[['知识讲解','从一个问题开始'],['演示讲解','用一页图表说清楚'],['竖屏口播','把重点讲给手机观众']];
+ const W='#fff',K='#101010', n=sat((t-.9)/4.9)*3, on=j=>ease((n-j)*6)*(j===2?1:1-ease((n-j-1)*6));
+ function group(x,y,a,s,fn) { c.save();c.translate(x,y);c.rotate(a);c.scale(s,s);fn();c.restore(); }
+ function stop(g,colors){colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g;}
+ function grad(x,y,X,Y,...colors){return stop(c.createLinearGradient(x,y,X,Y),colors)}
+ function fill(f,b,w=1){if(f){c.fillStyle=f;c.fill()}if(b){c.strokeStyle=b;c.lineWidth=w;c.stroke()}}
+ function rect(x,y,w,h,f,r=0,b,l=1){c.beginPath();c.roundRect(x,y,w,h,r);fill(f,b,l)}
+ function oval(x,y,u,v,f,b,w){c.beginPath();c.ellipse(x,y,u,v,0,0,tau);fill(f,b,w)}
+ function path(p,f,b,w){c.beginPath();p.forEach(a=>c.lineTo(...a));if(f)c.closePath();fill(f,b,w)}
+ function line(x,y,u,v,f,w){path([[x,y],[u,v]],null,f,w)}
+ function text(s,x,y,px,col,mw=1200,align='center',wt=800,edge=0,font='Arial'){
+   c.font=wt+' '+px+'px "'+font+'","Microsoft YaHei",sans-serif';c.textAlign=align;c.textBaseline='middle';c.fillStyle=col;
+   if(edge){c.lineWidth=edge;c.strokeStyle=col;c.strokeText(s,x,y,mw)}
+   c.fillText(s,x,y,mw)
+ }
+ function halo(x,y,u,v,col){
+   group(x,y,0,1,()=>{c.scale(u,v);rect(-1,-1,2,2,stop(c.createRadialGradient(0,0,0,0,0,1),[col,col.slice(0,7)+'00']))})
+ }
+ function pulse(){
+   const acid='#dbff00',orchid='#c093ff',pink='#ff6188',lime='#28f499',black='#09080a';
+   rect(0,0,1280,720,acid);
+   group(991,233,.02+t*.12,1,()=>{
+     c.transform(.92,-.36,.36,.92,0,0);
+     const b=ease(t/.66);
+     for(let j=0;j<8;j++){
+       const ox=111*sin(t*1.6+j*.32)+420*(1-b);
+       const y=-498+119*j;
+       const col=[lime,orchid,black,pink][j%4];
+       for(let k=0;k<5;k++){
+         const x=k*113-265+ox;
+         const alt=(j+k)%2;
+         const shape=[[-72,-61],[72,-85],[72,56],[-72,81]];
+         group(x,y,0,1,()=>{
+           path(shape,col);
+           if(alt){
+             const shift=sin(t*3+j*.7+k*.71)*25;
+             for(let z=0;z<5;z++)rect(-58,46-z*24+shift*.35,115,10,j%4===2?acid:black);
+           }else{
+             group(0,0,t*1.2,1,()=>{
+              const outer=62+12*sin(t*4+j*.7),inner=24+7*cos(t*4+j);
+              const star=Array.from({length:20},(_,a)=>{const r=a%2?inner:outer;return [r*cos(PI*a/10),r*sin(PI*a/10)]});
+              path(star,j%4===2?pink:black)
+             })
+           }
+         })
+       }
+     }
+   });
+   path([[0,0],[661,0],[606,190],[621,427],[576,595],[0,580]],acid);
+   group(41,54,-.07,.95,()=>{
+      text(first,-8-710*(1-ease(t/.52)),113,125,black,569,'left',900,3.9);
+      text(last,-4-710*(1-ease((t-.09)/.57)),282,143,black,524,'left',900,4)
+   });
+   copy.forEach(([a,b],j)=>{
+     const p=ease((t-.23-j*.17)/.67),v=on(j);
+     group([0,429,834][j],456+295*(1-p)-20*v,0,1,()=>{
+       const col=[orchid,pink,lime][j],w=[430,406,446][j];rect(0,0,w,320,col);
+       for(let l=0;l<9;l++)oval((l+.5)*w/9,0,w/18,13+7*sin(t*4+l),col);
+       group(56,52,t*1.6+j,1,()=>{
+          for(let a=0;a<4;a++)group(0,0,a*PI/4,1,()=>rect(-5,-28,10,56,black))
+       });
+       text('0'+(j+1),w-34,50,41,black,110,'right',900,1,'Arial Black');
+       text(a,30,123,61,black,w-52,'left',900,2.8);text(b,32,200,35,black,w-53,'left',700)
+     })
+   })
+ }
+
+ c.save();c.lineJoin="round";pulse();c.restore();}
+const surface=document.querySelector("canvas").getContext("2d",{willReadFrequently:true});
+window.avatarAnimation={seek(t,presenter=null){surface.save();try{surface.clearRect(0,0,1280,720);paint(surface,t,"pulse",presenter,wording.copy,wording.title)}finally{surface.restore()}}};
+window.avatarAnimation.seek(0);</script>

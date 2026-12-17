@@ -1,0 +1,10 @@
+{
+  "name": "avatar-studio-motion-runtime",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=22.19.0" },
+  "dependencies": {
+    "hyperframes": "0.10.4",
+    "gsap": "3.13.0"
+  }
+}

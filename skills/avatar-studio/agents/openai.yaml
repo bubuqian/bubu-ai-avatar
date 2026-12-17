@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bubu AI Avatar · 布布 AI 数字人"
+  short_description: "Create local avatar videos and explainers · 数字人口播与知识分享"
+  default_prompt: "Use $avatar-studio to plan a short explainer in Bubu AI Avatar from my topic and target duration, then show me the storyboard for review."

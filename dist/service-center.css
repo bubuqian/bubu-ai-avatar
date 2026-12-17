@@ -1,0 +1,16 @@
+#health[role=button]{cursor:pointer;border:1px solid transparent;border-radius:8px}
+#health[role=button]::after{content:"⌄";line-height:1}
+#health[role=button]:not([data-service=""])::after{content:attr(data-service);font-weight:650;background:#fff1d9;padding:.32em .5em;border-radius:6px;color:#824907}
+#health[role=button]:hover{background:var(--card);border-color:var(--ux-stroke)}
+#health[role=button]:focus-visible{outline:3px solid #319d8a;outline-offset:2px}
+#studio-service{width:min(35rem,calc(100vw - 28px));max-height:calc(100dvh - 36px);padding:clamp(16px,3vw,24px);overflow:auto}
+#studio-service .service-rows{background:var(--card);border-radius:12px;padding:4px 14px;margin-top:12px}
+#studio-service .service-rows>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;justify-content:space-between;font-size:.9rem;padding:.7rem 0;color:var(--sub)}
+#studio-service .service-rows>div+div{border-top:1px solid var(--line)}
+#studio-service .service-rows strong{color:var(--accent);font-weight:600}
+#studio-service .service-rows .service-warning{color:var(--warm)}
+#studio-service .service-actions{display:flex;flex-wrap:wrap;gap:.45rem}
+#studio-service .service-actions button{flex:auto}
+#studio-service .service-actions[inert]{opacity:.6}
+#studio-service [role=status]{white-space:pre-wrap;margin:12px 0 0;line-height:1.5}
+#studio-service [role=status]:empty{display:none}

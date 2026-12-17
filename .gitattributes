@@ -1,0 +1,2 @@
+*.bat text eol=crlf
+setup-console/*.txt text eol=crlf

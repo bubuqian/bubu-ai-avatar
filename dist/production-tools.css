@@ -1,0 +1,28 @@
+#operations-dialog,.production-modal{width:min(92vw,52rem);max-height:88vh;overflow:auto;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:1.25rem;border-radius:16px;overflow-wrap:anywhere}
+#operations-dialog::backdrop,.production-modal::backdrop{background:#060c17bc}
+#operations-dialog .ops-projects{max-height:26vh;overflow:auto}
+#operations-dialog .ops-projects label{padding:.35rem 0;cursor:pointer}
+.production-modal .section-head{position:sticky;top:-1.25rem;background:var(--bg);z-index:2;padding:.55rem 0}
+.production-modal form,.production-modal details{padding:.8rem 1rem;border-radius:10px;background:var(--panel)}
+.production-modal summary{cursor:pointer;color:var(--accent)}
+.production-modal p{font-size:.9rem;line-height:1.65}
+.production-modal p:empty{display:none}
+.production-line{display:grid;grid-template-columns:auto 5rem 1fr;gap:.8rem;align-items:center;padding:.65rem 0;border-top:1px solid var(--line)}
+.production-modal video{display:block;max-height:42vh;background:#0a0d13;width:100%;margin:.7rem 0;border-radius:8px}
+.prod-looks,.prod-pair,.prod-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}
+.prod-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+.prod-looks article{padding:.85rem;display:grid;gap:.55rem;border-radius:12px;background:var(--panel);align-content:start;min-width:0}
+.prod-looks img,.prod-looks audio{display:block;max-width:100%;width:100%;border-radius:7px}
+.prod-looks img{aspect-ratio:4/3;object-fit:contain}
+.production-modal .check{margin:.5rem 0}
+#report-mount .block{margin-block:.75rem}
+@media(max-width:640px){.prod-looks,.prod-pair,.prod-fields{grid-template-columns:1fr}.production-line{grid-template-columns:1fr auto}.production-line span:last-child{grid-column:1/-1}.production-modal video{max-height:26vh}}
+.starter-modal {width:min(540px,94vw);line-height:1.65}
+.starter-modal .starter-paper {padding:22px;margin:16px 0 20px;background:rgba(34,160,137,.09);border:1px solid rgba(34,160,137,.24);border-radius:14px}
+.starter-modal .starter-paper>div,.starter-modal .starter-paper>strong:only-of-type {font-size:20px;font-weight:700}
+.starter-modal .starter-paper p {margin:6px 0 0}
+.starter-modal button[aria-pressed=true] {background:#156a5a;color:#fff}
+.starter-modal button[hidden] {display:none}
+.starter-modal .row {display:flex;flex-wrap:wrap;gap:8px}
+#first-tour {font-size:inherit;padding:0 4px}
+

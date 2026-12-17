@@ -1,0 +1,55 @@
+.pv-card{
+  --pv-brand:var(--ux-accent,#00695c);
+  --pv-bg:var(--panel,#fff);
+  --pv-soft:var(--bg,#f3f5f6);
+  --pv-fg:var(--text,#1b2d37);
+  --pv-note:var(--sub,#5a6873);
+  display:grid;gap:.9rem;min-width:0;align-content:start;
+  padding:clamp(12px,1.4vw,20px);border:1px solid var(--line,#e0e4e7);
+  border-radius:16px;background:var(--pv-bg);color:var(--pv-fg);
+  box-shadow:0 3px 6px #101b2403;container-type:inline-size;
+}
+.pv-card [hidden],.pv-card[hidden]{display:none!important}
+.pv-head,.pv-tools,.pv-footer,.pv-nav,.pv-tabs{display:flex;align-items:center;gap:.45rem}
+.pv-head,.pv-tools,.pv-footer{flex-wrap:wrap}
+.pv-head h2{font-size:1.04rem;padding:0;margin:0}
+.pv-number{font-size:.78rem;color:var(--pv-brand);font-weight:700;background:#e4f6ef;padding:.12rem .48rem;border-radius:.42rem}
+.pv-compare{margin-inline-start:auto}
+.pv-compare button.secondary{font-size:.83rem;color:var(--pv-brand);background:transparent;border-color:transparent;padding:.3rem .4rem}
+.pv-tabs{border-radius:10px;padding:4px;background:var(--pv-soft);gap:4px}
+.pv-card .pv-btn,.pv-card .pv-speed{min-height:32px;display:inline-flex;align-items:center;justify-content:center;gap:5px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--pv-note);font:inherit;font-weight:550;font-size:.83rem;line-height:1.35;min-width:0;width:auto;cursor:pointer;padding:.35rem .48rem}
+.pv-card .pv-btn[aria-label]{padding:.38rem}
+.pv-card .pv-btn:disabled,.pv-card .pv-speed:disabled{cursor:default;opacity:.48}
+.pv-card .pv-btn:not(:disabled):hover,.pv-card .pv-speed:not(:disabled):hover,.pv-compare button.secondary:hover{
+  color:var(--pv-brand);background:#ebf8f4
+}
+.pv-card :is(button,select):focus-visible{outline:3px solid #51baa3;outline-offset:2px}
+.pv-card .pv-tabs .pv-btn{flex:1 1 0}
+.pv-card .pv-tabs .pv-btn[aria-pressed=true]{background:var(--pv-bg);color:var(--pv-brand);box-shadow:0 1px 4px #0001}
+.pv-card .pv-tools [aria-pressed=true]{background:#dff6ed;color:var(--pv-brand)}
+.pv-card svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.pv-screen{position:relative;display:grid;place-items:center;min-width:0;overflow:hidden;color:#e3f3f2;background:#111b26;border-radius:12px;aspect-ratio:16/9}
+.pv-screen:fullscreen{border-radius:0;aspect-ratio:auto;width:100%;height:100%}
+.pv-stage{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 25% 0%,#214455 0%,transparent 85%),#132430}
+.pv-card .pv-stage img,.pv-card .pv-stage video{position:absolute;inset:0;display:block;margin:0;max-width:none;max-height:none;width:100%;height:100%;object-fit:contain;border:0;background:#0d151e;border-radius:0}
+.pv-empty{display:grid;gap:12px;justify-items:center;padding:1rem;text-align:center;font-size:.95rem;color:#daebe9}
+.pv-empty svg{opacity:.6;width:2rem;height:2rem}
+.pv-card .pv-stage .pv-btn{color:#fff;background:#173636cc;font-size:.92rem;font-weight:600;padding:.75rem 1.1rem;border:1px solid #b9e3d866;border-radius:3rem}
+.pv-card .pv-stage .pv-btn:hover{background:#216c61;color:#fff}
+.pv-card .pv-stage .pv-btn svg{fill:currentColor}
+.pv-notice{pointer-events:none;position:absolute;top:.8rem;left:.8rem;background:#102620cb;padding:.3rem .6rem;border-radius:8px;font-size:.8rem}
+.pv-card .pv-status,.pv-card .pv-error{margin:0;color:var(--pv-note);font-size:.84rem;line-height:1.5}
+.pv-card .pv-warning{background:#fff5de;color:#815711;padding:.45rem .75rem;border-radius:8px}
+.pv-card .pv-error{color:var(--bad,#a3412b)}
+.pv-footer{justify-content:space-between;gap:.6rem}
+.pv-tools,.pv-nav{gap:3px}
+.pv-count{font-size:.82rem;font-variant-numeric:tabular-nums;color:var(--pv-note)}
+.pv-card .pv-speed{font-variant-numeric:tabular-nums;border-color:var(--line,#e0e4e7);background:var(--pv-bg);padding-inline:.45rem}
+@container(max-width:420px){
+  .pv-head h2{font-size:1rem}
+  .pv-card .pv-btn,.pv-card .pv-speed{font-size:.78rem;padding:.3rem .25rem}
+  .pv-card .pv-tabs .pv-btn{padding-inline:.15rem}
+  .pv-tools,.pv-nav{justify-content:center;gap:0}
+}
+@media(forced-colors:active){.pv-card .pv-btn[aria-pressed=true]{outline:2px solid Highlight}}
+

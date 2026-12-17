@@ -1,0 +1,73 @@
+# Bubu AI Avatar · 更新日志 / Changelog
+
+## v1.0.0-rc.8 · 2026-12-17
+
+- 首次配置、Agent 接入和口播检查默认跳过 H3 Image。仅在文生背景或人物重绘时按需核对；原照合成、已有背景和首尾帧不受影响。
+- 从「工作室状态」或「从原照制作」打开「配置 H3 Image」：查看三项模型及节点状态、复制给本机 Agent 的指令或按清单手动配置。检查不下载、不上传素材、不自动生成。
+- First setup, agent connection and presenter checks skip H3 Image by default. Generating a backdrop or redrawing a presenter checks the relevant optional workflow before media transfer.
+- Open Set up H3 Image in Studio status or the portrait editor. Review the model checklist, copy local agent instructions or configure manually. Checks do not install models or start a render.
+
+## v1.0.0-rc.7 · 2026-12-17
+
+- 重做三种桌前机位：左下电脑、斜向阅读桌、独立悬臂麦克风。抠图合成时按人物估算构图与麦克风位置，保留原图，不重绘脸。未检测到人脸时按轮廓估算，采用前请检查遮挡。
+- Three new seated compositions: a laptop, an angled reading desk and a separate boom mic. Cutout mode fits the camera and mic to the portrait without redrawing it. When face detection is unavailable, framing is estimated from the silhouette. Review before adoption.
+
+## v1.0.0-rc.6 · 2026-12-17
+
+- 从原照制作定妆照时，可在 6 张内置空景（含 3 张桌前景）和自备背景中选择。本地抠图合成不需要 H3 Image；只在明确选择生图或重绘时检查对应工作流。
+- Skill、CLI 和 MCP 优先推荐保留原照。`backdrops` 可离线选景，`portrait` 可用 `backdropId` 制作待验收草稿。换背景不必重画人脸。
+- Choose from six offline backdrops, including three desk scenes, or supply your own. Local cutout composition does not require H3 Image. Image generation and portrait redraw check their own optional workflows.
+- The skill, CLI and MCP recommend retaining the original person. Browse `backdrops` offline, then pass `backdropId` to `portrait` for a draft requiring review.
+
+## v1.0.0-rc.5 · 2026-12-17
+
+- 22 套整片主题适配演示讲解六种模式与知识讲解。可预览 PPT 包装，也可仅更换图解。旧项目与旧栏目保持原有范围。
+- [视觉主题](VISUAL-TEMPLATES.md) 可随栏目保存；CLI / MCP 支持 themeScope。先检查原片复用条件，包装本身不要求生成新人物。
+- [22 video themes](VISUAL-TEMPLATES.md#english) for all six presentation modes and explainers. Preview a framed slide or style graphics alone. Existing projects and series retain their scope.
+- Save the choice with a series or pass themeScope via CLI / MCP. Check take eligibility first; applying the theme itself does not require a new presenter.
+
+## v1.0.0-rc.4 · 2026-12-17
+
+- [22 套内置图解风格](VISUAL-TEMPLATES.md)：中英文选用、动态范例、全屏图解和安全区旁注。保留原稿页、已采用的自定义动效和旧项目设置。
+- Skill、CLI 和 MCP 可离线查询设计规则与 33 份示例源码；用 graphicStyle 新建项目，或按片段说明再创作。
+- [22 built-in graphic styles](VISUAL-TEMPLATES.md#english) with bilingual selection, live samples, adaptive boards and safe-area callouts. Original slides, adopted art and existing projects are preserved.
+- Skill, CLI and MCP can browse design notes and 33 source examples offline. Pass graphicStyle at creation or adapt the visual language to a scene brief.
+
+## v1.0.0-rc.3 · 2026-12-16
+
+- 双语引导示例、栏目模板及 Agent 复用、草稿版本与分支、只读存储分析。预检分开显示音轨状态、复用建议和此次实际所需工作流。
+- 启动器复用本机实例。点顶部状态检查版本、诊断或显式关闭；通过新版启动器运行且空闲时可重启工作室。旧版需先手动重启。详见 [START.md](START.md)。
+- Bilingual guided sample, reusable shows for editors and agents, draft history and branching, storage analysis, audio and workflow checks for this render.
+- Reuse a running instance. Open the top status control to compare versions, diagnose or stop Studio. Restart only when idle under the new launcher. Restart older versions manually first. See [the guide](START.md#english).
+
+## v1.0.0-rc.2 · 2026-12-16
+
+- 修复 Windows 上 Edge 启动器交接后可能遗留无窗口进程的问题。打开编辑器仅检查动效组件和浏览器路径；首次渲染及安装验证仍会实际检查浏览器。
+- Edge 使用独立临时目录，由短时辅助进程看护；正常完成、驱动连接失败或调用方退出后关闭本次实例。使用 Chrome 时保留原有 HyperFrames 流程；仅用 Edge 时用托管浏览器逐帧录制相同的 GSAP 动效。
+- 升级后需重启工作室。用 `node agent.mjs capabilities --language zh` 确认 clientVersion、serverVersion 均为 `1.0.0-rc.2`。不会清理用户浏览器或任意旧进程。
+
+### English
+
+- Fixed a Windows Edge launcher handoff that could leave headless processes behind. Opening the editor now checks component and browser paths without launching a browser. Setup verification and rendering still probe the browser.
+- Each managed Edge session has a private temporary profile and an owner that handles completion, connection failure and caller exit. Chrome retains the HyperFrames workflow; Edge captures the same GSAP timeline in the managed browser.
+- Restart the studio after upgrading. Run `node agent.mjs capabilities --language en` and check that both clientVersion and serverVersion report `1.0.0-rc.2`. The app does not sweep existing browsers or unrelated processes.
+
+## v1.0.0-rc.1 · 2026-12-16
+
+首个带统一版本号的发布候选。应用版本独立于生产配置、模型和项目格式。
+
+- **三种创作方式。** 保留手动时间轴、本地分段和网页 AI 辅助。外部 Agent 可通过 CLI 或 MCP 为知识讲解和演示讲解的「智能自由编排」设计分镜与原创动画，无需再配置第二个语言模型。
+- **跟着实际旁白预演。** 用已确认的音轨时间、人物安全区和原文出处设计画面。先预演、检查，再采用；未采用的动画不会自行进入成片。保留内置图解和直接展示原页的选项。
+- **修改与复用。** 能逐段编辑、试听和重做；只改画面时先检查原口播与音轨能否复用。个人素材、密钥和成片不随包分发。
+- **升级检查。** 保存项目，确认没有运行或等待中的任务。备份程序、配置和完整数据目录，更新后重启工作室并刷新网页，不用重启 ComfyUI。点作者签名看版本，或运行 `node agent.mjs capabilities --language zh`：本次发布的 clientVersion、serverVersion 应均为 `1.0.0-rc.1`。ready 只代表协议就绪，不代表模型可用。
+
+### English
+
+First numbered release candidate. The app version is separate from production profiles, model versions and saved project formats.
+
+- **Three ways to work.** Keep manual editing, local script splitting and AI assistance in the editor. An external agent can storyboard and animate explainers and redesigned presentation scenes via CLI or MCP without a second language model connection.
+- **Rehearse to real audio.** Use approved narration cues, presenter-safe areas and source quotations. Preview, review and adopt custom graphics explicitly, or keep built-in graphics and original slides.
+- **Revise by segment.** Audition, edit and redo individual takes. Check whether existing footage and audio match before recomposing. Personal media, credentials and rendered videos are not distributed.
+- **Upgrade check.** Save projects, let pending work finish and back up the app, settings and full data directory. Restart the studio after updating, then refresh the browser. No ComfyUI restart is necessary. Click the author signature or run `node agent.mjs capabilities --language en`. Both clientVersion and serverVersion should report `1.0.0-rc.1`. Protocol readiness alone does not verify model availability.
+
+[中文](README.md) · [English](README.en.md) · [CLI / MCP](SCENE-TIMELINE.md)

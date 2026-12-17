@@ -1,0 +1,25 @@
+{
+  "vox": {
+    "repository": "openbmb/VoxCPM2",
+    "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+    "files": [
+      ["model.safetensors",4580080592,"sha256:f7f964cfa9da23653baec6e6f7750719977ad944ed9f95fe52fe3a620506891d"],
+      ["audiovae.pth",376951122,"sha256:94b5d51e107e0507d4acc976cfdadb64edd6fd06d1f751dadbf2fd1594274bf1"],
+      ["config.json",4336,"blob:792f1c223ed607f9e508c0a0deb15dd9532483be"],
+      ["special_tokens_map.json",1632,"blob:8619dda6f3eb6d60d0a1bb274820054e46f41699"],
+      ["tokenization_voxcpm2.py",2895,"blob:e7d768677298d058fa6ef8b160e3ca4430997fad"],
+      ["tokenizer.json",3676772,"blob:41a5c2a8dba4058dd1ad73fb898abf5e4f64f0f9"],
+      ["tokenizer_config.json",5059,"blob:fecf4cdae73b57053cac2ad34c67febbe4e4f08b"]
+    ]
+  },
+  "matte": {
+    "repository": "ZhengPeng7/BiRefNet_HR-matting",
+    "revision": "5d6b6f8adcb5b417c871b1d84ceaae9871355b7f",
+    "files": [
+      ["model.safetensors",444473596,"sha256:a5a4de698739ea5e0e8bbab28e1b293dde95092b87a442d566cbc585c53cef55"],
+      ["BiRefNet_config.py",298,"blob:37c8ac58bec2f52dac34204978a7b61b69e3da76"],
+      ["birefnet.py",92134,"blob:237ac4e21c0999b007381742a387ec1276e6c684"],
+      ["config.json",416,"blob:d2df8d136bf89699c8ca429a8e542de1cbcfd98e"]
+    ]
+  }
+}

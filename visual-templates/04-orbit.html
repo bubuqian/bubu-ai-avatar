@@ -1,0 +1,163 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#080b20;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><script type="application/json" id="avatar-animation">{"duration":5}</script><canvas width="1280" height="720"></canvas><script>
+const wording={"left":"一份选题","right":"三种讲法","copy":[["知识讲解","从一个问题开始"],["演示讲解","用一页图表说清楚"],["竖屏口播","把重点讲给手机观众"]]};
+wording.heading=wording.left+"，"+wording.right;
+(function orbit(){
+  const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{alpha:false});
+  const {sin,cos,PI,abs,min,max,sqrt,pow}=Math,tau=2*PI;
+  const sat=n=>min(1,max(0,n)),ease=n=>1-(1-sat(n))**4;
+  function layer(w,h){
+    const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d');
+  }
+  function stops(g,colors){colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g;}
+  function halo(c,x,y,rx,ry,rgb,a){
+    c.save();c.translate(x,y);c.scale(rx,ry);
+    const g=c.createRadialGradient(0,0,0,0,0,1);
+    g.addColorStop(0,'rgba('+rgb+','+a+')');g.addColorStop(.44,'rgba('+rgb+','+a*.46+')');g.addColorStop(1,'rgba('+rgb+',0)');
+    c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore();
+  }
+  const backdrop=layer(1280,720);
+  backdrop.fillStyle=stops(backdrop.createLinearGradient(100,0,1170,640),['#10122d','#0b0b21','#080d24']);
+  backdrop.fillRect(0,0,1280,720);
+  halo(backdrop,970,319,590,610,'69,52,187',.62);
+  halo(backdrop,1250,165,450,475,'0,130,205',.37);
+  halo(backdrop,794,514,310,302,'109,60,208',.46);
+  halo(backdrop,890,656,470,58,'69,89,218',.17);
+  halo(backdrop,999,640,200,11,'116,149,233',.13);
+  let state=47513;
+  const rand=()=>((state=state*16807%2147483647)/2147483647);
+  const grain=backdrop.getImageData(0,0,1280,720);
+  for(let i=0;i<grain.data.length;i+=4){
+    const f=(rand()-.5)*5;
+    for(let j=0;j<3;j++)grain.data[i+j]+=f;
+  }
+  backdrop.putImageData(grain,0,0);
+  const stars=Array.from({length:122},()=>[580+rand()*720,rand()*720,rand()*.85+.3,rand()*tau]);
+
+  // Rasterize a single continuous trefoil. The swept section is flattened
+  // and twists around its tangent; each fragment samples a studio light rig.
+  const N=1170,scale=N/650,surface=layer(N,N),image=surface.createImageData(N,N);
+  const rgba=image.data,zbuf=new Float32Array(N*N);
+  function cross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
+  function norm(v){const l=Math.hypot(...v);return v.map(q=>q/l);}
+  function point(t,time){
+    const a=.28+.09*sin(.52*time),b=.17+.12*cos(.57*time),c=-.48+.054*time;
+    const x=(sin(t)+2*sin(2*t))*76,y=(cos(t)-2*cos(2*t))*76,z=sin(3*t)*97;
+    const yy=y*cos(a)+z*sin(a),zz=z*cos(a)-y*sin(a),xx=x*cos(b)-zz*sin(b);
+    return [xx*cos(c)-yy*sin(c),yy*cos(c)+xx*sin(c),zz*cos(b)+x*sin(b)];
+  }
+  function section(t,time){
+    const p=point(t,time),q=point(t+.001,time),r=point(t-.001,time);
+    const tangent=norm(q.map((v,i)=>v-r[i])),u=norm(cross(tangent,[0,0,1])),v=cross(tangent,u);
+    const twist=1.5*t-.7+.14*time,cs=cos(twist),sn=sin(twist);
+    const f=u.map((n,i)=>cs*n+sn*v[i]),g=u.map((n,i)=>-sn*n+cs*v[i]);
+    const a=66+7*sin(3*t),b=31+4*cos(3*t);
+    // Three half twists swap the material's two sides at the join.
+    const dye=PI*sat((t-5.35)/(tau-5.35));
+    const out=[];
+    for(let j=0;j<=52;j++){
+      const o=j*tau/52,h=cos(o),k=sin(o),X=a*h,Y=b*k;
+      const [x,y,z]=p.map((s,i)=>s+X*f[i]+Y*g[i]);
+      const [nx,ny,nz]=norm(f.map((s,i)=>s*h/a+g[i]*k/b));
+      out.push([x*scale+N/2,y*scale+N/2,z,nx,ny,nz,h*cos(dye)+k*sin(dye),k,sin(3*t+.4*time),cos(3*t+.4*time)]);
+    }
+    return out;
+  }
+  const bell=x=>1/(1+x*x);
+  function triangle(a,b,c,T){
+    const x0=a[0],y0=a[1],x1=b[0]-x0,y1=b[1]-y0,x2=c[0]-x0,y2=c[1]-y0;
+    const det=x1*y2-y1*x2;
+    if(abs(det)<1e-6||max(a[5],b[5],c[5])<-.12)return;
+    const left=max(0,Math.ceil(min(x0,b[0],c[0]))),right=min(N-1,Math.floor(max(x0,b[0],c[0])));
+    const top=max(0,Math.ceil(min(y0,b[1],c[1]))),bottom=min(N-1,Math.floor(max(y0,b[1],c[1])));
+    for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
+      const j=((x-x0)*y2-(y-y0)*x2)/det,k=((y-y0)*x1-(x-x0)*y1)/det,i=1-j-k;
+      if(i<-.0001||j<-.0001||k<-.0001)continue;
+      const index=y*N+x,z=i*a[2]+j*b[2]+k*c[2];
+      if(z<zbuf[index])continue;
+      zbuf[index]=z;
+      const nx=i*a[3]+j*b[3]+k*c[3],ny=i*a[4]+j*b[4]+k*c[4],nz=abs(i*a[5]+j*b[5]+k*c[5]);
+      const h=i*a[6]+j*b[6]+k*c[6],s=i*a[8]+j*b[8]+k*c[8],m=i*a[9]+j*b[9]+k*c[9];
+      const u=nx*.84+ny*.55,v=ny*.84-nx*.55;
+      const band=v+.19*u+.24*m+.06*sin(T+2*h);
+      const frost=bell((band+.52)*5.4),line=bell((band+.55)*60)+.65*bell((band+.61)*90);
+      const rim=pow(sat(1-nz),3.2),pearl=bell((nz-.24)*26),core=bell((h+.82)*60);
+      const white=.77*line+.8*rim+.52*pearl+.62*core+.53*bell((u-.35)*22)*bell((v+.46)*3);
+      const cyan=bell((u-.47+.38*s)*3.5)+.54*bell((h-.8)*16);
+      const pink=bell((u+.56+.28*m)*4.4)+.7*bell((h+.72)*20);
+      const aurora=bell((band-.35)*5),light=white+frost*.4;
+      const shade=.55+.43*sat((z+100)/145),w=4*index;
+      rgba[w  ]=shade*(22+208*light+149*pink+31*cyan+86*aurora+22*m);
+      rgba[w+1]=shade*(20+217*light+48*pink+150*cyan+51*aurora+15*m);
+      rgba[w+2]=shade*(87+186*light+105*pink+165*cyan+133*aurora+31*s);
+      rgba[w+3]=255;
+    }
+  }
+  function sculpture(t){
+    zbuf.fill(-1e6);rgba.fill(0);
+    let prev=section(0,t);
+    for(let i=1;i<=280;i++){
+      const next=section(i*tau/280,t);
+      for(let j=0;j<52;j++){
+        triangle(prev[j],prev[j+1],next[j],t);
+        triangle(next[j],prev[j+1],next[j+1],t);
+      }
+      prev=next;
+    }
+    surface.putImageData(image,0,0);
+  }
+  const rows=[
+    [wording.copy[0][0],wording.copy[0][1],'#87e9ff'],
+    [wording.copy[1][0],wording.copy[1][1],'#bdb2ff'],
+    [wording.copy[2][0],wording.copy[2][1],'#ffc2e5']
+  ];
+  function text(s,x,y,size,color,weight=400,face='"Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif'){
+    ctx.font=weight+' '+size+'px '+face;ctx.fillStyle=color;ctx.fillText(s,x,y);
+    return ctx.measureText(s).width;
+  }
+  function stroke(x,y,w,color){
+    ctx.fillStyle=color;ctx.fillRect(x,y,w,1);
+  }
+  function orbitLine(t,rx,ry,angle,alpha,phase){
+    ctx.save();ctx.translate(962,350);ctx.rotate(angle);
+    ctx.strokeStyle='rgba(178,208,255,'+alpha+')';ctx.lineWidth=.8;
+    ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,tau);ctx.stroke();
+    const a=phase+.23*t,x=rx*cos(a),y=ry*sin(a);
+    halo(ctx,x,y,14,14,'149,215,255',.6);
+    ctx.beginPath();ctx.arc(x,y,2.3,0,tau);ctx.fillStyle='#efffff';ctx.fill();ctx.restore();
+  }
+  function seek(time){
+    const t=max(0,min(time,5));
+    ctx.drawImage(backdrop.canvas,0,0);
+    for(const [x,y,r,p] of stars){
+      ctx.fillStyle='rgba(197,221,255,'+( .35+.22*sin(t*1.7+p))+')';
+      ctx.beginPath();ctx.arc(x,y+4*cos(.7*t+p),r,0,tau);ctx.fill();
+    }
+    orbitLine(t,386,184,-.65,.29,2.55);
+    orbitLine(t,370,186,-.64,.12,5.38);
+    orbitLine(t,303,293,-.62,.13,-1.15);
+    const intro=ease(t/1.26);
+    ctx.save();ctx.translate(941+54*(1-intro),350+7*sin(t*1.2));
+    ctx.rotate(-.44*(1-intro));ctx.scale(.82+intro*.18,.82+intro*.18);
+    sculpture(t);ctx.imageSmoothingQuality='high';ctx.drawImage(surface.canvas,-325,-325,650,650);ctx.restore();
+    ctx.save();ctx.translate(0,16+22*(1-ease(t/.75)));ctx.globalAlpha=.4+.6*ease(t/.68);
+    const ink=stops(ctx.createLinearGradient(354,0,630,0),['#aef7ff','#9fbfff','#dfb8ff']);
+    stroke(78,108,52,'#94dfff');
+    ctx.letterSpacing='3.4px';text('THREE FORMATS',148,113,14,'#a8caff',600,'"Segoe UI",sans-serif');ctx.letterSpacing='0px';
+    const end=78+text(wording.left+'，',78,210,62,'#fafaff',700);
+    text(wording.right,end,210,62,ink,700);
+    ctx.restore();
+    for(let j=0;j<3;j++){
+      const [name,copy,color]=rows[j],y=338+j*106,e=ease((t-.14-.19*j)/.8);
+      ctx.save();ctx.globalAlpha=e;ctx.translate(-24*(1-e),0);
+      const gradient=stops(ctx.createLinearGradient(79,0,636,0),['#abb8fd66','#b5c8ff32','#a7b6f300']);
+      stroke(79,y-64,587*e,gradient);
+      text('0'+(j+1),80,y-4,19,color,400,'Consolas,monospace');
+      text(name,131,y,32,'#f2f4ff',700);
+      stroke(283,y-12,33,color);
+      text(copy,339,y-1,28,'#cdd5f3');
+      ctx.restore();
+    }
+  }
+  window.avatarAnimation={seek};
+  seek(0);
+})();</script>

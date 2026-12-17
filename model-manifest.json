@@ -1,0 +1,20 @@
+{
+  "baseline": "avatar-production@1.0.0",
+  "artifacts": [
+    {"group":"comfy","path":"diffusion_models/fasth3_omniref_8step_pruned_int8_convrot.safetensors","bytes":22213723064,"purpose":"FastH3 OmniRef video checkpoint"},
+    {"group":"comfy","path":"text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors","bytes":15687142551,"purpose":"Video text/vision encoder; not a chat model"},
+    {"group":"comfy","path":"vae/minimax_h3_video_vae_fp16.safetensors","bytes":5207808496,"purpose":"Video VAE"},
+    {"group":"comfy","path":"vae/minimax_h3_audio_vae_fp32.safetensors","bytes":605254808,"purpose":"Audio VAE"},
+    {"group":"comfy","optional":"h3-image","path":"diffusion_models/minimax_h3_image_pruned_bf16.safetensors","bytes":40234657162,"purpose":"H3 Image BF16 baseline, this is the pruned file currently in use"},
+    {"group":"comfy","optional":"h3-image","path":"text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors","bytes":27141342152,"purpose":"Image text/vision encoder"},
+    {"group":"comfy","optional":"h3-image","path":"vae/minimax_h3_image_vae_fp16.safetensors","bytes":1168505312,"purpose":"Image VAE"},
+    {"group":"comfy","path":"background_removal/birefnet-hr-matting.safetensors","bytes":444473596,"purpose":"BiRefNet HR 2048 alpha matting","sha256":"a5a4de698739ea5e0e8bbab28e1b293dde95092b87a442d566cbc585c53cef55"},
+    {"group":"vox","path":"audiovae.pth","bytes":376951122,"purpose":"VoxCPM2 audio VAE"},
+    {"group":"vox","path":"config.json","bytes":4336,"purpose":"VoxCPM2 config"},
+    {"group":"vox","path":"model.safetensors","bytes":4580080592,"purpose":"VoxCPM2 weights"},
+    {"group":"vox","path":"special_tokens_map.json","bytes":1632,"purpose":"VoxCPM2 tokenizer"},
+    {"group":"vox","path":"tokenization_voxcpm2.py","bytes":2895,"purpose":"VoxCPM2 tokenizer"},
+    {"group":"vox","path":"tokenizer.json","bytes":3676772,"purpose":"VoxCPM2 tokenizer"},
+    {"group":"vox","path":"tokenizer_config.json","bytes":5059,"purpose":"VoxCPM2 tokenizer"}
+  ]
+}

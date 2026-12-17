@@ -1,0 +1,27 @@
+name: Windows offline checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - name: Check bilingual Windows setup without installing dependencies
+        shell: pwsh
+        run: |
+          node --test --test-concurrency=1 qa-setup-bilingual.mjs qa-setup-readiness.mjs qa-install-components.mjs
+      - name: Check entry points and offline contracts (no browser or GPU tests)
+        shell: pwsh
+        run: |
+          node --check server.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --check dist/app.js
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test --test-concurrency=2 qa-upgrade.mjs qa-agent-cli.mjs qa-release-guards.mjs qa-service-control.mjs qa-first-project.mjs

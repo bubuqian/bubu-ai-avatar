@@ -1,0 +1,148 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas width="1280" height="720"></canvas><script>
+const wording={"title":"一份选题，三种讲法","copy":[["知识讲解","从一个问题开始"],["演示讲解","用一页图表说清楚"],["竖屏口播","把重点讲给手机观众"]]};
+
+function paint(c,t,id,art,copy=[['知识讲解','从一个问题开始'],['演示讲解','用一页图表说清楚'],['竖屏口播','把重点讲给手机观众']],title='一份选题，三种讲法'){
+ const ink='#0b213b',w='#fff',yellow='#ffd31b',red='#e60020',blue='#0064be';
+ const tau=2*Math.PI,sat=v=>Math.min(1,Math.max(0,v)),ease=v=>1-(1-sat(v))**4;
+ const snap=v=>{v=sat(v);return v<.72?1-(1-v/.72)**2:1+.036*Math.sin((v-.72)*Math.PI/.28)*(1-v)/.28};
+ const state=j=>ease((t-.95-j*1.57)*2.2)*(j<2?1-ease((t-.95-(j+1)*1.57)*2.2):1);
+ function at(x,y,f,angle=0,s=1){c.save();c.translate(x,y);c.rotate(angle);c.scale(s,s);f();c.restore()}
+ function grad(x,y,X,Y,...colors){const g=c.createLinearGradient(x,y,X,Y);colors.forEach((color,i)=>g.addColorStop(i/(colors.length-1),color));return g}
+ function paintPath(g,l){if(l){c.strokeStyle=g;c.lineWidth=l;c.stroke()}else{c.fillStyle=g;c.fill()}}
+ function rect(x,y,width,height,r,g,l){c.beginPath();c.roundRect(x,y,width,height,r);paintPath(g,l)}
+ function line(points,col,thick){c.beginPath();for(const p of points)c.lineTo(...p);paintPath(col,thick)}
+ function dot(x,y,r,col,l){c.beginPath();c.arc(x,y,r,0,tau);paintPath(col,l)}
+ function letter(str,x,y,size,col,max,face='Microsoft YaHei',weight=700,edge=0){
+  c.font=weight+' '+size+'px "'+face+'","Microsoft YaHei",sans-serif';c.fillStyle=col;
+  if(edge){c.lineWidth=edge;c.strokeStyle=col;c.strokeText(str,x,y,max)}
+  c.fillText(str,x,y,max)
+ }
+ function floated(offset,blur,paint){
+  c.save();c.shadowColor='#0b244c55';c.shadowOffsetY=offset;c.shadowOffsetX=offset*.27;c.shadowBlur=blur;paint();c.restore()
+ }
+ function smallShape(j){
+  if(j===0){
+   // Question and answer, in two hinged layers.
+   at(-28,-19,()=>{
+    for(const y of [8,0]){
+     c.save();c.translate(0,y);
+     c.beginPath();c.moveTo(-73,-22);c.arcTo(-73,-60,-28,-60,32);c.arcTo(73,-60,73,-20,32);
+     c.arcTo(73,51,30,51,32);c.lineTo(-13,51);c.lineTo(-43,76);c.quadraticCurveTo(-48,79,-48,73);
+     c.lineTo(-48,50);c.arcTo(-73,47,-73,18,32);c.closePath();
+     paintPath(y?'#003b86':grad(-5,-57,14,57,'#479cff','#0067d7','#0052a5'));
+     if(y===0)paintPath('#93dbff',2.8);
+     c.restore()
+    }
+    letter('?',-2,0,101,w,80,'Arial Black',900)
+   },-.13);
+   at(54,30,()=>{
+    rect(-53,-29,111,79,24,'#c98200');rect(-53,-35,111,79,24,grad(0,-36,0,46,'#ffe876','#ffce04'),'');
+    line([[-19,38],[0,59],[2,38]],yellow);rect(-53,-35,111,79,24,'#fff7a4',2);
+    for(let j=-1;j<=1;j++)dot(3+j*23,4,6.8,ink)
+   },.16)
+  }else if(j===1){
+   // Three faces of a graph rise together, then individually settle.
+   const colors=[['#ff3d37','#df081e','#a00f1d'],['#278dec','#0059bb','#04386e'],['#17b890','#009369','#00765b']];
+   at(0,3,()=>{
+    for(let j=0;j<3;j++){
+     const [a,b,d]=colors[j],x=53*j-81,h=[59,94,143][j]*(.93+.07*Math.sin(t*3-j));
+     rect(x,68-h,39,h,3,grad(x,0,x+39,0,a,b));
+     line([[x,69-h],[x+12,57-h],[x+51,57-h],[x+39,69-h]],a);
+     line([[x+39,69-h],[x+51,57-h],[x+51,57],[x+39,68]],d);
+     line([[x+2,69-h],[x+38,69-h],[x+49,58-h]],'#ffffffad',2.5);
+    }
+    rect(-98,69,196,10,4,ink);rect(-98,69,196,4,4,'#576983')
+   },-.075)
+  }else{
+   // The portrait frame has its own little playback indicator.
+   at(7,0,()=>{
+    rect(-55,-86,119,187,21,'#102746');rect(-58,-92,117,187,20,grad(-45,-90,56,89,'#feffff','#a1d1ed','#fcfeff'));
+    rect(-51,-84,103,170,15,grad(2,-64,4,63,'#fe9465','#fd2735','#b01020'));
+    rect(-18,-79,35,7,6,ink);
+    dot(0,-4,32,w);line([[-8,-19],[-8,11],[16,-4]],red);
+    rect(-36,57,72,5,3,'#63091e');rect(-36,57,11+61*((t*.39)%1),5,3,yellow);
+   },.165)
+  }
+ }
+ // The notches are complementary, keeping each seam readable at any scale.
+ function section(j,color,stroke){
+  const a=-188,b=188,H=153,Y=18;
+  c.beginPath();c.moveTo(a+14,-H);c.lineTo(b-14,-H);c.quadraticCurveTo(b,-H,b,-H+14);
+  if(j!==2){
+   c.lineTo(b,Y-35);c.quadraticCurveTo(b,Y-28,b+7,Y-28);c.lineTo(b+30,Y-28);
+   c.quadraticCurveTo(b+38,Y-28,b+38,Y-20);c.lineTo(b+38,Y+20);
+   c.quadraticCurveTo(b+38,Y+28,b+30,Y+28);c.lineTo(b+7,Y+28);c.quadraticCurveTo(b,Y+28,b,Y+35)
+  }
+  c.lineTo(b,H-14);c.quadraticCurveTo(b,H,b-14,H);c.lineTo(a+14,H);c.quadraticCurveTo(a,H,a,H-14);
+  if(j!==0){
+   c.lineTo(a,Y+35);c.quadraticCurveTo(a,Y+28,a+7,Y+28);c.lineTo(a+30,Y+28);
+   c.quadraticCurveTo(a+38,Y+28,a+38,Y+20);c.lineTo(a+38,Y-20);
+   c.quadraticCurveTo(a+38,Y-28,a+30,Y-28);c.lineTo(a+7,Y-28);c.quadraticCurveTo(a,Y-28,a,Y-35)
+  }
+  c.lineTo(a,-H+14);c.quadraticCurveTo(a,-H,a+14,-H);c.closePath();paintPath(color,stroke)
+ }
+ c.save();c.textAlign='center';c.textBaseline='middle';c.lineCap='round';c.lineJoin='round';
+ rect(0,0,1280,720,0,grad(0,0,1150,710,'#b9e3fa','#e0f3ff','#b3dafa'));
+ for(let j=0;j<28;j++)for(let k=0;k<16;k++)dot(16+48*j,24+48*k,1.35,'#2f77a932');
+ const styles=[
+   ['#ff3b30','#eb101e','#c7081e','#881020','#570d19'],
+   ['#ffec59','#ffcf05','#ffbd00','#d88400','#975900'],
+   ['#188bf0','#0067ce','#0056b6','#00377e','#001e5c']
+ ];
+ const hx=ease((t+.05)*2);
+ at(640,110-218*(1-hx),()=>{
+    letter(title,0,0,92,ink,1016,'Microsoft YaHei',900,2);
+ });
+ // Guide marks link the three attachment points on the instruction grid.
+ for(let j=0;j<2;j++){
+   const x=451+j*382,q=ease((t-.48-.25*j)*2.18);
+   if(!q)continue;
+   c.save();c.lineWidth=4;c.strokeStyle='#143659';c.setLineDash([8,9]);
+   const a=3.68,b=a+q*2.06;c.beginPath();c.ellipse(x,290,94,77,0,a,b);c.stroke();c.restore();
+   at(x+94*Math.cos(b),290+77*Math.sin(b),()=>{
+    line([[-11,-10],[11,0],[-11,10]],ink);
+   },b+Math.PI/2,q)
+   const pulse=sat((t-2.26-1.57*j)*1.7);
+   if(pulse>0&&pulse<1){
+    const pos=a+pulse*2.06;
+    dot(x+94*Math.cos(pos),290+77*Math.sin(pos),7,blue);
+    dot(x+94*Math.cos(pos),290+77*Math.sin(pos),4,w)
+   }
+ }
+ for(let j=0;j<3;j++){
+   const [light,base,deep,side,shadow]=styles[j],d=t-.025-j*.23,p=snap(d/.82);
+   if(d<=0)continue;
+   const enter=ease(d*2.25),active=state(j),marker=j===1?ink:w;
+   const x=640+(j-1)*382+(j===0?-463:470)*(1-p),y=464+271*(1-p);
+   at(x,y,()=>{
+     floated(13,17,()=>section(j,shadow));
+     for(let k=14;k>0;k--)at(0,k,()=>section(j,k>12?shadow:side));
+     section(j,grad(0,-151,4,147,light,base,deep));
+     section(j,grad(0,-151,0,151,'#ffffffa9','#ffffff10','#ffffff29'),2.6);
+     // Embossed step index sits at the upper left edge of each section.
+     at(-131,-103,()=>{
+       dot(1,4,35,side);dot(0,0,34,w);dot(0,0,32,'#e9f5ff',2);
+       letter(String(j+1),0,1,44,ink,41,'Arial Black',900)
+     });
+     const lift=snap((d-.11)/.71);
+     const bob=Math.sin(t*3.9+.78*j)*3;
+     if(lift>0)at(21,-103+20*(1-lift)-12*active+bob,()=>{
+       c.save();c.shadowColor='#07183455';c.shadowOffsetY=5;c.shadowBlur=8;
+       // A single contact oval grounds the symbol without casting per-path shadows.
+       c.beginPath();c.ellipse(0,94,91,5,0,0,tau);paintPath('#0000000d');c.restore();smallShape(j)
+     },.055*active*Math.sin(t*4),lift*(.89+active*.10));
+     letter(copy[j][0],10,36,60,marker,277,'Microsoft YaHei',700,1.1);
+     letter(copy[j][1],0,111,32,marker,337,'Microsoft YaHei',500);
+   });
+   // Offset leader arrows explicitly track the next snap point.
+   if(j>0&&enter<1){
+    at(x-216,y+18,()=>{
+     c.globalAlpha=1-enter;line([[-46,0],[3,0]],ink,5);line([[-31,-16],[-49,0],[-31,16]],ink,5)
+    })
+   }
+ }
+ c.restore()
+}
+const surface=document.querySelector("canvas").getContext("2d",{willReadFrequently:true});
+window.avatarAnimation={seek(t,presenter=null){surface.save();try{surface.clearRect(0,0,1280,720);paint(surface,t,"build",presenter,wording.copy,wording.title)}finally{surface.restore()}}};
+window.avatarAnimation.seek(0);</script>

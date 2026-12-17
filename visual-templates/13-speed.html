@@ -1,0 +1,76 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas width="1280" height="720"></canvas><script>
+const wording={"title":"一份选题，三种讲法","copy":[["知识讲解","从一个问题开始"],["演示讲解","用一页图表说清楚"],["竖屏口播","把重点讲给手机观众"]]};
+
+function paint(c,t,id,art,copy,title) {
+ const {sin,cos,PI,abs}=Math,tau=PI*2, sat=x=>Math.max(0,Math.min(1,x)),ease=x=>1-(1-sat(x))**4;
+ const head=String(title||'一份选题，三种讲法'),split=head.search(/[，。！？、：,!? :;；]/u);
+ const cut=split>=0&&split<head.length-1?split+1:Math.max(1,Math.ceil(head.length*.5));
+ const first=head.slice(0,cut),last=head.slice(cut);
+ copy=copy||[['知识讲解','从一个问题开始'],['演示讲解','用一页图表说清楚'],['竖屏口播','把重点讲给手机观众']];
+ const W='#fff',K='#101010', n=sat((t-.9)/4.9)*3, on=j=>ease((n-j)*6)*(j===2?1:1-ease((n-j-1)*6));
+ function group(x,y,a,s,fn) { c.save();c.translate(x,y);c.rotate(a);c.scale(s,s);fn();c.restore(); }
+ function stop(g,colors){colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g;}
+ function grad(x,y,X,Y,...colors){return stop(c.createLinearGradient(x,y,X,Y),colors)}
+ function fill(f,b,w=1){if(f){c.fillStyle=f;c.fill()}if(b){c.strokeStyle=b;c.lineWidth=w;c.stroke()}}
+ function rect(x,y,w,h,f,r=0,b,l=1){c.beginPath();c.roundRect(x,y,w,h,r);fill(f,b,l)}
+ function oval(x,y,u,v,f,b,w){c.beginPath();c.ellipse(x,y,u,v,0,0,tau);fill(f,b,w)}
+ function path(p,f,b,w){c.beginPath();p.forEach(a=>c.lineTo(...a));if(f)c.closePath();fill(f,b,w)}
+ function line(x,y,u,v,f,w){path([[x,y],[u,v]],null,f,w)}
+ function text(s,x,y,px,col,mw=1200,align='center',wt=800,edge=0,font='Arial'){
+   c.font=wt+' '+px+'px "'+font+'","Microsoft YaHei",sans-serif';c.textAlign=align;c.textBaseline='middle';c.fillStyle=col;
+   if(edge){c.lineWidth=edge;c.strokeStyle=col;c.strokeText(s,x,y,mw)}
+   c.fillText(s,x,y,mw)
+ }
+ function halo(x,y,u,v,col){
+   group(x,y,0,1,()=>{c.scale(u,v);rect(-1,-1,2,2,stop(c.createRadialGradient(0,0,0,0,0,1),[col,col.slice(0,7)+'00']))})
+ }
+ function speed(){
+   const red='#ff4b17',sand='#f4f1e5',coal='#101011';
+   rect(0,0,1280,720,coal);halo(980,213,470,362,'#9630125c');
+   path([[592,475],[935,0],[1280,0],[1280,99],[915,475]],red);
+   for(let j=0;j<90;j++){
+      const x=(3*t*168+(j*273)%1729)%1729-178,y=(j*79)%469;
+      line(x,y,x-95-j*1.75,y+13+j*.24,(j%4?'#f9eee63c':'#111111a2'),1+j%3)
+   }
+   const index=Math.min(2,Math.floor(n));
+   const z=t<.9?t/.9:n-index;
+   const numeral=953+622*(1-ease(z*3.7));
+   group(numeral,223,0,1,()=>{
+      c.transform(1,0,-.25,1,0,0);
+      for(let j=8;j>=0;j--){
+        c.globalAlpha=j?0.15-j*.015:1;
+        text('0'+(index+1),-j*(19+5*sin(t*5)),0,432,sand,533,'center',900,4.2,'Arial Black')
+      }
+      for(let j=0;j<13;j++){
+        const phase=(t*2.44+j*.23)%1;
+        line(304-phase*566,36*j-188,208-phase*567,36*j-188,j%4===0?sand:coal,1.8)
+      }
+   });
+   group(86,0,0,1,()=>{
+    c.transform(1,0,-.167,1,0,0);
+    for(let j=0;j<4;j++)rect(4+j*47,28,34,14,red);
+    text(first,-680*(1-ease(t/.45)),145,126,sand,552,'left',900,3.6);
+    text(last,8-680*(1-ease((t-.13)/.45)),319,149,red,532,'left',900,4)
+   });
+   rect(0,472,1280,250,coal);
+   const x=[0,442,842,1380];
+   for(let j=0;j<3;j++){
+    const v=on(j),p=ease((t-.25-j*.12)/.65);
+    group(x[j]-135*(1-p),473,0,1,()=>{
+      c.globalAlpha=p;
+      const w=x[j+1]-x[j],dx=j===0?58:15;
+      path([[j===0?0:18,0],[w+14,0],[w-71,258],[-67,258]],v>.5?sand:coal);
+      const ink=v>.5?coal:sand;
+      group(dx+16,113,0,1,()=>{
+        c.transform(1,0,-.18,1,0,0);text('0'+(j+1),4,-65,36,red,88,'left',900,0,'Arial Black');
+        text(copy[j][0],0,0,51,ink,294,'left',900,2);text(copy[j][1],0,70,30,ink,334,'left',700)
+      })
+    })
+   }
+   for(let j=0;j<3;j++)line(x[j]+16,473,x[j]-71,731,red,3);
+   rect(0,466,1280,8,red)
+ }
+ c.save();c.lineJoin="round";speed();c.restore();}
+const surface=document.querySelector("canvas").getContext("2d",{willReadFrequently:true});
+window.avatarAnimation={seek(t,presenter=null){surface.save();try{surface.clearRect(0,0,1280,720);paint(surface,t,"speed",presenter,wording.copy,wording.title)}finally{surface.restore()}}};
+window.avatarAnimation.seek(0);</script>

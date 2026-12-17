@@ -1,0 +1,228 @@
+<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas width="1280" height="720"></canvas><script>
+const wording={"left":"一份选题","right":"三种讲法","copy":[["知识讲解","从一个问题开始"],["演示讲解","用一页图表说清楚"],["竖屏口播","把重点讲给手机观众"]]};
+wording.heading=wording.left+"，"+wording.right;
+(function paint(){
+  const canvas=document.querySelector('canvas'),out=canvas.getContext('2d',{alpha:false});
+  const ink='#142520',seal='#b43c25';
+  let c=out,seed=314159;
+  function r(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
+  const ease=u=>1-(1-Math.max(0,Math.min(1,u)))**4;
+  function layer(fn){
+    const plate=document.createElement('canvas');plate.width=1280;plate.height=720;
+    const prev=c;c=plate.getContext('2d');c.lineJoin='round';c.lineCap='round';
+    fn();c=prev;return plate;
+  }
+  function local(x,y,a,fn){c.save();c.translate(x,y);c.rotate(a);fn();c.restore();}
+  function ellipse(x,y,w,h,color){
+    c.beginPath();c.ellipse(x,y,w,h,0,0,Math.PI*2);c.fillStyle=color;c.fill();
+  }
+  function path(d,fill,line,width=1){
+    const p=typeof d==='string'?new Path2D(d):d;
+    if(fill){c.fillStyle=fill;c.fill(p);}
+    if(line){c.strokeStyle=line;c.lineWidth=width;c.stroke(p);}
+  }
+  function grad(y,h,...colors){
+    const g=c.createLinearGradient(0,y,0,y+h);
+    colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g;
+  }
+  function fog(x,y,w,h,opacity){
+    local(x,y,0,()=>{
+      c.scale(w,h);c.globalAlpha*=opacity;
+      const g=c.createRadialGradient(0,0,0,0,0,1);
+      g.addColorStop(0,'#faf9ed');g.addColorStop(1,'#faf9ed00');
+      ellipse(0,0,1,1,g);
+    });
+  }
+  function pine(x,y,h,color){
+    local(x,y,(r()-.5)*.4,()=>{
+      c.scale(h/100,h/100);
+      path('M-2 0Q7 -32 0 -57Q-4 -80 8 -97Q0 -76 4 -57Q10 -31 2 0Z',color);
+      for(let j=0;j<11;j++){
+        const a=-40-j*5.6,b=(j%2?1:-1)*(8+18*(1-j/12))*(r()+.55);
+        path('M2 '+a+'l'+b+' -9',null,color,1.6);
+        for(let k=0;k<11;k++)ellipse(b+r()*15-7,a-11+r()*7-4,2+r()*6,1+r()*3,color);
+      }
+    });
+  }
+  // Midpoint displacement generates the edge of each wet wash. Break the ink
+  // along its fall line and let diluted pigment pool in small irregular flecks.
+  function mountain(points,base,shade,rough=1,trees=0){
+    // Taper each bank into the river instead of terminating on a hard edge.
+    if(points[0][0]>0)points.unshift([points[0][0]-107,base]);
+    if(points.at(-1)[0]<1280)points.push([points.at(-1)[0]+109,base]);
+    const samples=[];
+    function ridge(x,y,a,b,d){
+      if(a-x<1.4){samples.push([x,y]);return;}
+      const xx=(a+x)*.5,yy=(b+y)*.5+(r()-.5)*d;
+      ridge(x,y,xx,yy,d*.66);ridge(xx,yy,a,b,d*.66);
+    }
+    for(let i=1;i<points.length;i++){
+      const [x,y]=points[i-1],[a,b]=points[i];
+      ridge(x,y,a,b,Math.sqrt(a-x)*rough*2.9);
+    }
+    const p=new Path2D();
+    p.moveTo(samples[0][0],base);
+    for(const [x,y] of samples)p.lineTo(x,y);
+    p.lineTo(samples.at(-1)[0],base);p.closePath();
+    const y0=Math.min(...points.map(v=>v[1]));
+    path(p,grad(y0,base-y0,shade,shade+'df',shade+'80',shade+'00'));
+    c.save();c.clip(p);
+    for(const [x,y] of samples){
+      const slope=Math.sin(x*.037)+.4*Math.cos(x*.061);
+      const h=(base-y)*(.09+.78*r()**2),dx=-(.27+.25*slope)*h;
+      const dark=r()<.41+.17*slope;
+      c.globalAlpha=(.03+.16*r())*Math.min(1,(base-y)/100);
+      const brush=new Path2D();
+      brush.moveTo(x,y-2);brush.lineTo(x+1+7*r(),y);
+      brush.quadraticCurveTo(x+dx*.34,y+h*.6,x+dx,y+h);
+      brush.quadraticCurveTo(x+dx*.29-4*r(),y+h*.6,x,y);
+      path(brush,grad(y,h,dark?'#102c29':'#ffffeb',dark?'#13292300':'#ffffee00'));
+      for(let j=0;j<6;j++)ellipse(x+(r()-.5)*16,y+r()*h*.65,r()*2+.1,r()*4+.1,dark?'#243a36':'#fff9ec');
+    }
+    c.restore();
+    for(let i=0;i<samples.length;i++){
+      const [x,y]=samples[i];
+      if(r()<trees*.045&&base-y>43)pine(x,y+3,5+r()*17*trees,shade);
+    }
+  }
+  const paper=layer(()=>{
+    c.fillStyle=grad(0,720,'#ecebe0','#faf7e9','#f6f6e9','#cfdbd2');
+    c.fillRect(0,0,1280,720);
+    ellipse(294,178,53,53,grad(125,106,'#d54322','#ce492b','#e96b40'));
+    fog(293,243,130,49,.68);
+    mountain([[-4,243],[77,183],[109,228],[175,151],[244,264],[300,229],[394,318],[580,406],[830,356],[959,408],[1126,320],[1284,172]],571,'#c7d0c7',1.2);
+    fog(680,300,645,302,.95);
+    mountain([[-4,79],[47,119],[69,84],[96,136],[119,235],[175,209],[290,322],[340,340],[432,405],[650,496]],526,'#91a89f',1.4,.4);
+    mountain([[760,532],[920,408],[974,453],[1207,374],[1286,275]],566,'#b3c2b8',1.2);
+    fog(909,394,357,304,.85);
+  });
+  const cliffs=layer(()=>{
+    mountain([[-4,108],[25,187],[66,200],[105,317],[149,266],[186,298],[198,355],[265,369],[318,418],[432,478],[619,489],[770,556]],575,'#627f75',1.58,.7);
+    fog(324,470,346,92,.95);
+    mountain([[-4,206],[24,272],[48,256],[112,366],[154,372],[206,437],[278,464],[327,516],[496,566]],611,'#3e6059',1.02,.9);
+    mountain([[410,577],[576,536],[632,548],[790,490],[852,516],[937,490],[983,526],[1135,480],[1228,438],[1284,385]],612,'#83a19b',.95,.65);
+    fog(729,545,474,88,.8);
+    mountain([[792,583],[962,551],[1011,571],[1110,500],[1221,501],[1284,418]],624,'#41645d',1.3,.8);
+    fog(1028,606,351,79,.87);
+    for(let i=0;i<1400;i++){
+      const y=r()*180+550;
+      c.globalAlpha=.09*r();ellipse(r()*1280,y,2+r()*32,.2+r()*1.1,r()<.6?'#173a34':'#faf5e9');
+    }
+  });
+  const banks=layer(()=>{
+    mountain([[-4,383],[77,435],[108,504],[204,511],[243,557],[296,552],[440,609]],652,'#16423f',1.3,1.1);
+    fog(238,612,274,92,.88);
+    mountain([[913,671],[1024,619],[1085,632],[1194,566],[1284,543]],722,'#213f3b',1.12,1.22);
+    fog(1113,668,331,63,.76);
+    mountain([[-6,525],[65,547],[89,596],[181,603],[248,662],[449,730]],831,'#172d29',1.6,1.34);
+    mountain([[853,735],[942,687],[1152,705],[1288,613]],900,'#1e3330',1.44,1.07);
+    pine(94,601,175,'#172d29');pine(123,619,122,'#1b312d');pine(205,666,125,'#152d28');
+    pine(1233,615,144,'#213e36');pine(1167,610,95,'#203e37');
+  });
+  const rice=layer(()=>{
+    const sheet=c.createImageData(1280,720);
+    for(let i=0;i<sheet.data.length;i+=4){
+      const v=r()*249;
+      sheet.data[i]=v;sheet.data[i+1]=v;sheet.data[i+2]=v;
+      sheet.data[i+3]=5+r()*17;
+    }
+    c.putImageData(sheet,0,0);
+    for(let i=0;i<6100;i++){
+      local(r()*1280,r()*720,r()*3.14,()=>ellipse(0,0,r()*9,.1+r()*.5,r()>.5?'#73451412':'#fffdfa40'));
+    }
+  });
+  function boat(t){
+    local(537+18*t,618+2*Math.sin(t*2),.016*Math.sin(t*1.7),()=>{
+      const rowing=Math.sin(t*2.45);
+      for(let i=0;i<16;i++){
+        const x=Math.sin(i*2.31)*74+10*Math.sin(i+t),y=7+Math.cos(i*11)*6;
+        ellipse(x,y,27+i*1.2,.63,i%3?'#2b544853':'#ffffeb');
+      }
+      ellipse(93-10*rowing,9.5,15+5*rowing,1.15,'#fcffefaa');
+      ellipse(92-10*rowing,12,10-3*rowing,.72,'#1a44465c');
+      for(let i=0;i<4;i++){
+        const pulse=(t*.57+i/4)%1;
+        c.save();c.globalAlpha=.43*(1-pulse);
+        ellipse(-86-pulse*61,6+5*pulse,11+33*pulse,.79,'#ffffff');c.restore();
+      }
+      function hull(){
+        path('M-108 -12Q-73 -2 17 -4Q72 -4 99 -15L74 -2Q60 5 46 5L-80 4Z',ink);
+        path('M-89 -5Q-82 -31 -72 -32L-31 -32Q-14 -28 -8 -4Z','#4a3e2c');
+        path('M-90 -6Q-84 -30 -73 -31L-28 -31Q-43 -27 -44 -5Z','#93673e');
+        for(let j=0;j<6;j++)path('M'+(-87+j*7)+' -6q3 -20 15 -25',null,ink,1.1);
+        path('M-46 -4Q-21 -57 -9 -4Z','#142a23');
+        local(31,-6,-.05+.051*rowing,()=>{
+          path('M-7 0L-2 -22L-4 -37L4 -38L9 -26L16 -21L13 -17L6 -19L11 0Z',ink);
+          ellipse(1,-40,4.4,6,ink);
+          path('M-14 -41L0 -49L16 -43Z','#4c3824');
+          path('M-3 -35L3 -37L7 -26L4 -12L-5 -10Z',seal);
+          path('M11 -29L'+(62-12*rowing)+' 16',null,ink,1.8);
+        });
+      }
+      c.save();c.translate(0,13);c.scale(.94,-.48);c.globalAlpha=.12;hull();c.restore();
+      hull();
+    });
+  }
+  function flock(t){
+    for(let i=0;i<6;i++){
+      const x=[173,193,216,245,284,330][i],y=[132,103,118,95,87,61][i];
+      local(x+10*t,y-4*t+Math.sin(i+t)*3,-.13,()=>{
+        const lift=6+Math.sin(i+t*3.8)*4;
+        const k=.7+.31*Math.cos(i);c.scale(k,k);
+        path('M-15 -6Q-6 -5 0 -1Q5 -'+lift+' 15 -9Q5 -6 0 3Q-8 -5 -15 -6Z','#24312a');
+      });
+    }
+  }
+
+  const brush='"STXingkai","华文行楷","KaiTi",serif';
+  const kaishu='"KaiTi","STKaiti","Noto Serif SC",serif';
+  function vertical(s,x,y,step,font,color,weight=0){
+    c.font=font;c.fillStyle=color;c.strokeStyle=color;c.lineWidth=weight;
+    c.textAlign='center';c.textBaseline='middle';
+    Array.from(s).forEach((ch,i)=>{
+      c.fillText(ch,x,y+step*i);
+      if(weight)c.strokeText(ch,x,y+step*i);
+    });
+  }
+  function lettering(t){
+    const a=ease((t+.11)/.74),b=ease((t+.01)/.83);
+    c.save();
+    c.globalAlpha=a;
+    vertical(wording.left,1147,83-30*(1-a),98,'112px '+brush,ink,1);
+    vertical('，',1175,421,0,'84px '+brush,ink);
+    c.globalAlpha=b;
+    vertical(wording.right,1012,146-30*(1-b),98,'116px '+brush,ink,1);
+    local(902,419,-.046,()=>{
+      path('M-29 -28L28 -30L30 28L-29 29Z',seal,seal,2);
+      path('M-27 -26L26 -27L27 26L-26 27Z',null,'#ffe8cc',1.6);
+      vertical('山水',12,-11,24,'bold 24px '+kaishu,'#fff4da');
+      vertical('墨韵',-12,-11,24,'bold 24px '+kaishu,'#fff4da');
+    });
+    c.restore();
+    const phrases=[[wording.copy[0][0],wording.copy[0][1]],[wording.copy[1][0],wording.copy[1][1]],[wording.copy[2][0],wording.copy[2][1]]];
+    phrases.forEach(([a,b],i)=>{
+      const p=ease((t-.09-i*.166)/.8);
+      const x=797-i*174;
+      c.save();c.globalAlpha=p;c.translate(0,-22*(1-p));
+      vertical(a,x,136,53,'bold 46px '+kaishu,ink);
+      vertical(b,x-66,132,39,'36px "Noto Serif SC","SimSun",serif',ink,.39);
+      local(x,80,-.05,()=>{
+        path('M-17 -5Q-12 -8 -4 -7L17 -9L14 7Q3 6 -18 9Z',seal);
+        path('M-14 -5L-22 -4M9 8L17 7',null,seal,1.6);
+      });
+      c.restore();
+    });
+  }
+  function seek(t){
+    c.drawImage(paper,0,0);
+    c.drawImage(cliffs,0,0);
+    fog(455,344,218,205,.81);
+    fog(371,361,77,155,.56);
+    fog(189+25*t,453,237,46,.47);
+    fog(1094-27*t,527,175,41,.62);
+    fog(443+38*t,550,355,51,.45);
+    c.drawImage(banks,0,0);
+    boat(t);flock(t);lettering(t);c.drawImage(rice,0,0);
+  }
+  window.avatarAnimation={seek};seek(0);
+})();</script>

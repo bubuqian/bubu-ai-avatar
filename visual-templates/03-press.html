@@ -1,0 +1,162 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0}canvas{display:block;width:100vw;height:100vh}</style><canvas width="1280" height="720"></canvas><script>
+const wording={"left":"一份选题","right":"三种讲法","copy":[["知识讲解","从一个问题开始"],["演示讲解","用一页图表说清楚"],["竖屏口播","把重点讲给手机观众"]]};
+wording.heading=wording.left+"，"+wording.right;
+(function atelier(){
+  const c=document.querySelector('canvas').getContext('2d',{alpha:false});
+  const ink='#36211a',rust='#a73b21';
+  const serif='"Noto Serif SC","STSong","SimSun",serif';
+  const ease=u=>1-(1-Math.max(0,Math.min(1,u)))**4;
+  function gradient(g,colors){
+    colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g;
+  }
+  const linear=(x,y,u,v,...colors)=>gradient(c.createLinearGradient(x,y,u,v),colors);
+  const radial=(x,y,r,...colors)=>gradient(c.createRadialGradient(x,y,0,x,y,r),colors);
+  function draw(path,fill,stroke,w=1){
+    const p=typeof path==='string'?new Path2D(path):path;
+    if(fill){c.fillStyle=fill;c.fill(p);}
+    if(stroke){c.lineWidth=w;c.strokeStyle=stroke;c.stroke(p);}
+  }
+  function oval(x,y,rx,ry,...args){
+    const p=new Path2D();p.ellipse(x,y,rx,ry,0,0,Math.PI*2);draw(p,...args);
+  }
+  function local(x,y,angle,fn){
+    c.save();c.translate(x,y);c.rotate(angle);fn();c.restore();
+  }
+  function shadow(x,y,w,h,amount=1){
+    local(x,y,0,()=>{
+      c.scale(w,h);c.globalAlpha*=amount;
+      oval(0,0,1,1,radial(0,0,1,'#35180ec9','#65321b59','#743d2500'));
+    });
+  }
+  // A single seeded print matrix; no random flicker between frames.
+  const plate=document.createElement('canvas');
+  plate.width=plate.height=237;
+  const g=plate.getContext('2d'),pixels=g.createImageData(237,237);
+  let seed=65805;
+  for(let i=0;i<pixels.data.length;i+=4){
+    seed=(Math.imul(seed,1103515245)+12345)>>>0;
+    const value=seed>>>24;
+    pixels.data[i]=value;pixels.data[i+1]=value;pixels.data[i+2]=value;
+    pixels.data[i+3]=21;
+  }
+  g.putImageData(pixels,0,0);
+  const grain=c.createPattern(plate,'repeat');
+
+  function arch(left,top,w,bottom){
+    const r=w/2,p=new Path2D();
+    p.moveTo(left,bottom);p.arc(left+r,top+r,r,Math.PI,Math.PI*2);
+    p.lineTo(left+w,bottom);p.closePath();return p;
+  }
+  function architecture(t,p){
+    shadow(981,621,390,44,.55);
+    // Tall terracotta proscenium, with hand-turned incisions in its face.
+    const outer=arch(734,67,449,592);
+    draw(arch(783,87,449,598),linear(960,60,1090,565,'#cd6e46','#ac4426','#6f2715','#3a160f'));
+    draw(outer,linear(750,100,1134,555,'#fba277','#e77b4c','#c5542d','#aa3b1c','#7d2b15'),'#f7b58d',1);
+    for(let i=7;i<48;i+=4){
+      const ring=arch(734+i,67+i,449-i*2,591);
+      draw(ring,null,'#7426114d',1.3);
+      local(0,1,0,()=>draw(ring,null,'#ffd3a84f',.85));
+    }
+    const portal=arch(788,121,341,589);
+    draw(portal,linear(785,413,1023,146,'#f18953','#b6401d','#642010','#37160e'));
+    c.save();c.clip(portal);
+    const sky=arch(834,144,344,597);
+    draw(sky,linear(884,147,850,562,'#9b7772','#e5ad89','#ffdba4','#ffeed4'));
+    c.save();c.clip(sky);
+    const sx=1019+7*Math.sin(t*.6),sy=254-11*p;
+    oval(sx,sy,68,68,linear(sx-25,sy-50,sx,sy+60,'#fffbe6','#ffe6b1'));
+    for(const [i,[x,y,s]] of [[882,307,.68],[909,268,.87],[932,290,1.12]].entries()){
+      local(x+17*t,y-6*t+3*Math.sin(t*2+i),-.17,()=>{
+        c.scale(s,s);
+        const lift=8+Math.sin(t*3.8+i*2)*4;
+        draw('M-16 -7Q-5 -6 0 -1Q6 -'+lift+' 17 -9Q5 -6 0 3Q-7 -5 -16 -7Z','#5c3025');
+      });
+    }
+    draw('M799 394 Q914 311 1017 355 T1181 340V570H799Z',linear(0,335,0,493,'#c68156','#ecbf8b'));
+    draw('M793 433 Q978 422 1050 369 Q1117 324 1171 357V564H793Z',linear(0,348,0,472,'#934530','#bd623d'));
+    draw('M782 385Q864 388 936 435T1190 461V589H782Z',linear(0,399,0,510,'#703022','#401e19'));
+    c.restore();
+    c.restore();
+    // A fan of stair treads, drawn back-to-front.
+    draw('M853 628L1051 448L1073 436V595Z',linear(940,507,994,592,'#512116','#a76a47'));
+    for(let i=0;i<10;i++){
+      const x=851-i*22,y=428+i*20,w=200;
+      const cap='M'+x+' '+y+'h'+w+'l22 -13h-'+w+'Z';
+      const side='M'+(x+w)+' '+y+'l22 -13v20l-22 13Z';
+      draw(side,'#612c1c');
+      draw(cap,linear(x,y,x+w,y,'#fff6db','#f8d29e','#edb47e'));
+      draw('M'+x+' '+y+'h'+w+'v21h-'+w+'Z',linear(x,y,x+13,y+30,'#efbc87','#cf8858'));
+      draw('M'+x+' '+y+'h'+w,null,'#fff9e5',1.3);
+    }
+    // Fluted stone pedestal in front of the opening.
+    shadow(1116,626,170,26,.59);
+    const stone=linear(1003,0,1215,0,'#ffdfb7','#f8cea0','#cc8865','#974934','#7a3b2b');
+    draw('M1002 522H1213V612C1213 645 1002 645 1002 612Z',stone);
+    for(let i=1;i<34;i++){
+      const a=i*Math.PI/34,x=1107.5-105.5*Math.cos(a),y=519+22*Math.sin(a);
+      draw('M'+x+' '+y+'v89',null,'#4d21174a',2);
+      draw('M'+(x+1.5)+' '+y+'v89',null,'#fff3d573',1);
+    }
+    oval(1107.5,521,105.5,22,linear(1027,522,1196,522,'#fff3ce','#f7c495'),'#ffddad');
+    shadow(1110,521,93,17,.94);
+  }
+
+  function sphere(t,p){
+    const y=414+26*(1-p)+Math.sin(t*1.9)*6;
+    local(1107,y,0,()=>{
+      const metal=gradient(c.createRadialGradient(-36,-49,0,-24,-28,129),
+        ['#fffbe5','#fbeac2','#f4cd95','#dda369','#a3552f','#6b321f','#502619','#945533']);
+      oval(0,0,85,85,metal);
+      oval(-38,-45,38,38,radial(-38,-45,38,'#fffae88f','#fff6d800'));
+    });
+  }
+  const text=(s,x,y,font,color=ink)=>{
+    c.font=font;c.fillStyle=color;c.fillText(s,x,y);
+  };
+  function print(t){
+    local(89,77,t*.092,()=>{
+      for(let i=0;i<12;i++){
+        c.rotate(Math.PI/6);
+        oval(0,-12,4.1,12,rust);
+      }
+    });
+    text('Atelier',125,88,'italic bold 38px "Times New Roman",serif');
+    text('艺术月刊',250,85,'600 22px '+serif);
+    draw('M365 77H596',null,'#6543319f',1);
+    const first=ease((t+.14)/.75),second=ease((t+.05)/.87);
+    c.save();c.globalAlpha=first;
+    text(wording.left+'，',63,215+28*(1-first),'700 106px '+serif);
+    c.restore();
+    c.save();c.globalAlpha=second;
+    text(wording.right,151,344+32*(1-second),'800 112px '+serif,rust);
+    c.restore();
+    const rows=[[wording.copy[0][0],wording.copy[0][1]],[wording.copy[1][0],wording.copy[1][1]],[wording.copy[2][0],wording.copy[2][1]]];
+    rows.forEach(([lead,body],i)=>{
+      const p=ease((t-.1-i*.19)/.76),y=446+i*79;
+      c.save();c.globalAlpha=p;
+      draw('M72 '+(y-51)+'h'+536*p,null,'#87674e99',1);
+      c.translate(0,18*(1-p));
+      text('0'+(i+1),72,y,'italic 33px Georgia,serif',rust);
+      text(lead,137,y,'800 34px '+serif);
+      text(body,302,y,'500 31px "Microsoft YaHei UI","PingFang SC",sans-serif');
+      c.restore();
+    });
+  }
+  function seek(t){
+    const settle=ease((t+.12)/1.13);
+    c.fillStyle=linear(60,58,1237,661,'#fff8e9','#f9efdf','#f5e3cf','#e3c6ac');
+    c.fillRect(0,0,1280,720);
+    c.fillStyle=linear(0,593,0,720,'#fff8ea00','#fffaeb6b');
+    c.fillRect(0,593,1280,127);
+    local(18*(1-settle),0,0,()=>{
+      architecture(t,settle);
+      sphere(t,settle);
+    });
+    print(t);
+    c.save();c.globalCompositeOperation='overlay';c.fillStyle=grain;c.fillRect(0,0,1280,720);
+    c.globalCompositeOperation='source-over';c.globalAlpha=.39;c.fillRect(0,0,1280,720);
+    c.restore();
+  }
+  window.avatarAnimation={seek};seek(0);
+})();</script>

@@ -1,0 +1,144 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas width="1280" height="720"></canvas><script>
+const wording={"title":"一段录音，如何变成行动？","copy":[["录下","一段会议录音"],["提炼","找出关键决定"],["执行","明确负责人和日期"]]};
+
+function paint(c,t,id,art,copy,title) {
+ const {min,max,cos,sin,abs,sqrt,PI}=Math,tau=2*PI,w=1280,h=720,ease=v=>1-(1-min(1,max(0,v)))**4;
+ const items=copy||[['知识讲解','从一个问题开始'],['演示讲解','用一页图表说清楚'],['竖屏口播','把重点讲给手机观众']];
+ const positions=[262,640,1018],smooth=x=>{x=max(0,min(x,1));return x*x*(3-2*x)};
+ const index=smooth((t-2)/.69)+smooth((t-3.92)/.69);
+ function colors(g,a){a.forEach((s,i)=>g.addColorStop(i/(a.length-1),s));return g}
+ function grad(x,y,X,Y,...a){return colors(c.createLinearGradient(x,y,X,Y),a)}
+ function halo(x,y,rx,ry,color){
+  c.save();c.translate(x,y);c.scale(rx,ry);c.fillStyle=colors(c.createRadialGradient(0,0,0,0,0,1),[color,color.slice(0,7)+'00']);
+  c.fillRect(-1,-1,2,2);c.restore()
+ }
+ function type(s,x,y,size,f,weight,lim){
+  c.font=weight+' '+size+'px "Microsoft YaHei",sans-serif';c.textBaseline='middle';c.textAlign='center';c.fillStyle=f;c.fillText(s,x,y,lim)
+ }
+ function wave(x1,y1,x2,y2,x3,y3,x4,y4,pal,edge){
+  const g=grad(0,100,1160,690,...pal);
+  c.beginPath();c.moveTo(x1,y1);c.bezierCurveTo(x2,y2,x3,y3,x4,y4);c.lineTo(1410,840);c.lineTo(-120,840);c.closePath();
+  c.fillStyle=g;c.fill();c.strokeStyle=edge;c.lineWidth=1.4;c.stroke()
+ }
+ function canvas(W,H){
+   const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+   return cv.getContext('2d',{willReadFrequently:true})
+ }
+ const b=65*sin(t*.76),d=34*cos(t*1.24),zoom=1-ease(t/.94);
+ (function apricot(c,t){
+ const w=1280,h=720,d=44*Math.sin(t*1.0472),s=23*Math.cos(t*1.0472);
+ const grad=(x,y,X,Y,a)=>{const g=c.createLinearGradient(x,y,X,Y);a.forEach((v,i)=>g.addColorStop(i/(a.length-1),v));return g};
+ c.save();
+ c.fillStyle=grad(0,0,0,720,['#fffdf8','#fffaf3','#fff1dc','#ffe4c2']);
+ c.fillRect(0,0,w,h);
+ function petal(x,y,r,rx,ry,colors,col){
+  c.save();c.translate(x,y);c.rotate(r);
+  c.beginPath();c.ellipse(0,0,rx,ry,0,0,Math.PI*2);
+  c.fillStyle=grad(0,-ry,rx*.1,ry,colors);
+  c.fill();c.strokeStyle=grad(-rx,0,rx,0,['#ffffff44','#fffffff9',col,'#ffffffaa']);c.lineWidth=2.6;c.stroke();
+  c.clip();c.translate(-rx*.23,-ry*.32);c.scale(rx*.91,ry*1.35);
+  const g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,'#ffffffea');g.addColorStop(1,'#fff5df00');
+  c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()
+ }
+ petal(113+s,564+d*.5,.52,920,318,['#ffd3ae','#ffbe8b','#fff0d9','#ffcf97'],'#fff2c9');
+ petal(1020+d,465-s,-.43,801,203,['#ffbc88','#ffeac3','#fff6db','#ffc082'],'#fff5d3');
+ petal(1221+s,394-d*.6,-.57,686,246,['#ffeccc','#fff4e5','#ffb587','#ffc8ae'],'#fffcf4');
+ petal(365+d,416+s,-.146,1108,129,['#ff905d','#ffc48f','#ffd8b7','#ffb384'],'#fff7e4');
+ petal(168+d,555+s,.245,817,157,['#ff9f62','#ffdec0','#fff7dc','#ffffff'],'#fffbec');
+ petal(926-d,765+s,-.24,870,225,['#ffae74','#ffe3b6','#fffdf9','#fffcf9'],'#fff9f2');
+ c.restore();
+})(c,t);
+ const base=c.getImageData(0,0,w,h).data;
+ const blur=canvas(640,360);blur.filter='blur(4px)';blur.drawImage(c.canvas,0,0,640,360);
+ const milk=blur.getImageData(0,0,640,360).data;
+ const A=.83+.58*sin(t*1.2),lx=-cos(A),ly=-sin(A);
+ function glass(cx,cy,width,height,r,mode){
+   const W=Math.round(width),H=Math.round(height),x=Math.round(cx-W/2),y=Math.round(cy-H/2),rx=W/2-r,ry=H/2-r;
+   const surface=canvas(W,H),im=surface.createImageData(W,H),buf=im.data;
+   const ridge=mode===0?27:mode===1?20:19;
+   cx=x+W/2;cy=y+H/2;
+   for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+      const u=i+.5-W/2,v=j+.5-H/2;
+      const dx=max(abs(u)-rx,0),dy=max(abs(v)-ry,0),length=sqrt(dx*dx+dy*dy),dist=r-length;
+      if(dist<-.5)continue;
+      const q=max(0,1-max(0,dist)/ridge),q2=q*q;
+      const nx=(u<0?-dx:dx)/max(length,.001),ny=(v<0?-dy:dy)/max(length,.001);
+      // Snell-like inset plus a slight, wavelength-dependent offset through the meniscus.
+      const down=mode===0?.86:mode===1?.965:.94;
+      const off=(mode===0?116:67)*q2*(1.55-.55*q);
+      const X=cx+u*down-nx*off,Y=cy+v*down-ny*off;
+      const p=4*(j*W+i);
+      const incidence=lx*nx+ly*ny,reflection=abs(incidence),sharp=reflection**10;
+      const key=1/(1+4*(dist-1)**2),band=1/(1+.52*(dist-4)**2);
+      const flash=1/(1+((dist-9+sin(t+cx)*2)*.54)**2);
+      const caustic=(.04+.8*sharp)*key*238+q2*(.25+reflection*reflection)*67-57*band;
+      const spec=32*(1-v/(H*.5))*.45+51*sharp*q+caustic+44*flash*sharp;
+      const frost=(mode===0?.3:mode===2?.38:.74)*(1-q),gain=mode===1?.94:mode===2?.95:.925;
+      const a=4*((Y>>1)*640+(X>>1));
+      const kr=4*(min(h-1,max(0,(y+j+ny*79)|0))*1280+min(w-1,max(0,(x+i+nx*79)|0)));
+      const fresnel=mode===0?.56*q2:.27*q2;
+      let rb=0,gb=0,bb=0;
+      for(let m=0;m<3;m++){
+        const offset=2.8*q*(1-m);
+        const col=4*(((Y+ny*offset)|0)*1280+((X+nx*offset)|0))+m;
+        const s=(base[col]*(1-frost)+milk[a+m]*frost)*(1-fresnel)+base[kr+m]*fresnel;
+        if(m===0)rb=s;else if(m===1)gb=s;else bb=s
+      }
+      const lum=(rb*2+gb*3+bb)/6;
+      const add=spec+(mode===1?2:mode===2?27:13)-lum*.16;
+      buf[p]=rb*(gain+.16)+add;buf[p+1]=gb*(gain+.16)+add+3;buf[p+2]=bb*(gain+.16)+add+6;
+      buf[p+3]=255*min(1,dist+.5)
+   }
+   surface.putImageData(im,0,0);
+   c.save();c.shadowColor=mode===2?'#a94d1145':'#ab500e38';c.shadowBlur=mode===2?14:31;c.shadowOffsetY=mode===2?6:14;
+   c.drawImage(surface.canvas,x,y);c.restore();
+   c.save();c.beginPath();c.roundRect(x+1.4,y+1.4,W-2.8,H-2.8,r-1.4);
+   const dir=sin(.94*t)*.1;
+   c.strokeStyle=grad(x+dir*W,y,x+W,y+H,'#ffffffed','#ffffffeb','#ffffff09','#ffffff40','#fffffff7');
+   c.lineWidth=1.85;c.stroke();c.restore();
+ }
+
+ function icon(x,y,j,v){
+  c.save();c.translate(x,y);c.scale(1+.05*v,1+.05*v);
+  c.shadowColor='#ffffffae';c.shadowBlur=4;c.shadowOffsetY=2;c.lineJoin='round';c.lineCap='round';
+  const ink=grad(0,-59,10,62,'#344457','#182537','#151e2a');c.strokeStyle=c.fillStyle=ink;c.lineWidth=12;
+  const word=items[j].join(' ');j=/录下|录音|口播|音频/.test(word)?2:/提炼|演示|图表|决定/.test(word)?1:/知识|问题/.test(word)?0:3;
+  if(j===0){
+    c.beginPath();c.arc(0,-5,51,2.3,2.05+tau);c.lineTo(-46,56);c.closePath();c.stroke();
+    c.shadowBlur=0;c.shadowOffsetY=0;
+    type('?',0,2,69,ink,700,78);
+  }else if(j===1){
+    for(let k=0;k<3;k++){
+      const a=40+29*k+10*sin(t*3.3+k*1.95);
+      c.beginPath();c.roundRect(k*40-54,51-a,28,a,9);c.fill()
+    }
+  }else if(j===3){c.beginPath();c.moveTo(-48,1);c.lineTo(-12,36);c.lineTo(49,-36);c.stroke();
+  }else{
+    for(let k=-3;k<=3;k++){
+      const r=6+(3.5-abs(k))*(11+5*cos(t*5+k*2.8));
+      c.beginPath();c.moveTo(18*k,r);c.lineTo(18*k,-r);c.stroke()
+    }
+  }
+  c.restore()
+ }
+ const reveal=ease(t/.9);
+ c.save();c.shadowColor='#ffffffc2';c.shadowBlur=16;
+ type(title||'一份选题，三种讲法',640,115+63*(1-reveal),85,'#181c23',700,1040);c.restore();
+ for(let j=0;j<3;j++){
+   const v=max(0,1-abs(index-j)),p=ease((t-j*.14)/1.03);
+   const r=Math.round(87+p*14+v*15),x=positions[j]+6*sin(t*1.4+j),y=327+8*cos(t*2+j)-12*v+(1-p)*87;
+   c.save();c.globalAlpha=.3+p*.7;glass(x,y,2*r,2*r,r,0);icon(x,y,j,v);c.restore()
+ }
+ const yBar=565+24*zoom;
+ glass(640,yBar,1158,174,87,1);
+ glass(262+index*378,yBar,377,151,75.5,2);
+ items.forEach(([a,b],j)=>{
+   const x=positions[j];
+   c.save();c.shadowColor='#ffffffd9';c.shadowBlur=6;
+   type(a,x,yBar-26,44,'#171c25',700,308);
+   type(b,x,yBar+33,30,'#324256',500,336);c.restore()
+ })
+}
+const surface=document.querySelector("canvas").getContext("2d",{willReadFrequently:true});
+window.avatarAnimation={seek(t,presenter=null){surface.save();try{surface.clearRect(0,0,1280,720);paint(surface,t,"glass",presenter,wording.copy,wording.title)}finally{surface.restore()}}};
+window.avatarAnimation.seek(0);</script>

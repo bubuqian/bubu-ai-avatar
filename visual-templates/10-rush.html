@@ -1,0 +1,62 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas width="1280" height="720"></canvas><script>
+const wording={"title":"一份选题，三种讲法","copy":[["知识讲解","从一个问题开始"],["演示讲解","用一页图表说清楚"],["竖屏口播","把重点讲给手机观众"]]};
+
+function paint(c,t,id,art,copy=[['知识讲解','从一个问题开始'],['演示讲解','用一页图表说清楚'],['竖屏口播','把重点讲给手机观众']],title='一份选题，三种讲法'){
+ const tau=2*Math.PI, sin=Math.sin, cos=Math.cos;
+
+ const sat=n=>Math.max(0,Math.min(1,n)),ease=n=>1-(1-sat(n))**4;
+ const beat=j=>ease((t-.85-j*1.59)*2.7)*(j===2?1:1-ease((t-2.44-j*1.59)*2.7));
+ function at(x,y,r,fn,s=1){c.save();c.translate(x,y);c.rotate(r);c.scale(s,s);fn();c.restore()}
+ function enter(delay,dx,dy,fn,d=.56){const p=ease((t-delay)/d);if(!p)return;c.save();c.globalAlpha*=p;c.translate(dx*(1-p),dy*(1-p));fn(p);c.restore()}
+ function grad(x,y,u,v,...stops){let g=c.createLinearGradient(x,y,u,v);stops.forEach((a,i)=>g.addColorStop(i/(stops.length-1),a));return g}
+ function txt(str,x,y,px,col,width,weight=700,face='Microsoft YaHei',align='left',space=0){
+   c.font=weight+' '+px+'px "'+face+'","Microsoft YaHei",sans-serif';c.textBaseline='middle';c.textAlign=align;c.fillStyle=col;c.letterSpacing=space+'px';c.fillText(str,x,y,width);c.letterSpacing='0px';
+ }
+ function finish(f,s,w=1){if(f){c.fillStyle=f;c.fill()}if(s){c.lineWidth=w;c.strokeStyle=s;c.stroke()}}
+ function ellipse(x,y,rx,ry,f,s,w){c.beginPath();c.ellipse(x,y,rx,ry,0,0,tau);finish(f,s,w)}
+ function box(x,y,w,h,f,r=0,s,b){c.beginPath();c.roundRect(x,y,w,h,r);finish(f,s,b)}
+ function path(pts,f,s,w){c.beginPath();pts.forEach(([x,y])=>c.lineTo(x,y));if(f)c.closePath();finish(f,s,w)}
+ function ln(x,y,u,v,col,w=1){path([[x,y],[u,v]],null,col,w)}
+ const words=String(title).split(/[，,：:]/),parts=words.length===1?[title.slice(0,Math.ceil(title.length/2)),title.slice(Math.ceil(title.length/2))]:[words[0],words.slice(1).join('，')];
+ function flash(){
+   const blue='#003ed2',ice='#9fe4ff',navy='#002fbb',white='#fff';
+   box(0,0,1280,720,grad(0,0,760,716,'#0018b0','#0050e1','#0032c9'));
+   for(let i=0;i<14;i++){
+      const x=(120*i+610-t*110)%1830-360;
+      path([[x,715],[x+72,715],[x+530,0],[x+477,0]],'#026cf344')
+   }
+   path([[818,0],[1280,0],[1280,720],[437,720]],'#84e0ff');
+   path([[876,0],[1280,0],[1280,720],[484,720]],white);
+   at(310,348,-.111,()=>{
+     c.transform(1,0,-.11,1,0,0);
+     enter(0,-156,0,()=>{
+       txt('0'+copy.length,10,-125,320,'#5fa4ff',547,900,'Arial Black','center',-16);
+       txt('0'+copy.length,2,-139,320,white,547,900,'Arial Black','center',-16)
+     });
+     enter(.14,-130,0,()=>{
+       path([[-235,-2],[228,-2],[208,95],[-256,95]],blue);
+       txt(parts[0],-8,44,91,ice,439,900,'Microsoft YaHei','center');
+       txt(parts[1],-8,173,113,white,453,900,'Microsoft YaHei','center');
+       const x=90*Math.cos(t*1.8);
+       for(let k=0;k<3;k++)path([[-178+k*36+x,256],[-152+k*36+x,256],[-173+k*36+x,284],[-199+k*36+x,284]],ice);
+       path([[-100+x,284],[-68+x,257],[185,257]],ice)
+     })
+   });
+   copy.forEach(([label,detail],j)=>{
+     const b=beat(j),x=796-j*73-22*b,y=146+211*j;
+     enter(.13+.16*j,369,0,()=>{
+       at(x,y,-.065,()=>{
+         c.transform(1,0,-.17,1,0,0);
+         path([[-65,-78],[716,-78],[712,83],[-112,83]],grad(-64,0,430,0,'#003bd5','#0050ec','#0037c9'));
+         txt('0'+(j+1),-5,1,86,white,108,900,'Arial Black','center',-3);
+         txt(label,97,-26,58,white,281,900);
+         txt(detail,99,38,34,'#effdff',326,600);
+         if(b>0)path([[96,10],[96+245*b,6],[96+245*b,13],[97,16]],ice)
+       })
+     })
+   });
+ }
+ c.save();flash();c.restore();}
+const surface=document.querySelector("canvas").getContext("2d",{willReadFrequently:true});
+window.avatarAnimation={seek(t,presenter=null){surface.save();try{surface.clearRect(0,0,1280,720);paint(surface,t,"rush",presenter,wording.copy,wording.title)}finally{surface.restore()}}};
+window.avatarAnimation.seek(0);</script>

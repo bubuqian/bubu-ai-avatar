@@ -1,0 +1,100 @@
+/* In-flow banner: leave the project actions and keyboard targets reachable. */
+html:has(#task-progress:not([hidden])){scroll-padding-top:calc(var(--task-height,0px) + 12px)}
+@media(min-width:960px) and (min-height:830px){
+  body:has(>#task-progress:not([hidden])) #ux-side{top:calc(var(--task-height,0px) + 16px)}
+}
+#task-progress{
+  --tp-ink:#00695c;--tp-bg:#ecf8f4;
+  position:sticky;top:0;z-index:30;width:100%;background:white;container-type:inline-size;
+  border-bottom:1px solid var(--ux-stroke);box-shadow:0 4px 9px #162f3b08;
+  font-size:.85rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+#task-progress [data-tone=active],#task-progress [data-tone=done]{--tp-ink:#00695c}
+#task-progress:is([data-tone=waiting]),#task-progress [data-tone=waiting]{--tp-ink:#365f89;--tp-bg:#eff6ff}
+#task-progress:is([data-tone=notice]),#task-progress [data-tone=notice]{--tp-ink:#885014;--tp-bg:#fff6e6}
+#task-progress:is([data-tone=error]),#task-progress [data-tone=error]{--tp-ink:#a33532;--tp-bg:#fff1ef}
+#task-progress .tp-toggle{
+  width:100%;max-width:none;min-height:56px;border:0;border-radius:0;
+  display:grid;grid-template-columns:auto minmax(10rem,1fr) auto auto auto;align-items:center;
+  gap:6px clamp(10px,1.4vw,24px);padding:9px max(var(--ux-pad),calc((100% - var(--ux-max))/2 + var(--ux-pad)));
+  text-align:left;color:var(--text);font:inherit;line-height:1.45;background:var(--tp-bg)
+}
+#task-progress .tp-toggle:hover{box-shadow:inset 0 0 0 1px var(--tp-ink)}
+#task-progress :is(.tp-toggle,.tp-list):focus-visible{outline:2px solid var(--tp-ink);outline-offset:-3px}
+#task-progress .tp-pulse{width:16px;height:16px;border:2px solid var(--tp-ink);color:var(--tp-ink);border-radius:50%}
+#task-progress[data-tone=active] .tp-pulse{border-left-color:transparent;animation:tp-spin 1.5s linear infinite}
+@keyframes tp-spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){#task-progress[data-tone=active] .tp-pulse{animation:none}}
+#task-progress:is([data-tone=notice],[data-tone=error]) .tp-pulse::before{
+  content:'!';display:block;text-align:center;font:bold 11px/12px system-ui
+}
+#task-progress[data-tone=done] .tp-pulse::before{
+  content:'';display:block;width:3px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;
+  transform:translate(3.5px,1.4px) rotate(45deg)
+}
+#task-progress .tp-main{display:flex;align-items:baseline;gap:.7rem;min-width:0}
+#task-progress .tp-main>*{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#task-progress .tp-title{font-size:.9rem;color:var(--tp-ink);font-weight:690}
+#task-progress .tp-main>.tp-title{flex:none;max-width:55%}
+#task-progress .tp-metrics{font-weight:560;max-width:27rem}
+#task-progress .tp-toggle .tp-time{display:flex;gap:.85rem;align-items:baseline;color:var(--sub);grid-column:4}
+#task-progress .tp-eta{color:var(--tp-ink);font-weight:630}
+#task-progress .tp-details{color:var(--tp-ink);display:inline-flex;align-items:center;gap:8px;font-weight:610;padding-right:3px}
+#task-progress .tp-details::after{
+  content:'';width:6px;height:6px;transform:translateY(-2px) rotate(45deg);
+  border:solid currentColor;border-width:0 1.5px 1.5px 0
+}
+#task-progress [aria-expanded=true] .tp-details::after{transform:translateY(2px) rotate(225deg)}
+#task-progress .tp-track{height:3px;background:var(--tp-ink);position:absolute;bottom:0;left:0}
+#task-progress .tp-list{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));
+  gap:1rem;align-items:start;max-height:min(37dvh,21rem);
+  padding:1rem var(--ux-pad);max-width:var(--ux-max);margin:auto;overflow:auto;overscroll-behavior:contain
+}
+#task-progress .tp-row{
+  display:grid;gap:5px;grid-template-columns:minmax(0,1fr);
+  padding:12px 16px;border:1px solid var(--line);border-radius:12px;line-height:1.5
+}
+#task-progress .tp-row:only-child{border:none;padding:0}
+#task-progress .tp-row>*:empty:not(progress),#task-progress .tp-toggle :empty:is(.tp-metrics,.tp-eta){display:none}
+#task-progress .tp-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.2rem 1rem}
+#task-progress :is(.tp-id,.tp-recent,.tp-hint){font-size:.8rem;color:var(--sub)}
+#task-progress .tp-row .tp-time{color:var(--tp-ink);font-weight:600}
+#task-progress .tp-sampling{color:#34579a}
+#task-progress progress{
+  display:block;width:100%;height:5px;overflow:hidden;border-radius:9px;border:none;margin:0 0 4px;
+  background:#e7edef;accent-color:var(--tp-ink)
+}
+#task-progress .tp-step{--tp-ink:#476cbd}
+#task-progress progress::-webkit-progress-bar{background:#e7edef}
+#task-progress progress::-webkit-progress-value{background:var(--tp-ink);border-radius:9px}
+#task-progress progress::-moz-progress-bar{background:var(--tp-ink);border-radius:9px}
+#task-progress .tp-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+dialog #task-progress{margin-block-end:.7rem;z-index:1}
+dialog #task-progress .tp-toggle{border-radius:10px;padding-inline:12px}
+dialog #task-progress .tp-list{padding:12px;max-height:26dvh}
+@container (max-width:78rem){
+  #task-progress .tp-toggle{grid-template-columns:auto minmax(0,1fr) auto auto}
+  #task-progress .tp-main{grid-column:2/4}
+  #task-progress .tp-metrics{grid-column:2;grid-row:2}
+  #task-progress .tp-toggle .tp-time{grid-column:3;grid-row:2}
+  #task-progress .tp-details{grid-column:4;grid-row:1/3}
+}
+@container (max-width:49rem){
+  #task-progress .tp-toggle{grid-template-columns:auto minmax(0,1fr) auto;gap:3px 9px;font-size:.8rem}
+  #task-progress .tp-main{grid-column:2}
+  #task-progress .tp-main .tp-title{font-size:.83rem}
+  #task-progress .tp-metrics,#task-progress .tp-toggle .tp-time{
+    grid-column:1/-1;grid-row:auto;max-width:none;flex-wrap:wrap;gap:0 .75rem
+  }
+  #task-progress .tp-details{grid-column:3;grid-row:1}
+  #task-progress .tp-list{padding:10px;gap:10px}
+}
+@container (max-width:30rem){
+  #task-progress .tp-main{display:grid;grid-template-columns:minmax(0,1fr);gap:1px}
+  #task-progress .tp-main .tp-title{max-width:none}
+}
+@media(max-height:480px){
+  #task-progress{position:relative}
+  html:has(#task-progress:not([hidden])){scroll-padding-top:0}
+}

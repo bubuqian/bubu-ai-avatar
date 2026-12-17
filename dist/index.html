@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>布布 AI 数字人 · 本地视频生成器</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/scene-timeline.css"><link rel="stylesheet" href="/production-tools.css"><link rel="stylesheet" href="/studio-shell.css"><link rel="stylesheet" href="/library-ux.css"><link rel="stylesheet" href="/preview-ux.css"><link rel="stylesheet" href="/help-center.css"><link rel="stylesheet" href="/task-progress.css"><script type="module" src="/app.js"></script></head>
+<body>
+<header><div class="brand"><span class="logo" aria-hidden="true">B</span><div><strong><!--i18n:app.name-->布布 AI 数字人</strong><small>BUBU AI AVATAR</small></div></div><div class="top-actions"><button id="project-library-open" type="button" class="secondary" hidden><!--i18n:project.back-->返回项目库</button><span id="health" class="chip"><!--i18n:app.healthChecking-->正在检查 ComfyUI</span><button id="preflight" class="secondary"><!--i18n:app.preflight-->兼容性检查</button><div id="operations-mount"></div><button id="open-settings" type="button" class="secondary" aria-haspopup="dialog"><!--i18n:settings.title-->通用设置</button><div class="mode-group ui-language" role="group" aria-label="界面语言" data-i18n-aria-label="app.uiLanguage"><button type="button" data-ui-language="zh" lang="zh-CN" aria-pressed="true">中文</button><button type="button" data-ui-language="en" lang="en" aria-pressed="false">English</button></div></div></header>
+<dialog id="app-settings" aria-labelledby="settings-title">
+  <div class="section-head"><h2 id="settings-title"><!--i18n:settings.title-->通用设置</h2><form method="dialog"><button type="submit" class="text-button"><!--i18n:common.close-->关闭</button></form></div>
+  <section aria-labelledby="assistant-title">
+    <h3 id="assistant-title"><!--i18n:ai.connection-->AI 连接</h3>
+    <p class="quiet"><!--i18n:settings.uses-->用于网页内的 AI 导演、讲稿分段、演示讲解、表演编排和提示词翻译。直连的 Agent 使用自己的模型，不读取这里的设置或密钥。</p>
+    <label><!--i18n:settings.provider-->连接方式<select id="director-mode"><option value="codex"><!--i18n:settings.localCodex-->本机 Codex CLI</option><option value="api"><!--i18n:ai.compatible-->OpenAI / 兼容 API</option><option value="rules"><!--i18n:settings.rules-->关闭 AI，仅用本地规则</option></select></label>
+    <div id="director-codex-settings" class="ai-pair">
+      <label><!--i18n:ai.model-->模型<select id="director-codex-model"></select></label>
+      <label><!--i18n:ai.effort-->推理强度<select id="director-codex-effort"></select></label>
+    </div>
+    <div id="director-api-settings" hidden>
+      <label><!--i18n:ai.service-->API 地址（Base URL）<input id="director-base-url" type="url" maxlength="512" autocomplete="off" spellcheck="false" placeholder="https://api.openai.com/v1"></label>
+      <p class="quiet" id="director-lan" hidden><!--i18n:ai.lan-->HTTP 不加密，只用于可信的本机或局域网服务。</p>
+      <div class="ai-token"><label><!--i18n:ai.token-->访问令牌（Token）<input id="director-key" type="password" autocomplete="off" spellcheck="false" maxlength="2048"></label><button id="director-clear" type="button" class="text-button"><!--i18n:settings.clear-->清除 Key</button></div>
+      <p class="quiet"><!--i18n:ai.tokenHint-->只保留在当前页面；更换地址或刷新后需重填。无鉴权服务可留空。</p>
+      <div class="ai-pair">
+        <label><!--i18n:ai.model-->模型<select id="director-api-model"></select></label>
+        <label><!--i18n:ai.effort-->推理强度<select id="director-api-effort"></select></label>
+      </div>
+      <label id="director-manual" hidden><!--i18n:ai.manual-->手动填写模型 ID<input id="director-model" maxlength="192" autocomplete="off" spellcheck="false"></label>
+      <label><!--i18n:ai.protocol-->接口协议<select id="director-protocol">
+        <option value="auto"><!--i18n:ai.auto-->自动识别</option><option value="responses">OpenAI Responses</option><option value="chat">Chat Completions · JSON Schema</option>
+        <option value="compat"><!--i18n:ai.compat-->兼容模式 · 按提示返回 JSON</option><option value="lmstudio"><!--i18n:ai.local-->LM Studio 原生</option>
+      </select></label>
+    </div>
+    <p class="quiet" id="director-mode-note"></p>
+    <div id="director-checks">
+      <div class="ai-buttons"><button id="director-refresh" type="button" class="secondary"><!--i18n:ai.refresh-->刷新模型</button><button id="director-test" type="button"><!--i18n:ai.test-->测试连接与编排</button></div>
+      <p id="director-status" role="status" aria-live="polite"></p>
+      <p class="quiet"><!--i18n:ai.checkNote-->测试会用内置短句请求一次表演编排，可能消耗额度。不会发送项目内容。</p>
+    </div>
+    <p class="quiet"><!--i18n:settings.privacy-->表演优化和提示词翻译不发送图片。AI 导演会提交创作要求、相关文字、时间点和所需的动画代码。仅在你同意看图复核时，才会向所选 AI 服务发送可能含人脸的预演截图。不会发送原始音视频文件。</p>
+  </section>
+<section aria-label="界面语言" data-i18n-aria-label="app.uiLanguage"><h3><!--i18n:app.uiLanguage-->界面语言</h3><div class="mode-group ui-language" role="group" aria-label="界面语言" data-i18n-aria-label="app.uiLanguage"><button type="button" data-ui-language="zh" lang="zh-CN" aria-pressed="true">中文</button><button type="button" data-ui-language="en" lang="en" aria-pressed="false">English</button></div></section></dialog>
+<main>
+  <div id="project-intro" class="intro" hidden><div><span class="label">LOCAL PRODUCTION</span><h1><!--i18n:app.intro-->从定妆到成片</h1><p><!--i18n:app.introHint-->视频在本机生成，无需付费调用云端视频模型 API，也不消耗云视频生成 Token。</p><small><!--i18n:app.planningCost-->如果选用 AI 写稿或编排服务，服务商可能另行收费。</small></div><span id="version" class="chip"><!--i18n:app.production-->固定生产版</span></div>
+  <section class="project-context" id="project-context" hidden aria-label="当前项目" data-i18n-aria-label="project.current"><div><strong id="project-context-name"></strong><span class="chip" id="project-context-type"></span></div><div class="row"><button class="text-button" type="button" id="project-manuscript-jump" hidden><!--i18n:project.editScript-->编辑讲稿</button><span id="project-save-state" class="quiet" role="status"></span><button class="text-button" type="button" id="project-save-retry" hidden><!--i18n:project.retry-->重试保存</button><button class="text-button" type="button" id="project-save-recovery" hidden><!--i18n:project.recovery-->导出未同步的恢复稿</button><button class="text-button project-danger" type="button" id="project-discard" hidden><!--i18n:project.discard-->放弃项目</button></div><p id="project-action-status" class="quiet project-action-status" role="status"></p></section>
+  <section id="project-library" aria-labelledby="project-library-title" hidden>
+    <div class="project-home-head"><div><h1 id="project-library-title"><!--i18n:project.library-->项目库</h1><p class="quiet"><!--i18n:project.libraryHint-->新建视频项目，或继续编辑已有草稿。项目和生成记录都保存在本机。</p></div><button id="project-new" class="primary" type="button" aria-controls="project-create" aria-expanded="false"><!--i18n:project.new-->新建项目</button></div>
+    <p id="project-load-message" class="quiet project-action-status" role="status"></p>
+    <form id="project-create" class="project-create" hidden>
+      <label><!--i18n:project.name-->项目名称<input id="project-new-title" maxlength="60" placeholder="例如：静摩擦力与动摩擦力" data-i18n-placeholder="project.nameExample"></label>
+      <fieldset><legend><!--i18n:project.type-->选择制作类型</legend><div id="project-type-options" class="project-type-options"></div></fieldset>
+      <div id="project-graphics" hidden>
+        <div class="graphic-fields">
+          <div class="graphic-heading">
+            <label id="project-graphic-label" for="project-graphic-style"><!--i18n:project.graphicStyle-->图解风格</label>
+            <small id="project-graphic-count"></small>
+            <span id="project-graphic-colors" aria-hidden="true"></span>
+          </div>
+          <div class="graphic-choice">
+            <select id="project-graphic-style" aria-describedby="project-graphic-guide project-graphic-hint"></select>
+            <button id="project-graphic-prev" type="button" data-i18n-aria-label="project.graphicPrev" data-i18n-title="project.graphicPrev"></button>
+            <button id="project-graphic-next" type="button" data-i18n-aria-label="project.graphicNext" data-i18n-title="project.graphicNext"></button>
+          </div>
+          <p id="project-graphic-guide" aria-live="polite"></p>
+          <div id="project-theme-scope" role="group" aria-labelledby="project-theme-label" aria-describedby="project-graphic-hint" hidden>
+            <small id="project-theme-label"><!--i18n:project.themeScope-->应用范围</small>
+            <label><input type="radio" name="themeScope" value="show" checked><!--i18n:project.themeShow-->整片主题</label>
+            <label><input type="radio" name="themeScope" value="graphics"><!--i18n:project.themeGraphics-->仅图解</label>
+          </div>
+          <small id="project-graphic-hint" aria-live="polite"><!--i18n:project.graphicHint-->用于内置图解和新导入的网页文字。原始幻灯片和自定义动画保持不变。</small>
+        </div>
+        <figure class="graphic-sample">
+          <div id="project-graphic-preview"></div>
+          <figcaption>
+            <span id="project-graphic-caption"><!--i18n:project.graphicSample-->风格样片，使用示例内容</span>
+            <div id="project-graphic-samples" class="mode-group" role="group" data-i18n-aria-label="project.graphicSample" hidden>
+              <button type="button" id="project-graphic-sample" aria-pressed="true" aria-controls="project-graphic-preview"><!--i18n:project.themeSample-->风格样片</button>
+              <button type="button" id="project-graphic-framed" aria-pressed="false" aria-controls="project-graphic-preview"><!--i18n:project.themeFramed-->PPT 包装</button>
+            </div>
+          </figcaption>
+        </figure>
+      </div>
+      <div class="row"><button type="submit" class="primary"><!--i18n:project.create-->创建并打开</button><button id="project-new-cancel" type="button" class="secondary"><!--i18n:project.cancel-->取消新建</button></div>
+    </form>
+    <div class="project-filters"><div class="row project-views" role="group" aria-label="项目分类" data-i18n-aria-label="project.filters"><button id="project-view-active" type="button" aria-pressed="true"><!--i18n:project.active-->进行中</button><button id="project-view-archive" type="button" aria-pressed="false"><!--i18n:project.archived-->已归档</button><button id="project-view-trash" type="button" aria-pressed="false" hidden><!--i18n:project.trash-->回收站</button></div><label class="project-search"><!--i18n:project.search-->搜索项目<input id="project-search" type="search" placeholder="按名称或类型搜索" data-i18n-placeholder="project.searchHint"></label></div>
+    <p id="project-view-note" class="quiet project-action-status"></p><p id="project-library-status" class="quiet project-action-status" role="status"></p>
+    <div id="project-list" class="project-list"></div>
+    <div class="row project-tools"><label class="file"><!--i18n:project.import-->导入项目 JSON<input type="file" id="project-import" accept=".json"></label><button id="project-history-open" class="text-button" type="button" aria-expanded="false"><!--i18n:project.history-->查看未归档任务</button></div>
+  </section>
+  <dialog id="project-graphic-dialog" aria-labelledby="project-graphic-title">
+    <h2 id="project-graphic-title"><!--i18n:project.graphicChange-->更换项目图解风格</h2>
+    <p id="project-graphic-current" class="quiet"></p>
+    <p id="project-graphic-status" class="error" role="status"></p>
+    <div class="row">
+      <button type="button" id="project-graphic-cancel"><!--i18n:project.cancel-->取消</button>
+      <button type="button" id="project-graphic-apply" class="primary"><!--i18n:project.graphicApply-->应用到项目</button>
+    </div>
+  </dialog>
+  <section id="presentation-entry" class="presentation-entry" aria-labelledby="presentation-title" hidden>
+    <div class="section-head"><h2 id="presentation-title"><!--i18n:deck.make-->制作演示讲解</h2><span id="presentation-fixed-mode" class="chip" hidden></span><button id="presentation-planning-toggle" class="secondary" type="button" aria-controls="presentation-planning" aria-expanded="false" hidden><!--i18n:deck.openPlanning-->查看演示文稿与讲稿</button><button id="presentation-export" class="text-button" type="button"><!--i18n:project.export-->导出项目 JSON</button></div>
+    <div id="presentation-planning">
+    <h3><!--i18n:deck.import-->导入演示材料</h3>
+    <div class="presentation-import">
+      <label class="file"><!--i18n:deck.upload-->上传 PPT / PDF / HTML<input id="presentation-file" type="file" accept=".ppt,.pptx,.pdf,.html,.htm"></label>
+      <span class="quiet"><!--i18n:common.or-->或</span>
+      <label><!--i18n:deck.url-->在线 HTML 地址<input id="presentation-url" type="url" placeholder="https://example.com/slides"></label>
+      <button id="presentation-fetch" class="secondary" type="button"><!--i18n:deck.fetch-->导入网页</button>
+    </div>
+    <p class="quiet"><!--i18n:deck.importHint-->PPT / PDF 读取静态原页。HTML 读取公开静态正文并重新排成页，不载入登录、脚本或原网页动画。</p>
+    <div id="presentation-source" hidden>
+      <div class="section-head"><h3 id="presentation-source-name"></h3><button id="presentation-page-toggle" class="text-button" type="button"><!--i18n:deck.pages-->查看 / 选择页面</button></div>
+      <p id="presentation-source-note" class="quiet"></p>
+      <div id="presentation-pages" class="presentation-pages" hidden></div>
+    </div>
+    <fieldset id="presentation-mode-field" class="presentation-mode-field"><legend><!--i18n:deck.mode-->选择制作模式</legend><div id="presentation-modes" class="presentation-modes"></div></fieldset>
+    <div id="presentation-split-planning-slot"></div>
+    <div class="fields presentation-brief"><label><!--i18n:deck.duration-->讲解时长（目标，秒）<input id="presentation-duration" type="number" min="15" max="300" value="60"></label><label><!--i18n:common.language-->语言<select id="presentation-language"><option value="zh"><!--i18n:common.mandarin-->普通话</option><option value="en"><!--i18n:common.english-->英语</option></select></label><label><!--i18n:deck.audience-->讲给谁听（选填）<input id="presentation-audience" maxlength="120" placeholder="例如：正在学物理的初中生" data-i18n-placeholder="deck.audienceExample"></label></div>
+    <div id="studio-brief" class="presentation-review studio-panel" hidden>
+      <h3><!--i18n:studio.styleTitle-->画面风格与编排要求</h3>
+      <label><!--i18n:studio.style-->画面风格（选填）<input id="studio-style" type="text" maxlength="240" aria-describedby="studio-runtime-note" placeholder="例如：深蓝半透明底板，冰蓝线条，极简信息图" data-i18n-placeholder="studio.styleExample"></label>
+      <div class="studio-suggestions" aria-label="推荐风格" data-i18n-aria-label="studio.suggestions"><span class="quiet"><!--i18n:studio.suggestionHint-->推荐风格 · 点击填入</span><div class="row" id="studio-style-tags"></div></div>
+      <label><!--i18n:studio.direction-->其他编排要求（选填）<textarea id="studio-editorial" rows="2" maxlength="300" placeholder="例如：先讲最直观的例子，数据出现时再配图" data-i18n-placeholder="studio.directionExample"></textarea></label>
+      <p class="quiet" id="studio-runtime-note"><!--i18n:studio.styleHint-->留空则沿用默认样式。画风只影响后期叠层，不改变人物、声音或原 PPT。</p>
+    </div>
+    <p class="quiet" id="presentation-ai-note"></p>
+    <div class="row">
+      <button id="presentation-plan" class="primary" type="button" disabled><!--i18n:deck.plan-->生成讲解编排</button>
+      <progress id="presentation-progress" aria-label="演示文稿处理进度" data-i18n-aria-label="deck.progress" hidden></progress>
+    </div>
+    <p class="quiet" id="presentation-status" role="status"></p>
+    <section id="presentation-review" class="presentation-review" hidden>
+      <div class="section-head"><h3><!--i18n:deck.review-->讲解编排预览</h3><span class="chip" id="presentation-plan-meta"></span></div>
+      <p id="presentation-outline"></p><div class="presentation-plan-items" id="presentation-plan-items"></div>
+      <button id="presentation-apply" class="primary" type="button"><!--i18n:deck.apply-->应用编排到片段</button>
+      <p class="quiet"><!--i18n:deck.reviewHint-->此处是脚本和画面预览，应用后才能试音出片。原讲稿与音轨不会在预览时被覆盖。</p>
+    </section>
+    </div>
+    <div id="presentation-split-editing-slot"></div>
+    <div id="presentation-split-settings" class="fields presentation-split-settings" hidden><label><!--i18n:deck.sides-->全片左右位置<select id="presentation-presenter-side" aria-describedby="presentation-split-note"></select></label><p id="presentation-split-note" class="quiet"><!--i18n:deck.sidesHint-->只改变后期排版，不改讲稿、音轨或已导出的成片。</p></div>
+    <section id="presentation-production" class="presentation-review" hidden>
+      <h3><!--i18n:audio.listenRender-->试听与生成</h3><p class="quiet" id="presentation-production-state"></p>
+      <div class="row"><button id="presentation-batch-voice" class="secondary" type="button"><!--i18n:audio.batch-->批量生成缺少的音轨</button><button id="presentation-film" class="primary" type="button"><!--i18n:audio.confirmRender-->确认采用音轨并生成整片</button></div>
+      <p class="quiet"><!--i18n:deck.layoutHint-->一段一个版式。先在下方片段试听；纯幻灯片段不会调用 H3。PPT 和图解均在后期合成。</p>
+    </section>
+    <details id="studio-versions" class="presentation-review studio-panel" hidden>
+      <summary><!--i18n:studio.versions-->画面改版与历史版本</summary>
+      <p class="quiet"><!--i18n:studio.versionsHint-->复用已验收的口播、音轨和构图。只调整人物旁的动效叠层；原 PPT、全屏图解和字幕保留。</p>
+      <label><!--i18n:studio.source-->基于哪部成片<select id="studio-source"></select></label>
+      <div id="studio-edition-controls" hidden>
+        <div class="fields studio-edition-fields">
+          <label><!--i18n:studio.base-->基于哪个版本<select id="studio-base"></select></label>
+          <label><!--i18n:studio.scope-->修改范围<select id="studio-scope"></select></label>
+        </div>
+        <label><!--i18n:studio.feedback-->你想改什么？<input id="studio-feedback" maxlength="240" placeholder="例如：改成粉色清新，底板不透明度 55%" data-i18n-placeholder="studio.feedbackExample"></label>
+        <p class="quiet"><!--i18n:studio.feedbackHint-->可改风格、底板透明度、强调色（如 #86d9f8）及动效开关。修改台词、动作或其他编排，请回到制作流程。</p>
+        <div class="row">
+          <button id="studio-preview" class="secondary" type="button"><!--i18n:studio.preview-->先预览一段</button>
+          <button id="studio-render" class="primary" type="button"><!--i18n:studio.render-->渲染整片新版本</button>
+          <progress id="studio-progress" aria-label="后期渲染进度" data-i18n-aria-label="studio.progress" hidden></progress>
+        </div>
+      </div>
+      <p id="studio-edition-status" class="quiet" role="status"></p>
+      <div id="studio-version-list" class="studio-version-list"></div>
+      <video id="studio-version-player" class="studio-version-player" controls playsinline preload="metadata" hidden></video>
+      <p id="studio-now-playing" class="quiet"></p>
+    </details>
+  </section>
+  <section id="explainer-entry" class="presentation-entry explainer-entry" aria-labelledby="explainer-title" hidden>
+    <div class="section-head"><h2 id="explainer-title"><!--i18n:explainer.title-->制作知识讲解</h2><span class="chip"><!--i18n:explainer.previewBadge-->基础预览版</span><button id="explainer-stage-toggle" class="secondary" type="button" aria-controls="explainer-draft-controls" aria-expanded="false" hidden><!--i18n:explainer.editStoryboard-->查看原稿与分镜</button></div>
+    <p class="quiet phase-note" id="explainer-stage-summary" hidden></p>
+    <div id="explainer-draft-controls">
+    <p class="quiet"><!--i18n:explainer.intro-->不用准备 PPT。粘贴现成口播稿，再按段决定主持人出镜、画面支持和参考依据。</p>
+    <div class="explainer-source-fields">
+      <label><!--i18n:explainer.script-->口播原稿<textarea id="explainer-text" rows="7" maxlength="3600" placeholder="按你希望被播讲的顺序粘贴全文。" data-i18n-placeholder="explainer.scriptPlaceholder"></textarea></label>
+      <div>
+        <label><!--i18n:explainer.resources-->资料笔记（选填）<textarea id="explainer-resources" rows="4" maxlength="6000" placeholder="可填写资料名称、页码、链接、数据出处或实验记录。" data-i18n-placeholder="explainer.resourcesPlaceholder"></textarea></label>
+        <label><!--i18n:script.language-->整稿播讲语言<select id="explainer-language"><option value="zh"><!--i18n:common.mandarin-->普通话</option><option value="en"><!--i18n:common.english-->英语</option></select></label>
+      </div>
+    </div>
+    <div class="row"><button id="explainer-plan" class="primary" type="button" disabled><!--i18n:explainer.plan-->生成分镜草稿</button><progress id="explainer-progress" aria-label="知识讲解编排进度" data-i18n-aria-label="explainer.progress" hidden></progress></div>
+    <p class="quiet"><!--i18n:explainer.planHint-->本地规则只按原稿拆段，不改写台词、不打开资料链接或验证事实，也不会开始生成声音或视频。</p>
+    <p id="explainer-status" class="quiet" role="status"></p>
+    <section class="presentation-review" id="explainer-review" aria-labelledby="explainer-review-title" hidden>
+      <div class="section-head"><h3 id="explainer-review-title"><!--i18n:explainer.review-->逐段检查台词、画面和依据</h3><span class="chip" id="explainer-meta"></span></div>
+      <p class="quiet"><!--i18n:explainer.sourceHint-->每段选一种画面。事实或数字请注明依据；示意图请写清是示意，不要当作实测数据。</p>
+      <div id="explainer-scenes" class="explainer-scenes"></div>
+      <button id="explainer-apply" class="primary" type="button" disabled><!--i18n:explainer.apply-->确认并应用到制作区</button>
+      <p class="quiet" id="explainer-apply-hint"><!--i18n:explainer.applyHint-->应用只更新项目片段；之后由你试听或发起生成。</p>
+      <p class="quiet" id="explainer-apply-note" role="status"></p>
+    </section>
+    </div>
+  </section>
+  <div class="workspace" id="project-workspace" hidden>
+    <div class="editor" id="project-editor">
+      <section id="ux-materials" aria-labelledby="project-title"><div class="section-head"><h2 id="project-title"><!--i18n:project.assets-->项目与素材</h2><button class="text-button" id="export"><!--i18n:project.export-->导出项目 JSON</button><label class="file small"><!--i18n:project.import-->导入项目 JSON<input type="file" id="import" accept=".json"></label></div>
+      <div class="fields project-basics"><label><!--i18n:project.name-->项目名称<input id="title" value="我的数字人口播" maxlength="60"></label><label id="project-output-layout"><!--i18n:output.layout-->成片版式<select id="mode"><option value="talk"><!--i18n:output.talk-->纯口播 · 1024 × 768</option><option value="lecture"><!--i18n:output.lecture-->知识讲解 · 1280 × 720</option></select></label></div>
+      <section id="talk-output-panel" class="reference-box talk-output" aria-labelledby="talk-output-title" hidden>
+        <h3 id="talk-output-title"><!--i18n:output.orientation-->成片方向</h3>
+        <label><!--i18n:output.direction-->方向<select id="talk-format"><option value="landscape"><!--i18n:output.landscape-->横屏 · 1024 × 768</option><option value="portrait"><!--i18n:output.portrait-->竖屏全屏 · 720 × 1280（9:16）</option></select></label>
+        <div id="talk-portrait-settings" class="talk-portrait-settings" hidden>
+          <div>
+            <label><!--i18n:output.personPosition-->人物在原图的位置<select id="talk-portrait-align"></select></label>
+            <label><!--i18n:output.framing-->竖屏景别<select id="talk-portrait-framing"></select></label>
+            <p class="quiet"><!--i18n:output.cropHint-->固定裁切，不拉伸或跟拍。标准中景先用「保留全高」；原照人物偏小、头顶留白较多时可用「紧凑中景」，并在右边确认头顶和肩部没有裁掉。</p>
+          </div>
+          <div class="talk-portrait-preview" aria-label="竖屏构图预览" data-i18n-aria-label="output.preview"><img id="talk-portrait-image" alt="已验收定妆照的竖屏裁切预览" data-i18n-alt="output.previewAlt" hidden><span id="talk-portrait-empty"><!--i18n:output.previewEmpty-->验收定妆照后预览构图</span></div>
+        </div>
+      </section>
+      <section class="anchor-studio" aria-labelledby="anchor-title">
+        <div class="section-head"><h3 id="anchor-title"><!--i18n:anchor.title-->人物定妆</h3><div id="presenters-mount"></div></div>
+        <div class="anchor-current" aria-label="当前生效的定妆照" data-i18n-aria-label="anchor.approved">
+          <div class="anchor-thumb-frame"><a id="anchor-thumb-link" class="asset-state" aria-label="查看当前定妆照原图" data-i18n-aria-label="anchor.openApproved" hidden target="_blank" rel="noopener"><span id="anchor-state"></span></a><span id="anchor-placeholder" aria-hidden="true"><!--i18n:common.noImage-->暂无图片</span></div>
+          <div><strong><!--i18n:anchor.current-->当前定妆照</strong><p id="anchor-current-status" class="quiet" aria-live="polite"><!--i18n:common.pending-->尚未验收</p><a id="anchor-original" hidden target="_blank" rel="noopener"><!--i18n:common.original-->查看原图</a></div>
+        </div>
+        <div id="vertical-anchor-note" hidden><p id="vertical-anchor-status" class="quiet" role="status"></p><button id="confirm-vertical-anchor" type="button" class="secondary" hidden><!--i18n:anchor.confirmCenter-->确认当前定妆照的人物居中</button></div>
+        <div class="mode-group anchor-tabs" role="tablist" aria-label="定妆照来源" data-i18n-aria-label="anchor.source">
+          <button id="anchor-tab-existing" type="button" role="tab" aria-controls="anchor-existing" aria-selected="true"><!--i18n:anchor.reuse-->复用已有定妆照</button><button id="anchor-tab-make" type="button" role="tab" aria-controls="anchor-make" aria-selected="false" tabindex="-1"><!--i18n:anchor.create-->从原照制作</button>
+        </div>
+        <div id="anchor-existing" role="tabpanel" aria-labelledby="anchor-tab-existing">
+          <p class="quiet"><!--i18n:anchor.reuseHint-->已有清晰的 4:3 定妆照就直接用，不需要再选人物原照。建议 1536×1152，头顶、肩和上身完整。</p>
+          <label class="file"><!--i18n:anchor.choose-->选择已有定妆照<input type="file" id="anchor" accept="image/png,image/jpeg,image/webp"></label>
+          <div id="anchor-review-existing"></div>
+        </div>
+        <div id="anchor-make" role="tabpanel" aria-labelledby="anchor-tab-make" hidden>
+          <label><!--i18n:anchor.method-->定妆方式<select id="anchorMethod"><option value="cutout"><!--i18n:anchor.cutout-->保留原照，只换背景（推荐）</option><option value="h3"><!--i18n:anchor.redraw-->H3 重绘人物与背景</option></select></label>
+          <p id="anchor-method-hint" class="quiet"></p>
+          <div class="anchor-photo-style" id="anchor-style-panel">
+            <label><span id="anchor-style-label"><!--i18n:anchor.style-->拍摄风格</span><select id="anchorPhotoStyle"></select></label>
+            <p id="anchor-photo-style-hint" class="quiet"></p>
+          </div>
+          <div class="anchor-inputs">
+            <div><h4><!--i18n:anchor.photo-->人物原照</h4><p class="quiet"><!--i18n:anchor.photoHint-->短边至少 600 像素，正脸清晰。需要半身构图，请用露出头顶、双肩和上身的照片；只有头像时，优先换照片或改用近景。</p><label class="file"><!--i18n:anchor.choosePhoto-->选择原照<input type="file" id="photo" accept="image/png,image/jpeg,image/webp"></label><span class="asset-state input-thumb" id="photo-state"></span></div>
+            <div class="backdrop-picker"><h4><!--i18n:background.title-->定妆背景</h4><p class="quiet"><!--i18n:background.hint-->只想换背景？用原照抠图搭配内置或上传的背景，无需 H3 Image。</p>
+              <label><!--i18n:background.source-->背景来源<select id="backgroundMode"><option value="library"><!--i18n:background.library-->内置背景</option><option value="upload"><!--i18n:background.upload-->上传背景图</option><option value="preset"><!--i18n:background.usePreset-->使用背景预设</option><option value="generated"><!--i18n:background.ai-->AI 生成背景图 · 本地 H3 Image</option></select></label>
+              <div id="background-library" hidden>
+                <div id="backdrop-grid" role="group" aria-label="内置背景" data-i18n-aria-label="background.library"></div>
+                <div class="backdrop-info"><p class="quiet" id="backdrop-hint" role="status"></p><a id="backdrop-original" target="_blank" rel="noopener" hidden><!--i18n:common.original-->查看原图</a></div>
+              </div>
+              <div id="h3-image-hint" hidden>
+                <p class="quiet"><!--i18n:background.h3Optional-->H3 Image 是可选组件，全套生图权重约 68.54 GB。生成前先检查可用性，不会自动下载。</p>
+                <button type="button" id="h3-setup" class="secondary"><!--i18n:background.setupImage-->配置 H3 Image</button>
+              </div>
+              <div id="background-preset"><label><!--i18n:background.preset-->背景预设<select id="draftStage"><option value="studio"><!--i18n:background.studioRedraw-->实景摄影棚（H3 重绘）</option><option value="plain"><!--i18n:background.light-->浅色素背景</option><option value="green"><!--i18n:background.green-->均匀绿幕</option></select></label></div>
+              <div id="background-upload" class="row" hidden><label class="file"><!--i18n:background.choose-->选择背景图<input type="file" id="backgroundUpload" accept="image/png,image/jpeg,image/webp"></label></div>
+              <div id="background-generate" hidden><label><!--i18n:background.describe-->背景描述<textarea id="backgroundBrief" rows="2" maxlength="400" placeholder="例如：白天的播客录制棚，浅灰墙、左侧窗光。" data-i18n-placeholder="background.example"></textarea></label><button id="new-background" type="button" class="secondary"><!--i18n:background.generate-->生成背景图</button>
+                <div id="background-wait-slot"></div>
+                <div id="background-review" class="still-preview" hidden>
+                  <h4><!--i18n:background.generated-->生成的背景图</h4><span id="background-candidate-state" class="asset-state"></span>
+                  <p class="quiet" id="background-candidate-info"></p>
+                  <div class="row"><button type="button" class="secondary" id="use-background"><!--i18n:background.apply-->用作定妆背景</button><a id="background-original" target="_blank" rel="noopener"><!--i18n:common.original-->查看原图</a></div>
+                  <details id="background-prompt" hidden><summary><!--i18n:prompt.submitted-->查看本次提交的提示词</summary><pre></pre></details>
+                </div>
+              </div>
+              <span class="asset-state input-thumb" id="background-state"></span><p id="background-status" class="quiet" hidden></p>
+              <label id="background-details" hidden><!--i18n:background.details-->希望保留的背景细节（选填）<textarea id="backgroundDetails" rows="2" maxlength="400" placeholder="例如：保留左侧窗光、灰蓝墙和右侧书架。" data-i18n-placeholder="background.detailsExample"></textarea></label>
+            </div>
+          </div>
+          <div class="anchor-generate">
+            <div class="fields anchor-framing">
+              <label><!--i18n:anchor.shot-->人物景别<select id="anchorShot"></select></label>
+              <label><!--i18n:anchor.position-->人物位置<select id="anchorPosition"></select></label>
+            </div>
+            <p id="anchor-framing-hint" class="quiet"></p>
+            <p class="quiet"><!--i18n:anchor.reviewHint-->使用上方原照和所选背景。验收前不会替换当前定妆照。</p>
+            <button class="primary" id="new-anchor" type="button"><!--i18n:anchor.generate-->生成定妆照草稿</button>
+            <div id="anchor-wait-slot"></div>
+            <div id="anchor-review-make"></div>
+          </div>
+        </div>
+        <div class="anchor-review" id="anchor-review" hidden>
+          <span id="anchor-candidate-state" class="asset-state input-thumb"></span>
+          <div><h4><!--i18n:anchor.review-->待验收定妆照</h4><p class="quiet" id="anchor-candidate-status"><!--i18n:anchor.verify-->确认面相、头身比例和背景后再采用。</p>
+            <p id="candidate-stage-fixed" class="quiet" hidden></p>
+            <p id="candidate-framing" class="quiet" hidden></p>
+            <p id="candidate-matte" class="quiet" hidden></p>
+            <label id="candidate-stage-choice"><!--i18n:background.kind-->这张图的背景类型<select id="candidateStage"><option value="studio"><!--i18n:background.real-->实景背景</option><option value="green"><!--i18n:background.green-->均匀绿幕</option><option value="plain"><!--i18n:background.solid-->素色背景</option></select></label>
+            <div class="row"><button type="button" class="primary" id="use-anchor"><!--i18n:anchor.approve-->验收并设为当前</button><button type="button" class="secondary retry-anchor" id="retry-candidate" hidden><!--i18n:common.retake-->重新生成</button><a id="candidate-original" target="_blank" rel="noopener"><!--i18n:anchor.openCandidate-->查看候选原图</a><a id="candidate-foreground" hidden target="_blank" rel="noopener"><!--i18n:anchor.openCutout-->查看原分辨率透明人像</a></div>
+            <details id="anchor-prompt" hidden><summary><!--i18n:prompt.submitted-->查看本次提交的提示词</summary><pre></pre></details>
+          </div>
+        </div>
+      </section>
+      <div class="assets voice-assets" id="voice-reference"><article><h3><!--i18n:reference.voice-->音色参考</h3><p><!--i18n:reference.voiceHint-->用 VoxCPM2 生成音轨前只需设置一次。可上传音频或从自拍视频截取，推荐 6–10 秒单人干净原声。</p><div class="row"><label class="file"><!--i18n:reference.chooseAudio-->选择参考音频<input type="file" id="voiceRef" accept=".wav,.mp3,.m4a"></label><label class="file"><!--i18n:reference.chooseVideo-->选择自拍视频<input type="file" id="voiceVideo" accept=".mp4,.mov,.webm"></label><button type="button" id="clear-voice-ref" class="text-button" hidden><!--i18n:reference.remove-->移除参考</button></div><span class="asset-state" id="voiceRef-state"></span></article></div>
+      <div class="reference-box" id="voice-video-editor" hidden>
+        <h3><!--i18n:reference.video-->从视频取音色</h3><p class="quiet"><!--i18n:reference.extractHint-->先预览并定位到一段清楚的讲话，再设定截取时间。只取原声，不降噪、不变速。</p>
+        <div class="asset-state video-preview" id="voiceVideo-state"></div>
+        <div class="ref-range"><label><!--i18n:reference.startAudio-->音色开始（秒）<input id="voiceStart" type="number" min="0" step="0.1" value="0"></label><label><!--i18n:reference.lengthAudio-->音色长度（秒）<input id="voiceDuration" type="number" min="4" max="15" step="0.1" value="8"></label></div>
+        <div class="row"><button class="text-button" id="voice-current"><!--i18n:reference.startAtCursor-->用播放位置设开头</button><button class="secondary" id="extract-voice"><!--i18n:reference.extract-->提取并设为音色参考</button><button class="text-button" id="take-photo"><!--i18n:reference.capture-->取当前画面作原照</button></div>
+      </div>
+      <details id="motion-options" class="reference-box"><summary><!--i18n:reference.motion-->动作参考视频（可选，默认不加）</summary>
+        <p class="quiet"><!--i18n:reference.motionHint-->定妆照仍负责长相、构图和背景；视频只供模型参考头部和上身动作，不使用它的声音。建议先用 3–5 秒同一个人的正面短片试跑。</p>
+        <div class="row"><label class="file"><!--i18n:reference.chooseMotion-->选择动作视频<input type="file" id="motionVideo" accept=".mp4,.mov,.webm"></label><button class="text-button" id="reuse-selfie" hidden><!--i18n:reference.useSameVideo-->也用上面的自拍视频</button></div>
+        <div id="motion-video-editor" hidden>
+          <div class="asset-state video-preview" id="motionVideo-state"></div>
+          <div class="ref-range"><label><!--i18n:reference.startMotion-->动作开始（秒）<input id="motionStart" type="number" min="0" step="0.1" value="0"></label><label><!--i18n:reference.lengthMotion-->动作长度（秒）<input id="motionDuration" type="number" min="2" max="15" step="0.1" value="3"></label></div>
+          <div class="row"><button class="text-button" id="motion-current"><!--i18n:reference.startAtCursor-->用播放位置设开头</button><button class="secondary" id="prepare-motion"><!--i18n:reference.enableMotion-->截取并启用动作参考</button></div>
+        </div>
+        <div class="row reference-status"><span id="motion-status"><!--i18n:reference.motionOff-->未启用 · 使用定妆照＋锁定音轨</span><button class="text-button" id="clear-motion" hidden><!--i18n:reference.disableMotion-->关闭动作参考</button></div>
+        <div id="motionRef-state" class="asset-state video-preview"></div>
+      </details>
+      <div class="checks"><label class="check"><input id="consent" type="checkbox"><!--i18n:project.rights-->我有权使用本项目中的肖像、声音和素材</label><label class="check"><input id="captions" type="checkbox" checked><!--i18n:project.caption-->字幕</label><label class="check"><input id="aiLabel" type="checkbox" checked><!--i18n:project.disclosure-->AI 演绎标识</label></div>
+      </section>
+      <section id="ux-edit" aria-labelledby="scene-title"><div class="section-head"><h2 id="scene-title"><!--i18n:scene.title-->制作片段</h2><button id="manuscript-draft-toggle" class="secondary" type="button" aria-controls="manuscript-script-controls" aria-expanded="false" hidden><!--i18n:script.openDraft-->查看讲稿</button><button id="add" class="secondary"><!--i18n:scene.add-->新增片段</button></div>
+      <p id="scene-timing-hint" class="quiet"><!--i18n:scene.timingHint-->先定真实音轨，再做画面。口播以每段 10–14 秒为宜；超长请拆，不拉伸音轨或补无意义静音。</p>
+      <details id="manuscript-panel" class="reference-box manuscript">
+        <summary id="manuscript-section-title"><!--i18n:script.title-->从整篇讲稿制作纯口播</summary>
+        <div id="manuscript-script-controls">
+        <p><!--i18n:script.hint-->粘贴已写好的台词。AI 只划分口播片段、安排表情和动作，不改写原稿。所有片段使用同一张已验收定妆照，不混排 PPT 或其他画面。</p>
+        <label><!--i18n:script.body-->讲稿正文<textarea id="manuscript-text" rows="7" maxlength="3600" placeholder="粘贴讲稿；可保留原有换行和段落。" data-i18n-placeholder="script.example"></textarea></label>
+        <label><!--i18n:script.language-->整稿播讲语言<select id="manuscript-language"><option value="zh"><!--i18n:common.mandarin-->普通话</option><option value="en"><!--i18n:common.english-->英语</option></select></label>
+        <div class="row"><button id="manuscript-ai" type="button" class="primary"><!--i18n:script.ai-->AI 分段与编排</button><button id="manuscript-rules" type="button" class="text-button"><!--i18n:script.rules-->仅按本地规则分段</button></div>
+        <p id="manuscript-provider" class="quiet"></p>
+        <div id="manuscript-planning" hidden><progress aria-label="正在规划整篇讲稿" data-i18n-aria-label="script.progress"></progress></div>
+        <p id="manuscript-state" class="quiet" role="status"></p>
+        <div id="manuscript-review" hidden><h3><!--i18n:script.preview-->分段预览</h3><div id="manuscript-timeline"></div><ol id="manuscript-preview"></ol>
+          <button id="manuscript-apply" type="button" class="secondary"><!--i18n:script.apply-->应用分段到当前项目</button>
+          <p class="quiet"><!--i18n:script.applyHint-->应用时只替换当前片段列表，并保留上一版项目备份。</p>
+        </div>
+        </div>
+        <button id="manuscript-backup" type="button" class="text-button" hidden><!--i18n:script.backup-->下载应用前的项目备份</button>
+        <div id="manuscript-production" class="manuscript-production" hidden>
+          <h3 id="manuscript-batch-title"><!--i18n:script.batch-->批量制作纯口播</h3>
+          <p class="quiet"><!--i18n:script.batchHint-->先批量生成自然原声候选，逐段可试听或重做。确认后一起采用并生成整片，不覆盖已采用的音轨。</p>
+          <p id="manuscript-batch-state" class="quiet" role="status"></p>
+          <div class="row"><button id="manuscript-voice" type="button" class="secondary"><!--i18n:audio.batch-->批量生成缺少的音轨</button><button id="manuscript-film" type="button" class="primary"><!--i18n:audio.confirmRender-->确认采用音轨并生成整片</button></div>
+          <p class="quiet"><!--i18n:script.timeHint-->片段时长在下方试听区显示。超出 2–14.8 秒的音轨不会进入视频生成。</p>
+        </div>
+      </details>
+      <div id="scene-timeline"></div>
+      <div id="ux-pair"><div class="ux-sheet"><div id="scenes"></div><div id="ux-action"></div></div><div id="ux-side"><div id="preview-ux"></div><div id="ux-status"></div></div></div></section>
+    </div>
+    <aside>
+      <section class="summary" id="project-generate"><h2><!--i18n:jobs.title-->生成与验收</h2><p class="quiet"><!--i18n:jobs.hint-->可单独生成时间轴选中的片段，在「单段成片」查看。重新生成会保留之前的结果。</p>
+      <div class="tail-optimization" id="tail-optimization"><label class="check"><input id="tailAnchor" type="checkbox" checked aria-describedby="tail-hint"><!--i18n:jobs.tail-->用同一定妆照约束首尾帧</label><p id="tail-hint" class="quiet"></p></div>
+      <div id="report-mount"></div><button id="test" class="secondary block"><!--i18n:jobs.test-->生成所选片段</button><button id="run" class="primary block"><!--i18n:jobs.full-->生成并拼接全片</button>
+      <p id="message" class="message" role="status"></p><p class="quiet"><!--i18n:jobs.promptHint-->每段实际提交给 FastH3 的提示词，在对应片段里逐段查看。</p></section>
+      <section id="ux-job-list" aria-labelledby="project-jobs-title"><div class="section-head"><h2 id="project-jobs-title"><!--i18n:jobs.project-->本项目任务</h2><button id="project-job-toggle" class="text-button" type="button"><!--i18n:jobs.unfiled-->未归档任务</button><button id="refresh" class="text-button"><!--i18n:common.refresh-->刷新</button></div><p id="project-job-hint" class="quiet"></p><div id="jobs" aria-live="polite"><!--i18n:jobs.none-->暂无任务</div><div id="project-jobs-pages" class="row" hidden><button id="project-jobs-prev" class="text-button" type="button"><!--i18n:common.previous-->上一页</button><span id="project-jobs-page" class="quiet"></span><button id="project-jobs-next" class="text-button" type="button"><!--i18n:common.next-->下一页</button></div></section>
+    </aside>
+  </div>
+</main>
+<template id="still-wait-template"><div class="still-wait" hidden><div class="row"><strong class="still-phase" role="status"></strong><span class="still-elapsed"></span></div><progress aria-label="图像生成进度" data-i18n-aria-label="jobs.imageProgress"></progress><p class="quiet still-note"></p><details class="still-prompt" hidden><summary><!--i18n:prompt.submitted-->查看本次提交的提示词</summary><pre></pre></details></div></template>
+<template id="scene-template"><article class="scene"><div class="section-head"><h3></h3><button class="text-button remove"><!--i18n:scene.remove-->移除此段</button></div><label><!--i18n:scene.line-->台词 <span class="counter"></span><textarea data-key="text" rows="3" maxlength="240" placeholder="一段完整的话，音轨内容应与这里一致" data-i18n-placeholder="scene.dialogueHint"></textarea></label>
+<section class="scene-input audio-choice" aria-label="本段成片音轨" data-i18n-aria-label="audio.title">
+  <div class="row track-heading"><h4><!--i18n:audio.title-->本段成片音轨</h4><button type="button" class="primary generate-voice" disabled aria-describedby=""><!--i18n:audio.generate-->根据台词生成音轨</button></div>
+  <div class="voice-delivery">
+    <label><!--i18n:audio.delivery-->说话方式<select class="voice-delivery-select"></select></label>
+    <p class="quiet voice-delivery-hint"></p>
+    <details class="voice-delivery-source" hidden><summary><!--i18n:audio.guide-->查看风格指令和出处</summary><p><code class="voice-delivery-instruction"></code></p><a target="_blank" rel="noopener noreferrer"><!--i18n:audio.official-->官方 VoxCPM2 示例</a></details>
+  </div>
+  <p class="quiet voice-status" role="status"><!--i18n:audio.readyHint-->填好台词后可生成并试听。</p>
+  <div class="voice-wait" hidden><div class="row"><strong class="voice-phase" role="status"></strong><span class="voice-elapsed"></span></div><progress aria-label="正在生成候选音轨" data-i18n-aria-label="audio.progress"></progress><p class="quiet"><!--i18n:audio.waitHint-->音轨完成后会在本段出现，无需再次点击。</p></div>
+  <div class="track-card active-track" hidden><div class="row"><strong class="active-track-label"><!--i18n:audio.active-->已采用音轨</strong><span class="audio-duration"></span></div><span class="asset-state active-track-player"></span><button class="secondary review-existing-track" type="button" hidden><!--i18n:audio.confirmMatch-->确认音轨与本段台词一致</button></div>
+  <fieldset class="voice-compare" hidden>
+    <legend><!--i18n:audio.candidates-->待试听音轨 <span class="voice-candidate-count"></span></legend>
+    <p class="quiet"><!--i18n:audio.candidatesHint-->可以逐条试听。选中一条，再点「采用所选音轨」；没选中的会继续保留。</p>
+    <div class="voice-candidate-list"></div>
+    <div class="row"><button type="button" class="primary adopt-track" disabled><!--i18n:audio.adopt-->采用所选音轨</button><p class="quiet voice-choice-status" role="status"></p></div>
+  </fieldset>
+  <details class="voice-tuning">
+    <summary><!--i18n:audio.advanced-->高级参数 · VoxCPM2</summary>
+    <fieldset class="voice-fields">
+      <label><!--i18n:audio.cfg-->引导强度（CFG）<select class="voice-cfg"></select><span><!--i18n:audio.cfgHint-->影响生成约束，不是音色相似度滑块。</span></label>
+      <label><!--i18n:audio.steps-->推理步数<select class="voice-steps"></select><span><!--i18n:audio.stepsHint-->步数更多通常更慢，不一定更好听。</span></label>
+      <label><!--i18n:audio.seed-->随机种子<select class="voice-seed-mode"><option value="auto"><!--i18n:audio.seedAuto-->自动：首次默认，重试换种</option><option value="fixed"><!--i18n:audio.seedFixed-->固定：用于对照与复现</option><option value="random"><!--i18n:audio.seedRandom-->随机：每次换种</option></select></label>
+      <label class="voice-seed-field" hidden><!--i18n:audio.seedValue-->固定种子<input class="voice-seed" type="number" min="0" step="1" required></label>
+      <div class="row voice-reset-row"><button type="button" class="text-button reset-voice-tuning"><!--i18n:common.reset-->恢复默认</button><p class="quiet"><!--i18n:audio.tuningHint-->只影响本段下一次生成，不更改已采用的音轨。</p></div>
+    </fieldset>
+  </details>
+  <details class="upload-track"><summary><!--i18n:audio.upload-->备选：上传已有音轨</summary><p class="quiet"><!--i18n:audio.uploadHint-->已自己录好或已在别处生成时使用。请确保讲话内容与本段台词一致。</p><label class="file"><!--i18n:audio.choose-->选择已有音轨<input type="file" data-audio-upload accept=".wav,.mp3,.m4a"></label></details>
+</section>
+<div class="fields scene-fields"><label class="layout-field"><!--i18n:common.layout-->版式<select data-key="layout"><option value="host"><!--i18n:scene.layoutHost-->人物全景 + 信息卡</option><option value="split"><!--i18n:scene.layoutSplit-->人物 / 图解分屏</option><option value="pip"><!--i18n:scene.layoutPip-->图解 + 人物画中画</option><option value="key"><!--i18n:scene.layoutKey-->绿幕人物融合图解</option><option value="board"><!--i18n:scene.layoutBoard-->纯图解 / B-roll</option></select></label><label><!--i18n:common.audioLang-->台词语言<select data-key="language"><option value="zh"><!--i18n:common.mandarin-->普通话</option><option value="en"><!--i18n:common.english-->英语</option></select></label></div>
+<div class="scene-input picture-choice"><label><!--i18n:scene.picture-->画面来源<select data-key="videoSource"><option value="new"><!--i18n:scene.newVideo-->新生成口播</option><option value="reuse"><!--i18n:scene.reuseVideo-->复用现成口播</option></select></label>
+<div class="reuse-media" hidden><div class="row"><label class="file"><!--i18n:scene.chooseVideo-->选择已验收口播<input type="file" data-media="avatar" accept=".mp4,.mov,.webm"></label><span data-show="avatar"></span></div><p class="quiet"><!--i18n:scene.reuseHint-->只取视频画面，跳过 FastH3；音轨请选与原口型匹配的版本。</p></div></div>
+<section class="performance-editor" aria-label="本段表演编排" data-i18n-aria-label="perf.segment">
+  <div class="row performance-heading"><h4><!--i18n:perf.title-->表演编排</h4><div class="mode-group" role="group" aria-label="表演编排方式" data-i18n-aria-label="perf.how"><button type="button" class="mode-ai" aria-pressed="false"><!--i18n:perf.ai-->AI 编排</button><button type="button" class="mode-manual" aria-pressed="false"><!--i18n:perf.manual-->手动编排</button></div></div>
+  <div class="automatic-direction">
+    <label class="ux-note"><span><!--i18n:ux.preference-->表演要求（选填）</span><textarea class="performance-brief" maxlength="220" rows="2" placeholder="例如：对比两个方案时，双手自然分开" data-i18n-placeholder="ux.preferenceHint"></textarea></label>
+    <p class="quiet ai-context"><!--i18n:perf.aiHint-->只填台词，AI 按语义安排表情、视线和小幅动作。音轨、机位和人物参考保持不变。</p>
+    <div class="row"><button type="button" class="primary optimize-performance" disabled><!--i18n:perf.optimize-->AI 优化表演</button><span class="ai-provider quiet"></span></div>
+    <ul class="performance-beats" aria-label="已采用的表演提示点" data-i18n-aria-label="perf.approved" hidden></ul>
+  </div>
+  <div class="manual-direction" hidden>
+    <div class="quick-motion"><label class="quick-motion-field"><!--i18n:perf.quick-->快捷动作<select data-key="motion"><option value="steady"><!--i18n:perf.steady-->自然口播</option><option value="emphasis"><!--i18n:perf.emphasis-->一次轻手势</option><option value="question"><!--i18n:perf.question-->提问与轻微歪头</option><option value="count"><!--i18n:perf.count-->一次小幅数数动作</option></select></label><p class="quick-motion-applied" aria-live="polite" hidden><!--i18n:perf.manualApplied-->已使用手动编排，快捷动作不再叠加。</p></div>
+    <details class="director reference-box"><summary class="director-summary"><!--i18n:perf.edit-->编辑手动草稿</summary>
+      <p class="quiet"><!--i18n:perf.editHint-->可组合最多 3 项动作或表情。草稿要点「应用」才生效；时机不是逐帧锁定。</p>
+      <div class="row director-controls"><button type="button" class="secondary add-action"><!--i18n:perf.add-->添加动作</button><button type="button" class="text-button import-performance" hidden><!--i18n:perf.import-->带入 AI 方案</button></div>
+      <p class="director-status quiet" aria-live="polite"></p><div class="action-cues"></div>
+      <div class="row director-controls"><button type="button" class="primary apply-actions"><!--i18n:perf.apply-->应用手动编排</button><button type="button" class="text-button reset-actions" hidden><!--i18n:perf.reset-->恢复快捷动作</button></div>
+    </details>
+  </div>
+</section>
+<section class="prompt-card" aria-label="本段最终视频提示词" data-i18n-aria-label="prompt.segment">
+  <div class="row prompt-heading"><h4><!--i18n:prompt.title-->最终视频提示词</h4><button type="button" class="secondary copy-prompt" disabled><!--i18n:prompt.copy-->复制提交原文</button></div>
+  <p class="quiet prompt-status" aria-live="polite"><!--i18n:prompt.wait-->填写台词后自动显示规则版，不会生成视频。</p>
+  <details class="prompt-details" hidden><summary><!--i18n:prompt.details-->查看完整提示词</summary>
+    <div class="mode-group prompt-tabs" role="tablist" aria-label="提示词语言" data-i18n-aria-label="prompt.language"><button type="button" class="tab-prompt-zh" role="tab" aria-selected="false" tabindex="-1"><!--i18n:prompt.zh-->中文解读</button><button type="button" class="tab-prompt-en" role="tab" aria-selected="true"><!--i18n:prompt.original-->提交原文</button></div>
+    <div class="panel-prompt-zh" role="tabpanel" hidden><p class="quiet prompt-language-note"><!--i18n:prompt.zhHint-->中文用于审阅。只有下面标出的表演指令可改；台词、音轨、定妆照和机位仍由原设置决定。</p>
+      <pre class="prompt-zh" tabindex="0"></pre>
+      <div class="prompt-zh-edit"><h5><!--i18n:prompt.editZh-->编辑中文表演指令</h5><div class="prompt-zh-rows"></div>
+        <div class="row"><button type="button" class="primary apply-zh-prompt" disabled><!--i18n:prompt.sync-->同步修改到英文</button><button type="button" class="text-button translate-zh-prompt" hidden><!--i18n:prompt.translate-->翻译未译动作</button></div>
+        <p class="quiet zh-prompt-status" role="status"></p>
+      </div>
+    </div>
+    <div class="panel-prompt-en" role="tabpanel"><pre class="final-prompt" tabindex="0"></pre></div>
+  </details>
+</section>
+<div class="visual"><div class="fields"><label><!--i18n:graphic.kind-->图解模板<select data-visual="kind"><option value="card"><!--i18n:graphic.card-->信息卡</option><option value="metric"><!--i18n:graphic.metric-->大数字 / 公式</option><option value="compare"><!--i18n:graphic.compare-->对比（用 | 分隔）</option><option value="steps"><!--i18n:graphic.steps-->步骤（用 | 分隔）</option></select></label><label><!--i18n:graphic.title-->图解标题<input data-visual="title" maxlength="48" placeholder="这一段只讲一个重点" data-i18n-placeholder="graphic.titleHint"></label><label><!--i18n:graphic.value-->关键数字或公式<input data-visual="value" maxlength="24"></label></div><label><!--i18n:graphic.body-->解释文字<input data-visual="body" maxlength="130"></label><div class="row"><label class="file"><!--i18n:graphic.media-->添加自有图解 / B-roll<input type="file" data-media="broll" accept="image/png,image/jpeg,image/webp,.mp4,.mov,.webm"></label><span data-show="broll"></span></div></div></article></template>
+</body></html>

@@ -1,0 +1,217 @@
+import {test} from 'node:test';
+import {launchManaged,closeManaged} from './browser-lifecycle.mjs';
+import assert from 'node:assert/strict';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {mkdir,mkdtemp} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {setTimeout as delay} from 'node:timers/promises';
+import {topics,agentMethods,agentPrompt} from './dist/help-topics.js';
+import {RELEASE_VERSION} from './dist/guide.js';
+
+test('every contextual note has both locales',()=>{
+  for(const lines of Object.values(topics)){
+    assert(lines.length>1);
+    for(const [zh,en] of lines){
+      assert(zh&&en&&zh!==en);assert(!/\p{Script=Han}/u.test(en));
+    }
+  }
+});
+
+test('both languages distinguish manual editing, optional web AI and direct agent handoff',async()=>{
+  await import('./dist/help-center.js');
+  assert.match(RELEASE_VERSION,/^\d+\.\d+\.\d+(?:-[.\w-]+)?$/u);
+  const lines=(topic,lang)=>topics[topic].map(pair=>pair[lang]).join(' ');
+  assert.match(lines('start',0),/不用接入大语言模型.*AI 导演.*无需在网页另配模型.*同一项目/u);
+  assert.match(lines('start',1),/Neither needs a language model.*AI Director.*without setting up a second model.*same project/u);
+  assert.match(lines('explainer',0),/找回上次预演.*静态定妆照/u);
+  assert.match(lines('explainer',1),/Recover last rehearsal.*still portrait/u);
+  assert.match(lines('presentation',0),/智能自由编排.*改绘图解.*原始幻灯片/u);
+  assert.match(lines('presentation',1),/AI creative director.*redesigned graphics only.*original slides/u);
+});
+
+test('agent prompts distinguish setup from connection, ask for consent and never include machine details',()=>{
+  assert.deepEqual(Object.keys(agentMethods),['cli','codex','claude','mcp']);
+  for(const lang of ['zh','en'])for(const target of Object.keys(agentMethods)){
+    const setup=agentPrompt(true,target,lang),connect=agentPrompt(false,target,lang);
+    assert.match(setup,/先只读检查|read-only checks/u);
+    assert.match(setup,/每项经我同意|approval for each/u);
+    assert.match(connect,/不重装、不下载|Do not reinstall, download/u);
+    assert(connect.includes('node agent.mjs doctor --language '+lang));
+    for(const text of [setup,connect]){
+      assert(text.includes('INSTALL.md'));assert.equal(/\p{Script=Han}/u.test(text),lang==='zh');
+      assert.match(text,/不建项目、不生成|create a project or render anything/u);
+      assert.doesNotMatch(text,/--yes|[A-Z]:[\\/]|https?:\/\/|api[_-]?key|127\.0\.0\.1|sk-/iu);
+      if(target==='cli')assert(text.includes('node agent.mjs help --language '+lang));
+      if(target==='mcp')assert(text.includes('node connect-agent.mjs --check')&&text.includes('--config'));
+      if(target==='codex'||target==='claude'){
+        assert(text.includes(target==='codex'?'Codex':'Claude Code'));
+        assert.match(text,/单独问我|Ask separately/u);
+        assert.match(text,/不覆盖|never overwrite/u);
+      }
+    }
+  }
+});
+
+test('help and creator: bilingual, local, actionable, no accidental media access or creation',
+  {timeout:65000,skip:!process.env.AVATAR_QA_BROWSER},async t=>{
+  const root=await mkdtemp(join(tmpdir(),'avatar-help-'));
+  const server=spawn(process.execPath,[join(import.meta.dirname,'server.mjs')],{
+    windowsHide:true,stdio:['ignore','pipe','pipe'],
+    env:{...process.env,AVATAR_STUDIO_PORT:'0',AVATAR_STUDIO_DATA:root,AVATAR_COMFY_URL:'http://127.0.0.1:1'}});
+  const exited=once(server,'exit');
+  t.after(async()=>{if(server.exitCode===null)server.kill();await exited;});
+  let log='';server.stdout.on('data',d=>log+=d);server.stderr.on('data',d=>log+=d);
+  const address=/Bubu AI Avatar local: (http:\/\/127\.0\.0\.1:\d+)\//u;
+  for(let i=0;i<140&&!address.test(log)&&server.exitCode===null;i++)await delay(50);
+  assert.match(log,address);
+  const base=address.exec(log)[1];
+  const pp=createRequire(import.meta.url)(process.env.AVATAR_QA_PUPPETEER||join(process.env.LOCALAPPDATA,'AvatarStudio','Motion','node_modules','puppeteer-core'));
+  const browser=await launchManaged(pp,{executablePath:process.env.AVATAR_QA_BROWSER,headless:true,
+    args:['--disable-gpu','--mute-audio','--disable-background-networking','--no-first-run']});
+  t.after(()=>closeManaged(browser));
+  const page=await browser.newPage(),faults=[],traffic=[],requests=[];
+  const folder=process.env.AVATAR_QA_SCREENSHOTS;
+  if(folder)await mkdir(folder,{recursive:true});
+  const shot=async file=>{
+    if(!folder)return;
+    await page.evaluate(async()=>{await Promise.allSettled(document.getElementById('help-drawer').getAnimations().map(a=>a.finished));});
+    await page.screenshot({path:join(folder,file+'.png')});
+  };
+  const desktop={width:1340,height:940};
+  const ready=()=>page.waitForSelector('#open-help');
+  const click=async sel=>{await page.waitForSelector(sel,{visible:true});await page.click(sel);};
+  const input=async (id,value)=>page.select('#help-'+id,value);
+  const english=()=>click('header [data-ui-language=en]');
+  const close=async()=>{await page.keyboard.press('Escape');await page.waitForSelector('#help-drawer:not([open])');};
+  const fit=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+    Array.from(document.querySelectorAll('#help-drawer[open],#help-drawer[open] .help-body')).every(n=>n.scrollWidth<=n.clientWidth+1));
+  const drift=()=>page.$eval('#help-drawer',e=>/[\p{Script=Han}]/u.test(e.innerText));
+  const agentPanel=async lang=>{
+    // Intercept this origin's clipboard: tests must not overwrite a user's clipboard.
+    await page.evaluate(()=>{
+      window.testClipboard=[];
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+        writeText:async text=>{if(window.denyCopy)throw Error('Denied');window.testClipboard.push(text);}
+      }});
+    });
+    const root='.help-agent',ask=root+'-prompt',stage=root+'-stage',method=root+'-target';
+    const hasScope=await page.$eval(root+'-scope',el=>el.textContent);
+    assert.match(hasScope,lang==='zh'?/各用自己的模型.*共用项目/u:/separate models.*share projects/u);
+    assert.equal(await page.$eval(stage+' [aria-pressed=true]',el=>el.dataset.stage),'connect');
+    assert.equal(await page.$eval(method+' [aria-pressed=true]',el=>el.dataset.target),'cli');
+    const posts=requests.length;
+    const verifyCopy=async (selector,value)=>{
+      const before=await page.evaluate(()=>window.testClipboard.length);
+      await click(selector);
+      assert.deepEqual(await page.evaluate(n=>window.testClipboard.slice(n),before),[value]);
+      assert.equal(await page.$eval(selector,el=>el.textContent),lang==='zh'?'已复制':'Copied');
+    };
+    for(const flow of ['connect','install']){
+      await click(stage+' [data-stage='+flow+']');
+      for(const [id,m] of Object.entries(agentMethods)){
+        await click(method+' [data-target='+id+']');
+        assert.equal(await page.$$eval(method+' [aria-pressed=true]',els=>els.length),1);
+        const expected=agentPrompt(flow==='install',id,lang);
+        assert.equal(await page.$eval(ask+' p',el=>el.textContent),expected);
+        assert.equal(await drift(),lang==='zh');
+        if(flow==='connect'&&id==='cli'||flow==='install'&&id==='codex'){
+          await page.$eval('.help-body',el=>el.scrollTop=0);
+          await shot('08-agent-'+flow+'-'+lang);
+        }
+        await verifyCopy(ask+' button',expected);
+        await click(root+' summary');
+        const commands=await page.$$eval(root+' code',els=>els.map(el=>el.textContent));
+        const manual=await page.$eval(root+'-manual',el=>el.innerText);
+        assert(manual.includes('Connect-Agent.bat'));
+        assert(manual.includes((lang==='zh'?'选 ':'Choose ')+(m.choice||4)));
+        assert.equal(manual.includes('Setup-Bubu-AI-Avatar.bat'),flow==='install');
+        assert.equal(commands.includes('.\\studio.cmd setup'),flow==='install');
+        assert.equal(commands.includes('node install.mjs --check --language '+lang),flow==='install');
+        assert.deepEqual(commands.filter(c=>c.includes('--yes')),flow==='install'||m.choice?['node install.mjs '+id+' --yes --language '+lang]:[]);
+        assert.equal(commands.includes('node connect-agent.mjs --config'),id==='mcp');
+        for(const name of ['help','doctor','start','capabilities'])assert(commands.includes('node agent.mjs '+name+' --language '+lang));
+        assert(await fit(),flow+' '+id+' '+lang+' overflow');
+        assert(await page.$$eval('.help-command,.help-command code,.help-agent-prompt,.help-agent button',els=>els.every(el=>el.scrollWidth<=el.clientWidth+1)));
+        await verifyCopy(root+' .help-command button',commands[0]);
+      }
+    }
+    await page.evaluate(()=>window.denyCopy=true);
+    await click(ask+' button');
+    assert.equal(await page.$eval(ask+' button',el=>el.textContent),lang==='zh'?'请手动复制':'Copy manually');
+    assert.equal(await page.evaluate(()=>window.getSelection().toString()),agentPrompt(true,'mcp',lang));
+    assert.equal(requests.length,posts);
+    await page.evaluate(()=>{delete navigator.clipboard;delete window.denyCopy;delete window.testClipboard;});
+  };
+  const costs=async (selector,language)=>{
+    const box=selector+' .help-local';
+    const [main,caveat]=await page.$eval(box,e=>[e.querySelector('p').innerText,e.querySelector('small').innerText]);
+    assert.match(main,language==='zh'?/本机.*云端视频模型 API.*云视频生成 Token/u:/PC.*paid cloud video API.*cloud video generation tokens/u);
+    assert.match(caveat,language==='zh'?/AI 写稿或编排.*可能另行收费/u:/AI scripting or planning.*may charge/u);
+    assert(await page.$eval(box,e=>e.scrollWidth<=e.clientWidth+1));
+  };
+  page.setDefaultTimeout(7500);await page.setViewport(desktop);
+  page.on('pageerror',e=>faults.push(e.message));
+  page.on('request',r=>{
+    if(!r.url().startsWith(base+'/')&&!/^(data|blob):/u.test(r.url()))faults.push(r.url());
+    if(r.url().includes('/author-film'))traffic.push(r.url());
+    if(r.method()==='POST')requests.push(new URL(r.url()).pathname);
+  });
+  await page.goto(base);await ready();await page.waitForSelector('#help-welcome');
+  assert.equal(await page.$eval('#help-welcome h2',h=>h.innerText),'你出观点，分身出镜。');
+  assert.match(await page.$eval('#help-welcome',e=>e.textContent),/手动编辑.*AI 辅助编排.*Agent 当导演/u);
+  await costs('#help-welcome','zh');
+  await shot('01-welcome-zh');
+  await page.setViewport({width:320,height:800});
+  await english();await costs('#help-welcome','en');assert(await fit());
+  assert.match(await page.$eval('#help-welcome',e=>e.textContent),/Edit by hand.*plan with AI.*own agent direct/u);
+  assert(await page.$eval('#help-welcome',e=>e.scrollWidth<=e.clientWidth+1));
+  await click('header [data-ui-language=zh]');await costs('#help-welcome','zh');assert(await fit());
+  await page.setViewport(desktop);
+  await click('.help-signature');await page.waitForSelector('.help-credit');await shot('02-author-zh');
+  await costs('.help-credit','zh');
+  assert.match(await page.$eval('.help-credit',el=>el.textContent),/大家好，我是布布。.*布布 AI 数字人/u);
+  assert((await page.$eval('.help-credit span',el=>el.textContent)).endsWith('v'+RELEASE_VERSION));
+  assert.equal(traffic.length,1);assert(traffic[0].endsWith('/api/author-film'));await close();
+  await click('#help-welcome .help-paths button:not(.primary)');
+  await agentPanel('zh');await close();
+  await page.reload();await ready();assert.equal(await page.$('#help-welcome'),null);
+  await click('#project-new');await page.type('#project-new-title','My demo');await click('#help-choose');
+  await input('material','deck');await input('goal','redesign');
+  await input('orientation','portrait');assert(await page.$('.help-alert'));assert(!await page.$('.help-apply'));
+  await input('orientation','landscape');await shot('03-chooser-zh');await click('.help-apply');
+  assert.equal(await page.$eval('#project-new-title',e=>e.value),'My demo');
+  assert.equal(await page.$eval('#project-type-options :checked',e=>e.value),'presentation');
+  assert(await page.$('#help-selection'));await click('#project-new-cancel');assert(!await page.$('#help-selection'));
+  await english();await click('#open-help');
+  await page.setViewport({width:390,height:830});
+  for(const id of [...Object.keys(topics),'author']){
+    await input('jump',id);assert.equal(await drift(),false,id);
+    assert(await fit(),'mobile overflow in '+id);
+    if(id==='agent'){
+      await page.setViewport({width:320,height:790});
+      await agentPanel('en');
+      await page.setViewport({width:390,height:830});
+    }
+    if(id==='setup')assert.match(await page.$eval('#help-drawer',e=>e.textContent),/Windows.*H3.*do not need.*editor/u);
+  }
+  await costs('.help-credit','en');
+  assert.match(await page.$eval('.help-credit',e=>e.textContent),/Hi, I’m Bubu\..*Bubu AI Avatar/u);
+  assert((await page.$eval('.help-credit span',e=>e.textContent)).endsWith('v'+RELEASE_VERSION));
+  await input('jump','start');await input('material','deck');await input('goal','redesign');
+  await shot('04-mobile-en');await page.setViewport(desktop);await click('.help-apply');
+  assert(!requests.includes('/api/projects'));
+  await Promise.all([page.waitForNavigation(),click('#project-create [type=submit]')]);
+  await ready();assert.equal(await page.$eval('#presentation-modes :checked',e=>e.value),'studio');
+  assert.equal(await page.$$eval('#presentation-modes .help-mini',n=>n.length),6);
+  await page.waitForSelector('#why-presentation-plan:not([hidden])');await shot('05-modes-en');
+  await click('#open-help');assert.equal(await page.$eval('#help-jump',e=>e.value),'presentation');
+  await shot('06-guidance-en');await close();
+  await click('header [data-ui-language=zh]');await shot('07-modes-zh');
+  await click('#open-settings');await click('#app-settings .help-info');
+  assert.equal(await page.$eval('#help-jump',e=>e.value),'setup');await close();
+  assert(await page.$('#app-settings[open]'));await page.keyboard.press('Escape');
+  assert.deepEqual(faults,[]);assert(!requests.includes('/api/jobs'));
+});

@@ -1,0 +1,154 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas width="1280" height="720"></canvas><script>
+const wording={"title":"一段录音，如何变成行动？","copy":[["录下","一段会议录音"],["提炼","找出关键决定"],["执行","明确负责人和日期"]]};
+
+function paint(c,t,id,art,copy,title) {
+ const alt=id==='neon-alt', {cos,sin,PI,abs,min,max}=Math, tau=2*PI;
+ const Y='#fff316',C='#32fff6',P='#ff2879',W='#e8fcff',K='#050b16',edge='#104758';
+ const clamp=n=>min(1,max(0,n)),ease=n=>1-(1-clamp(n))**4;
+ const ph=clamp(t/6)*copy.length,at=min(copy.length-1,Math.floor(ph)),age=ph-at;
+ const num=i=>String(i+1).padStart(2,'0');
+ const jump=ease(age*4.8),float=sin(t*tau/3)*9;
+ const parts=title.split(/[，,]/u);
+ if(parts.length<2){const k=Math.ceil(title.length/2);parts[0]=title.slice(0,k);parts[1]=title.slice(k)}
+ const view=(x,y,f)=>{c.save();c.translate(x,y);f();c.restore()};
+ const box=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)};
+ function path(pts,col,width=0){
+  c.beginPath();c.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)c.lineTo(...pts[i]);
+  if(width){c.lineWidth=width;c.strokeStyle=col;c.stroke()}else{c.fillStyle=col;c.closePath();c.fill()}
+ }
+ function arc(x,y,rx,ry,color,size,a=0,b=tau){
+  c.beginPath();c.ellipse(x,y,rx,ry,0,a,b);
+  if(size){c.strokeStyle=color;c.lineWidth=size;c.stroke()}else{c.fillStyle=color;c.fill()}
+ }
+ function text(s,x,y,px,col,limit,weight=900,align='left',bold=0){
+  c.font=weight+' '+px+'px Arial,"Microsoft YaHei UI","Microsoft YaHei",sans-serif';c.textAlign=align;c.textBaseline='middle';c.fillStyle=col;
+  if(bold){c.lineWidth=bold;c.strokeStyle=col;c.lineJoin='round';c.strokeText(s,x,y,limit)}
+  c.fillText(s,x,y,limit)
+ }
+ function light(x,y,w,h,col){
+  view(x,y,()=>{c.scale(w,h);const g=c.createRadialGradient(0,0,0,0,0,1);
+  g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00');box(-1,-1,2,2,g)})
+ }
+ function slash(x,y,n,h,col){
+  for(let i=0;i<n;i++)path([[x+i*14,y],[x+i*14+7,y],[x+i*14+7-h*.54,y+h],[x+i*14-h*.54,y+h]],col)
+ }
+ function headline(s,x,y,h,w,col){
+  view(x,y,()=>{
+   c.transform(1,-.028,-.13,1,0,0);
+   const j=3*(1-jump);
+   text(s,5+j,4,h,P,w,900,'left',h*.016);
+   text(s,-2-j,-2,h,C,w,900,'left',h*.01);
+   text(s,0,0,h,col,w,900,'left',h*.016);
+   // Staggered chromatic cuts; subdued, non-flashing.
+   const k=h*(.12+.055*sin(t*2));
+   c.beginPath();c.rect(-10,k,w+30,3);c.clip();
+   text(s,0,0,h,col===Y?C:P,w,900,'left',h*.016);
+   text(s,4+4*sin(t*3),0,h,col,w,900,'left',h*.016)
+  })
+ }
+ c.save();c.lineCap='butt';c.lineJoin='miter';
+ box(0,0,1280,720,K);
+ const x=alt?295:934,y=alt?292:255;
+ light(x,y,540,498,alt?'#8e144573':'#00546398');
+ light(alt?1260:2,70,600,750,alt?'#0c458780':'#580d3b74');
+ for(let i=0;i<1280;i+=40)box(i,0,1,720,'#a6fbff0b');
+ for(let j=0;j<720;j+=40)box(0,j,1280,1,'#9effff0b');
+ // Horizon and wide perspective on the reflective floor.
+ c.save();c.beginPath();c.rect(0,414,1280,306);c.clip();
+ for(let k=-19;k<=19;k++)path([[x+30*k,414],[x+196*k,720]],edge,1.3);
+ for(let k=0;k<12;k++)box(0,414+2.6*(k+t*.4%1)**2,1280,1,edge);
+ c.restore();
+ const primary=alt?P:C,secondary=alt?C:P;
+ // Scope marks and sampling rays orbit the subject without touching the headline.
+ view(x,y,()=>{
+  const scale=alt?1:1.04;c.scale(scale,scale);
+  for(let k=0;k<92;k++){
+   const a=tau*k/92,co=cos(a),si=sin(a),len=k%4?6:15;
+   if(si>.58)continue;
+   path([[co*204,si*204],[co*(204+len),si*(204+len)]],k%4?primary+'65':primary,k%4?1:2.4)
+  }
+  const r=.7*sin(t*1.24);
+  for(let n=0;n<2;n++){
+   const a=-2.19+r+n*2.84;
+   arc(0,0,187,187,primary+'70',2,a,a+.93);arc(0,0,187,187,primary,6,a,a+.23)
+  }
+  for(let j=0;j<3;j++){
+    const cy=152-j*13;
+    light(0,cy,315,65,primary+'37');
+    arc(0,cy,231-j*16,44-j*5,'#040915a0',0);
+    arc(0,cy,231-j*16,44-j*5,j===0?secondary:primary+'ae',j===0?4:2)
+  }
+  const sweep=t*.8;
+  arc(0,151,247,50,primary,4,sweep,sweep+1.45);
+  arc(0,151,247,50,primary,4,sweep+PI,sweep+4.36);
+  arc(0,125,135,22,primary+'66',0);
+  light(0,0,216,208,primary+'4a');
+  const word=copy[at].join('');
+  view(0,float-19+(1-jump)*27,()=>{
+   const s=.88+.12*jump;c.scale(s,s);
+   const glyph=col=>{
+    if(/提炼|筛选|归纳/.test(word)){
+     for(let j=0;j<3;j++){
+      const w=96-j*25, y=-92+j*39;
+      path([[-w,y],[w,y],[w-16,y+23],[-w+16,y+23]],col)
+     }
+     path([[-19,30],[19,30],[19,55],[52,55],[0,104],[-52,55],[-19,55]],col);
+    }else if(/决定|清单|负责|执行/.test(word)){
+     path([[-84,-98],[55,-98],[86,-70],[86,93],[-84,93],[-84,-98]],col,9);
+     for(let i=0;i<3;i++){
+      const y=i*53-57;
+      path([[-61,y],[-49,y+13],[-25,y-15]],col,9);
+      box(-5,y-5,58-i*5,10,col)
+     }
+    }else if(/录音|口播|声音|语音/.test(word)){
+      for(let k=-7;k<=7;k++){
+        const z=10+(1-abs(k)/9)*(56+40*sin(k*.82+t*6.8)+18*cos(k*3.2+t*5));
+        box(15.5*k-4,-z,9,2*z,col)
+      }
+    }else if(/图表|演示|数据/.test(word)){
+      path([[-96,78],[-96,-60],[-60,-93],[96,-93],[96,78],[-96,78]],col,8);
+      for(let n=0;n<3;n++){const h=44+27*n+11*cos(n*2+t*4);box(-60+n*45,46-h,27,h,col)}
+      box(-36,94,72,8,col)
+    }else if(/问题|知识|问答/.test(word)){
+     path([[-98,-62],[-66,-94],[98,-94],[98,47],[65,78],[0,78],[-61,112],[-61,78],[-98,78],[-98,-64]],col,9);
+     text('?',1,-4,154,col,125,900,'center',4)
+    }else text(num(at),0,0,150,col,212,900,'center')
+   };
+   c.save();c.transform(1,-.042,-.065,1,0,0);
+   c.shadowBlur=29;c.shadowColor=primary;view(5,6,()=>glyph(secondary));c.shadowBlur=22;glyph(primary);c.shadowBlur=0;
+   c.globalAlpha=.62;view(-2,-2,()=>glyph(W));
+   c.restore();
+   for(let j=-117;j<117;j+=5)box(-128,j,256,1,K+'52')
+  })
+ });
+ const top=alt?653:78;
+ slash(top+7,57,7,14,P);
+ text((alt?'流程':'讲法')+'   /   '+num(at)+'   —   0'+copy.length,top+130,65,24,C,285,700);
+ headline(parts[0],top+2,198,alt?124:131,alt?563:565,alt?Y:W);
+ headline(parts.slice(1).join('，'),top+2,356,alt?100:144,alt?551:585,alt?W:Y);
+ path([[top,457],[top+371,457],[top+390,439],[top+550,439]],C,2);
+ box(top,452,105+at*85,9,C);
+ slash(top+460,455,7,15,Y);
+
+ // One status rail with a physical notch, not three separate cards.
+ const gap=1164/copy.length;
+ path([[58,536],[1183,536],[1222,575],[1222,674],[92,674],[58,640],[58,536]],'#061321');
+ path([[58,536],[1183,536],[1222,575],[1222,674],[92,674],[58,640],[58,536]],'#217381',2);
+ copy.forEach(([name,desc],i)=>{
+  const active=i===at;
+  view(58+gap*i,536,()=>{
+    const hi=alt?C:Y;
+    if(active)path([[0,0],[gap-35,0],[gap,35],[gap,138],[32,138],[0,106]],hi);
+    else if(i)box(0,32,1,71,'#235e71');
+    const col=active?K:W;
+    text(num(i),34,46,23,active?K:C,45,700);
+    text(name,89,46,42,col,gap-126,800);
+    text(desc,89,99,26,active?K:'#cbe5ec',gap-103,500);
+    if(active){box(31,79,37,4,K);box(31,90,37*clamp(age),5,P)}
+  })
+ });
+ c.restore()
+}
+const surface=document.querySelector("canvas").getContext("2d",{willReadFrequently:true});
+window.avatarAnimation={seek(t,presenter=null){surface.save();try{surface.clearRect(0,0,1280,720);paint(surface,t,"neon-alt",presenter,wording.copy,wording.title)}finally{surface.restore()}}};
+window.avatarAnimation.seek(0);</script>
