@@ -1,5 +1,5 @@
 import {bindAttr,setText,t,uiCopy,uiLanguage} from './ui-language.js';
-import {topics,agentMethods,agentPrompt} from './help-topics.js';
+import {topics,agentMethods,agentPreflight,agentPrompt} from './help-topics.js';
 import {guideOptions,recommend,RELEASE_VERSION} from './guide.js';
 import {PRESENTATION_MODES} from './presentation-options.js';
 
@@ -144,7 +144,7 @@ function promptCard(title,copy,cls=''){
 function agentSteps(container){
   const panel=node('div',null,'help-agent'),content=node('div'),manual=node('details',null,'help-agent-manual'),methods=node('div');
   // Default to connecting the installation the user is already looking at.
-  let stage='connect',target='auto';
+  let stage='connect',target='portable';
   function picker(key,label,options,initial,choose){
     const row=node('div',null,'help-agent-'+key);
     row.setAttribute('role','group');bindAttr(row,'aria-label',()=>tr(...label));
@@ -161,43 +161,40 @@ function agentSteps(container){
   function render(){
     const first=stage==='install';
     content.replaceChildren(
-      node('p',agentMethods.auto.hint,'help-agent-hint'),
-      promptCard(['发给当前 Agent','Send to your current agent'],()=>agentPrompt(first,'auto',uiLanguage()),'help-agent-current'),
+      promptCard(['发给当前 Agent','Send to your current agent'],()=>agentPrompt(first,'portable',uiLanguage()),'help-agent-current'),
+      node('p',agentMethods.portable.hint,'help-agent-hint'),
+      node('small',['复制 Skill 不代表已加载或能出片。在新对话里先问：「用 Bubu AI Avatar Skill 只读检查应用目录和连接状态，不生成。」','Copying a Skill does not verify loading or rendering. In a new chat, ask: “Use the Bubu AI Avatar Skill to check the app folder and connection. Read only, no rendering.”'],'help-agent-hint'),
       promptCard(['接入后，这样开始创作','After connecting, try this'],[
         '用 Bubu AI Avatar 帮我做一期 60 秒的知识分享，讲讲为什么电影院的大杯爆米花显得划算。先给我看讲稿和分镜，不要生成。',
         'Use Bubu AI Avatar to make a 60-second explainer about why large popcorn seems like a bargain at the movies. Show me the script and storyboard first. Don’t render yet.'
-      ],'help-agent-example'),
-      node('small',['安装 Skill 后可新建对话使用。若仅使用随包版本，请在程序目录中继续。','Start a new chat after installing the Skill. If using the bundled copy only, stay in the app folder.'],'help-agent-hint'));
+      ],'help-agent-example'));
     renderMethod();
   }
   function renderMethod(){
     const first=stage==='install',method=agentMethods[target];
     const hint=method.hint||['个人 Skill 需确认后写入。安装后新建对话；移动程序目录后需重新接入。','A personal Skill needs your approval. Start a new chat after setup. Reconnect if you move the app.'];
     methods.replaceChildren();
-    if(target!=='auto'){
+    if(target==='portable'){
+      methods.append(node('p',['请在助手里安装整个 skills/avatar-studio 目录，保留 scripts/locate.mjs。不能从 GitHub 直装时，可在支持上传的客户端（如 WorkBuddy）导入完整 Skill 包。只有一个 SKILL.md 不够。','Install the entire skills/avatar-studio folder, including scripts/locate.mjs. If direct GitHub installation is unavailable, import the full Skill package in a client that supports uploads, such as WorkBuddy. SKILL.md alone is not enough.'],'help-agent-hint'));
+    }else{
       methods.append(node('p',hint,'help-agent-hint'),
         promptCard(()=>tr(...method.name)+tr(' 专用提示词',' prompt'),()=>agentPrompt(first,target,uiLanguage())));
     }
-    if(first){
-      methods.append(node('p',['将程序解压到可写的 Windows 目录。双击 Setup-Bubu-AI-Avatar.bat，或在该目录的 PowerShell 中运行以下命令。两者打开同一向导，按需确认组件。','Extract to a writable Windows folder. Double-click Setup-Bubu-AI-Avatar.bat or run this in PowerShell there. Both open the same wizard. Approve only the components you need.']),
-        agentCommand('.\\studio.cmd setup'),
-        node('p',['只需网页？配置后双击 Start-Bubu-AI-Avatar.bat 即可。已在向导接入 Agent 的用户不必重复安装。','Web only? Double-click Start-Bubu-AI-Avatar.bat after setup. If you connected an agent in the wizard, skip repeat installation.']));
-    }
-    const action=target==='auto'?['按提示连接助手','follow the prompts to connect your agent']:
+    if(first)methods.append(node('p',['首次配置可双击 Setup-Bubu-AI-Avatar.bat，逐项确认。已在向导接入的助手不必再接入。仅用网页？配置后双击 Start-Bubu-AI-Avatar.bat 即可。','For initial setup, run Setup-Bubu-AI-Avatar.bat and review each step. Skip connecting again if already done in the wizard. For web use only, launch Start-Bubu-AI-Avatar.bat after setup.']));
+    const action=target==='portable'?['选 7 记住当前应用目录，方便已安装的通用 Skill 查找应用。此项不会安装 Skill','choose 7 to remember the app folder for the portable Skill. This does not install the Skill']:
       target==='mcp'?['选择高级 MCP 自检与配置示例','choose the advanced MCP check and configuration example']:
       target==='cli'?['查看其他 Agent 的 CLI 命令','view the CLI commands for other agents']:
-      ['选择 '+method.name[0]+' Skill 安装','choose '+method.name[1]+' Skill setup'];
-    methods.append(node('p',()=>tr('双击 Connect-Agent.bat，','Double-click Connect-Agent.bat and ')+tr(...action)+tr('。','.')));
+      ['选 '+method.choice+'（'+method.name[0]+' Skill）','choose '+method.choice+' ('+method.name[1]+' Skill)'];
+    methods.append(node('p',()=>tr('手动接入：双击 Connect-Agent.bat，','To connect manually, double-click Connect-Agent.bat and ')+tr(...action)+tr('。','.')));
     const terminal=node('details');
-    terminal.append(node('summary',['终端命令与验证','Terminal commands & checks']),
-      node('p',['在程序目录运行。需要独立 Node.js 22.19+。','Run in the app folder with standalone Node.js 22.19+.']));
-    if(first){
-      terminal.append(node('p',['只读检查，不启动服务。找不到 node 时也可用 .\\studio.cmd --check。','Read-only check, no service start. If node is not on PATH, try .\\studio.cmd --check.']),
-        agentCommand(()=>`node install.mjs --check --language ${uiLanguage()}`));
-    }
-    if(first||method.choice||target==='auto'){
+    terminal.append(node('summary',['改用终端接入与验证','Alternative: connect and verify in a terminal']),
+      node('p',['在原程序目录用独立 Node.js 22.19+ 只读预检。若目录不符或检查失败，先停下核对。','Run this read-only check in the original app folder with standalone Node.js 22.19+. Stop if the folder is wrong or the check fails.']),
+      agentCommand(()=>agentPreflight(target,uiLanguage())),
+      node('small',['找不到 node？把 node install.mjs 换成 .\\studio.cmd，保留后面的参数。','If node is not on PATH, replace node install.mjs with .\\studio.cmd and keep the remaining arguments.'],'help-agent-hint'));
+    if(first)terminal.append(node('p',['如需补装组件，先在向导中逐项确认，再复检。已接入就跳过接入命令。','If components are missing, review each in the setup wizard and recheck. Skip the connection command if already connected.']),agentCommand('.\\studio.cmd setup'));
+    if(first||method.choice||target==='portable'){
       const effect=method.choice?['还会写入所选客户端的个人 Skill。','It also installs a personal Skill for the selected client.']:
-        target==='auto'?['仅当检测到唯一受支持的 Agent 会话时，才为其写入 Skill。否则直接用 CLI。','It writes a Skill only when a single supported agent session is detected. Otherwise it uses the CLI.']:
+        target==='portable'?['只在 %LOCALAPPDATA%\\Bubu-AI-Avatar\\app.json 记住应用目录，不代装 Skill。','It remembers the app folder in %LOCALAPPDATA%\\Bubu-AI-Avatar\\app.json and does not install the Skill.']:
         target==='mcp'?['仅返回客户端配置，需手动合并。','Merge the returned clientConfig manually.']:['不改客户端。','No client changes.'];
       terminal.append(node('p',()=>tr('确认同意后才运行：可保存首次配置并启动或复用本机服务，不安装依赖。','Only after approval: this may save initial settings and starts or reuses the local service. It does not install dependencies. ')+tr(...effect)),
         agentCommand(()=>`node install.mjs ${target} --yes --language ${uiLanguage()}`));

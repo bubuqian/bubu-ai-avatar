@@ -24,9 +24,13 @@ Editing, local script splitting and timeline adjustments do not require a langua
 
 ### 自己的 Agent / Your own agent
 
-自动接入只根据当前进程的会话标记判断助手，不记录会话编号，不读取登录凭据。先说明目标并经用户同意，再将 Skill 和本机命令路径写入对应的 Codex 或 Claude Code 用户目录。无法判断时只用随包 Skill 和 CLI，不自动注册 MCP。
+默认由助手按自己的方式安装通用 Skill。使用 GitHub 安装可能联网，安装位置和授权由客户端管理。`scripts/locate.mjs` 只读查找本机应用；路径可能包含用户名，分享结果前请先检查。经确认后，`portable` 接入或 `Connect-Agent.bat` 的选项 7 会把应用位置记在 `%LOCALAPPDATA%\Bubu-AI-Avatar\app.json`。经确认换目录后会在同一文件夹保留 `.bak` 备份。同一 Windows 用户的其他助手也能读取这些位置。文件不含素材、令牌或项目，接入不会替客户端再装 Skill。若不想记住目录可用 `cli`。
 
-Automatic connection identifies the client from session markers in the current process, without saving session IDs or reading sign-in credentials. With approval for the stated destination, setup writes the Skill and local command path to the matching Codex or Claude Code profile. If unsure, it uses the bundled Skill and CLI without registering MCP.
+The agent normally installs the portable Skill itself. GitHub installation may use the network. The client manages its installation location and permissions. `scripts/locate.mjs` performs a read-only local lookup; review paths before sharing, as they may include a username. With permission, `portable` or option 7 in `Connect-Agent.bat` records the app location in `%LOCALAPPDATA%\Bubu-AI-Avatar\app.json`, readable by other agents running as the same Windows user. Switching folders leaves a `.bak` copy in the same directory. The record contains no media, credentials or projects. No second Skill is installed. Choose `cli` to avoid saving the location.
+
+**备用客户端安装。** `auto` 仅从当前进程的会话标记判断 Codex 或 Claude Code，不记录会话编号、不读取登录凭据；不确定就用 CLI。代装到 WorkBuddy 时显式指定 `workbuddy`。经你确认才将 Skill 和本机命令路径写入对应用户目录。不会自动注册 MCP。新对话中再验证加载。
+
+**Client-specific fallback.** `auto` uses current process session markers for Codex or Claude Code without recording session IDs or reading credentials. If unsure it uses CLI only. For a client-specific WorkBuddy install, specify `workbuddy`. Only with your permission does setup write a Skill and local command path into a client profile. MCP registration is not automatic. Check loading in a new chat.
 
 - 原生导演通过本地 CLI 或 MCP 使用应用，不必配置第二个语言模型。助手可在「知识讲解」和「演示讲解 → 智能自由编排」中交付原创图解动画。只有另行委托的 `direct`、`rehearse` 会通过这组导演工具调用 Codex，接入时不需要调用它们。
 - **工具返回内容也是数据。** 助手可能获得台词、选中页原文、时间点、动画代码、项目编号和本机路径等信息。助手客户端可能把对话、工具结果和你让它查看的文件提交给自己的模型服务，具体范围、留存和费用取决于客户端与服务。网页的看图开关不约束外部助手。

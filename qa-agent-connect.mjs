@@ -1,11 +1,11 @@
 // Use a disposable simulated user only. No client, ComfyUI, GPU or app server.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {copyFile,mkdir,mkdtemp,readFile,readdir,writeFile} from 'node:fs/promises';
+import {copyFile,mkdir,mkdtemp,readFile,readdir,stat,symlink,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import {checkCli,checkMcp,connectAgent,currentAgent,provisionSkill} from './connect-agent.mjs';
+import {checkCli,checkMcp,connectAgent,currentAgent,inspectSkill,provisionSkill} from './connect-agent.mjs';
 
 const responder=[
   "import {createInterface} from 'node:readline';",
@@ -23,7 +23,9 @@ async function fixture(){
   const profile=join(dir,'visitor');
   const source=join(dir,'skills','avatar-studio');
   await mkdir(join(source,'agents'),{recursive:true});await mkdir(profile);
-  await writeFile(join(source,'SKILL.md'),'Bubu AI Avatar\n@@STUDIO_CLI@@ help\n@@STUDIO_CLI@@ doctor\n');
+  await mkdir(join(source,'references'));
+  await writeFile(join(source,'SKILL.md'),'Bubu AI Avatar\n<!-- portable-entry -->\nportable\n<!-- /portable-entry -->');
+  await writeFile(join(source,'references','production.md'),'Test workflow');
   await writeFile(join(source,'agents','openai.yaml'),'interface: {}\n');
   await writeFile(join(dir,'agent.mjs'),responder);
   const env={USERPROFILE:profile,PATH:''};
@@ -39,6 +41,27 @@ async function fixture(){
   return {dir,profile,run,env};
 }
 for(const language of ['zh','en']){
+  test(language+' portable menu saves only the path after approval, then locates this app from another directory',async()=>{
+    const {dir,profile,run,env}=await fixture();
+    env.LOCALAPPDATA=profile;
+    for(const name of ['studio.cmd','install.mjs','setup-windows.mjs','connect-agent.mjs','INSTALL.md'])
+      await writeFile(join(dir,name),'fixture');
+    const record=join(profile,'Bubu-AI-Avatar','app.json');
+    assert((await run(language,'7','')).includes(record));
+    assert.deepEqual(await readdir(profile),[]);
+    await run(language,'7','yes');
+    assert.equal(JSON.parse(await readFile(record,'utf8')).directory,dir);
+    const before=(await stat(record,{bigint:true})).mtimeNs;
+    await run(language,'7');
+    assert.equal((await stat(record,{bigint:true})).mtimeNs,before);
+    assert.deepEqual(await readdir(profile),['Bubu-AI-Avatar']);
+    const locator=join(import.meta.dirname,'skills','avatar-studio','scripts','locate.mjs');
+    const result=spawnSync(process.execPath,[locator],{cwd:profile,env,encoding:'utf8',windowsHide:true});
+    assert.equal(result.status,0,result.stderr+result.stdout);
+    const found=JSON.parse(result.stdout);
+    assert.equal(found.source,'remembered');
+    assert.equal(found.entry,join(dir,'agent.mjs'));
+  });
   test(language+' default, instructions, local probe and declined installation never write the profile',async()=>{
     const {run,profile}=await fixture();
     assert.match(await run(language,''),language==='en'?/Skipped/u:/已跳过/u);
@@ -62,12 +85,31 @@ for(const language of ['zh','en']){
     const target=language==='zh'?'codex':'claude';
     Object.assign(env,language==='zh'?{CODEX_SESSION_ID:'test'}:{CLAUDECODE:'1'});
     const declined=await run(language,'');
-    assert(!declined.includes('1–5'));assert.deepEqual(await readdir(profile),[]);
+    assert(!declined.includes('1–7'));assert.deepEqual(await readdir(profile),[]);
     const result=await run(language,'y');
-    assert(!result.includes('1–5')&&!result.includes('MCP'));
+    assert(!result.includes('1–7')&&!result.includes('MCP'));
     assert.deepEqual(await readdir(profile),['.'+target]);
     const unchanged=await run(language);
     assert.match(unchanged,language==='zh'?/无需重复安装/u:/already installed/u);
+  });
+  test(language+' WorkBuddy option 6 requires consent, installs one file, and separates writing from loading',async()=>{
+    const {dir,run,profile,env}=await fixture();
+    env.CLAUDE_CONFIG_DIR=join(profile,'other-client');
+    const dest=join(profile,'.workbuddy','skills','avatar-studio');
+    const declined=await run(language,'6','');
+    assert.match(declined,/6  WorkBuddy Skill \+ CLI/u);
+    assert(declined.includes(dest));
+    assert.doesNotMatch(declined,/试试说|Try:/u);
+    assert.deepEqual(await readdir(profile),[]);
+    const body=await run(language,'6',async()=>{
+      assert.deepEqual(await readdir(profile),[]);return language==='zh'?'是':'yes';
+    });
+    assert.deepEqual(await readdir(profile),['.workbuddy']);
+    assert.deepEqual(await readdir(dest),['SKILL.md']);
+    assert((await readFile(join(dest,'SKILL.md'),'utf8')).includes(join(dir,'agent.mjs').replaceAll("'","''")));
+    assert.match(body,language==='zh'?/不代表客户端已加载/u:/do not confirm the client has loaded/u);
+    assert.deepEqual(currentAgent(env),{target:'cli',reason:'unknown'});
+    assert.match(await run(language,'6'),language==='zh'?/无需重复安装/u:/already installed/u);
   });
   test(language+' both clients: opt in, respect custom directories, quote spaces, do not overwrite',async()=>{
     const {run,profile,dir,env}=await fixture();
@@ -89,6 +131,47 @@ for(const language of ['zh','en']){
     }
   });
 }
+for(const target of ['codex','claude','workbuddy']){
+  test(target+' preflight is read-only, recognizes identical files, and preserves conflicts',async()=>{
+    const {dir,profile,env}=await fixture();
+    const path=join(profile,'.'+target,'skills','avatar-studio'),file=join(path,'SKILL.md');
+    const options={target,dir,env,approved:true,language:'en'};
+    assert.deepEqual(await inspectSkill(options),{path,status:'missing'});
+    await assert.rejects(provisionSkill({...options,approved:false}),/not authorized/u);
+    assert.deepEqual(await readdir(profile),[]);
+    assert.equal(await provisionSkill(options),'installed');
+    const crlf=(await readFile(file,'utf8')).replaceAll('\n','\r\n');
+    await writeFile(file,crlf);
+    const modified=(await stat(file,{bigint:true})).mtimeNs;
+    assert.deepEqual(await inspectSkill(options),{path,status:'unchanged'});
+    assert.equal(await provisionSkill(options),'unchanged');
+    assert.equal((await stat(file,{bigint:true})).mtimeNs,modified);
+    assert.equal(await readFile(file,'utf8'),crlf);
+    await writeFile(file,'Private user instructions');
+    assert.deepEqual(await inspectSkill(options),{path,status:'conflict'});
+    await assert.rejects(provisionSkill(options),/not overwritten/u);
+    assert.equal(await readFile(file,'utf8'),'Private user instructions');
+  });
+}
+test('invalid targets, non-directories and junctions never lead to writes or a success message',async()=>{
+  const {dir,profile,env,run}=await fixture();
+  const options={dir,env,approved:true,language:'en'};
+  assert.deepEqual(await inspectSkill({...options,target:'other'}),{path:null,status:'invalid'});
+  assert.deepEqual(await inspectSkill({...options,target:'workbuddy',env:{}}),{path:null,status:'invalid'});
+  const base=join(profile,'.workbuddy'),path=join(base,'skills','avatar-studio');
+  const other=join(dir,'unrelated');await mkdir(other);
+  await symlink(other,base,process.platform==='win32'?'junction':'dir');
+  assert.deepEqual(await inspectSkill({...options,target:'workbuddy'}),{path,status:'invalid'});
+  await assert.rejects(provisionSkill({...options,target:'workbuddy'}),/Not installed/u);
+  const result=await run('en','6');
+  assert.match(result,/Not installed/u);assert.doesNotMatch(result,/Try:/u);
+  assert.deepEqual(await readdir(other),[]);
+  const claude=join(profile,'.claude');await writeFile(claude,'not a directory');
+  assert.deepEqual(await inspectSkill({...options,target:'claude'}),
+    {path:join(claude,'skills','avatar-studio'),status:'invalid'});
+  await assert.rejects(provisionSkill({...options,target:'claude'}),/Not installed/u);
+  assert.equal(await readFile(claude,'utf8'),'not a directory');
+});
 test('an invalid path, a client race, and invalid CLI do not modify an existing Skill',async()=>{
   const {dir,run,profile,env}=await fixture();
   env.CODEX_HOME='relative';assert.match(await run('en','2'),/absolute local path/u);
@@ -154,37 +237,60 @@ test('standalone JSON modes work with no real client or saved credentials',async
   assert.deepEqual(await readdir(profile),[]);
 });
 
-// Distribution setups use setup-language.mjs; the development launcher's
-// Windows/WSL adapter is intentionally different and is not shipped.
-if(process.platform==='win32'&&(await readdir(import.meta.dirname)).includes('setup-language.mjs')){
-  test('interactive Windows setup offers agent connection only at the end, with isolated profiles',async()=>{
+// Exercise the edition shipped to the user, or all three source variants in development.
+if(process.platform==='win32'){
+  const app=import.meta.dirname;
+  const packaged=(await readdir(app)).includes('setup-language.mjs');
+  for(const edition of packaged?['package']:['local','Clean','Share']){
+  test(edition+': Windows setup checks the active installation before offering changes',async()=>{
     const {dir,profile}=await fixture();
-    for(const name of ['setup-windows.mjs','codex-runtime.mjs','setup-native.mjs','setup-readiness.mjs','setup-language.mjs',
-      'motion-runtime-paths.mjs','motion-check.mjs','runtime-paths.mjs','model-manifest.json','native-model-sources.json',
-      'browser-lifecycle.mjs','edge-owner.mjs',
-      'COMFYUI-HANDOFF.md','COMFYUI-HANDOFF.en.md','connect-agent.mjs']){
-      await copyFile(join(import.meta.dirname,name),join(dir,name));
-    }
+    const local=edition==='local';
+    const files=(source,...names)=>Promise.all(names.map(name=>copyFile(join(source,name),join(dir,name))));
+    await files(app,'codex-runtime.mjs','motion-check.mjs','browser-lifecycle.mjs','edge-owner.mjs','connect-agent.mjs','agent-client.mjs');
+    await files(local||packaged?app:join(app,'release',edition),'setup-windows.mjs',
+      ...local?[]:['motion-runtime-paths.mjs','setup-language.mjs']);
+    await files(local||packaged?app:join(app,'release','windows'),'model-manifest.json','COMFYUI-HANDOFF.md',
+      ...local?[]:['setup-native.mjs','setup-readiness.mjs','runtime-paths.mjs','native-model-sources.json','COMFYUI-HANDOFF.en.md']);
+    // Keep the real client.identity() branch but isolate it from the model catalogue.
+    await writeFile(join(dir,'profile.mjs'),"export const PROFILE={id:'fixture'},sha=()=> 'current';");
+    await writeFile(join(dir,'animation-html.mjs'),"export const HTML_ANIMATION_MAX_BYTES=1;");
     // Empty answers decline every download and config change. Simulate clicking
     // "Test connection" only, and do not contact any actual workstation API.
     const tty=[
       "import readline from 'node:readline/promises';",
       "import {syncBuiltinESMExports} from 'node:module';",
       "Object.defineProperty(process.stdin,'isTTY',{value:true});",
-      "readline.createInterface=()=>({question:async q=>q.includes('1–5')?'5':'',close:()=>{}});",
+      "readline.createInterface=()=>({question:async q=>q.includes('1–7')?'5':'',close:()=>{}});",
       "syncBuiltinESMExports();",
-      "globalThis.fetch=async()=>{throw Error('offline fixture')};",
+      "globalThis.fetch=async url=>{",
+      "if(url!=='http://127.0.0.1:8193/api/agent/identity')throw Error('offline fixture');",
+      "if(process.env.INSTANCE==='offline')throw Error('offline',{cause:{code:'ECONNREFUSED'}});",
+      "return Response.json({protocol:1,instance:process.env.INSTANCE,profile:'fixture'});};",
     ].join('\n');
-    for(const language of ['zh','en']){
-      const testRun=spawnSync(process.execPath,[
-        '--import','data:text/javascript,'+encodeURIComponent(tty),'setup-windows.mjs','-Language',language,'-ComfyUrl','http://127.0.0.1:1'
+    const run=(language,instance,...args)=>spawnSync(process.execPath,[
+        '--import','data:text/javascript,'+encodeURIComponent(tty),'setup-windows.mjs',...args,'-ComfyUrl','http://127.0.0.1:1'
       ],{cwd:dir,encoding:'utf8',windowsHide:true,timeout:20000,env:{
+        AVATAR_SETUP_LANGUAGE:language,INSTANCE:instance,
         USERPROFILE:profile,LOCALAPPDATA:profile,SystemRoot:process.env.SystemRoot,PATH:join(process.env.SystemRoot,'System32')
       }});
+    for(const language of ['zh','en']){
+      const other=run(language,'another-copy');
+      assert.equal(other.status,1,other.stdout+other.stderr);
+      assert.match(other.stderr,/8193/u);
+      assert.match(other.stderr,language==='en'?/original installation folder/u:/原安装目录/u);
+      assert.equal(other.stdout,'');
+    }
+    const check=run('en','another-copy','-CheckOnly');
+    assert.equal(check.status,0,check.stderr);
+    assert.equal(JSON.parse(check.stdout).gpuTest,'not-run');
+    assert(!(await readdir(dir)).some(name=>['avatar-studio.local.json','avatar-node.path','local-data'].includes(name)));
+    for(const language of ['zh','en']){
+      const testRun=run(language,language==='zh'?'offline':'current');
       assert.equal(testRun.status,0,testRun.stderr);
-      assert.match(testRun.stdout,language==='en'?/Tools found: 1/u:/工具数量：1/u);
+      if(!local)assert.match(testRun.stdout,language==='en'?/Tools found: 1/u:/工具数量：1/u);
       assert.equal((await readdir(dir)).includes('avatar-studio.local.json'),false);
       assert.deepEqual(await readdir(profile),[]);
     }
   });
+  }
 }

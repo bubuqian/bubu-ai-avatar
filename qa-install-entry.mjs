@@ -1,7 +1,7 @@
 // Exercise the real installer/connector, but never run setup, clients, servers or downloads.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {copyFile,mkdir,mkdtemp,readFile,readdir,rm,stat,utimes,writeFile} from 'node:fs/promises';
+import {copyFile,cp,mkdir,mkdtemp,readFile,readdir,rm,stat,symlink,utimes,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {basename,dirname,join} from 'node:path';
 import test from 'node:test';
@@ -23,12 +23,12 @@ const agent=(portConflict,missingRunning,broken)=>trace+`
     const commands=['guide','capabilities','doctor','start','create','render'].map(n=>({name:'avatar_'+n}));
     console.log(JSON.stringify({commands}));
   }else if(action==='doctor'&&${portConflict}){
-    console.log(JSON.stringify({ok:false,error:'Another workspace is using this port.'}));
+    console.log(JSON.stringify({ok:false,error:'Another workspace is using this port.',errorId:'other-workspace'}));
     process.exitCode=1;
   }else if(action==='start'||action==='doctor'){
-    const running=readFileSync(log,'utf8').split('\\n').includes('start');
+    const running=process.env.TEST_LIVE==='1'||readFileSync(log,'utf8').split('\\n').includes('start');
     const phase=action==='start'?'start':running?'after':'before';
-    console.log(JSON.stringify(phase===${JSON.stringify(missingRunning)}?{ok:true}:{running}));
+    console.log(JSON.stringify(phase===${JSON.stringify(missingRunning)}?{ok:true}:{running,clientVersion:'test',serverVersion:running?'previous':null}));
   }else if(action==='mcp'){
     for await(const line of createInterface({input:process.stdin})){
       const m=JSON.parse(line);
@@ -60,21 +60,42 @@ async function fixture(t,{reachable=[],portConflict=false,missingRunning=null,en
     await rm(root,{recursive:true,maxRetries:3});
   });
   const dir=join(root,"布布 AI 数字人 $& it's"),profile=join(root,'visitor'),log=join(root,'calls.log');
-  const source=join(dir,'skills','avatar-studio');
-  await mkdir(join(source,'agents'),{recursive:true});await mkdir(profile);
-  for(const name of ['install.mjs','connect-agent.mjs'])await copyFile(join(import.meta.dirname,name),join(dir,name));
-  await writeFile(join(source,'SKILL.md'),'Bubu AI Avatar\n@@STUDIO_CLI@@ doctor\n');
+  const source=join(dir,'skills','avatar-studio'),local=join(root,'local app data');
+  const pointer=join(local,'Bubu-AI-Avatar','app.json');
+  const sandbox={...env,USERPROFILE:profile,LOCALAPPDATA:local};
+  await mkdir(profile);await mkdir(local);
+  for(const subdir of ['agents','references','scripts'])await mkdir(join(source,subdir),{recursive:true});
+  for(const name of ['install.mjs','connect-agent.mjs','app-location.mjs','skills/avatar-studio/SKILL.md',
+    'skills/avatar-studio/references/production.md','skills/avatar-studio/scripts/locate.mjs']){
+    await copyFile(join(import.meta.dirname,name),join(dir,name));
+  }
+  for(const name of ['studio.cmd','INSTALL.md'])await writeFile(join(dir,name),'fixture');
   await writeFile(join(source,'agents','openai.yaml'),'interface: {}\n');
   await writeFile(join(dir,'agent.mjs'),agent(portConflict,missingRunning,broken));
   await writeFile(join(dir,'setup-windows.mjs'),setup(reachable));
   const initial=await readdir(dir,{recursive:true});
   const unchanged=async()=>{
     assert.deepEqual(await readdir(profile),[]);
+    assert.deepEqual(await readdir(local),[]);
     assert.deepEqual(await readdir(dir,{recursive:true}),initial);
+  };
+  // Copy only the Skill into a simulated client. Never run from the application folder.
+  const importSkill=async()=>{
+    const skill=join(root,'another agent','avatar-studio');
+    await cp(source,skill,{recursive:true});
+    return (status,...args)=>{
+      const result=spawnSync(nodeExe,[join(skill,'scripts','locate.mjs'),...args],{
+        cwd:profile,env:sandbox,encoding:'utf8',windowsHide:true,timeout:8000});
+      assert.ifError(result.error);
+      assert.equal(result.status,status,result.stderr+result.stdout);
+      const json=JSON.parse(result.stdout);
+      assert.equal(json.ok,status===0);
+      return json;
+    };
   };
   const run=async(status,...args)=>{
     await writeFile(log,'');
-    const result=spawnSync(nodeExe,['install.mjs',...args],{cwd:dir,env:{USERPROFILE:profile,...env},
+    const result=spawnSync(nodeExe,['install.mjs',...args],{cwd:dir,env:sandbox,
       encoding:'utf8',windowsHide:true,timeout:20000});
     assert.ifError(result.error);
     assert.equal(result.status,status,result.stderr+result.stdout);
@@ -85,7 +106,7 @@ async function fixture(t,{reachable=[],portConflict=false,missingRunning=null,en
     const calls=(await readFile(log,'utf8')).trim().split('\n').filter(Boolean);
     return {json,calls};
   };
-  return {dir,profile,run,unchanged,config:join(dir,'avatar-studio.local.json')};
+  return {dir,profile,local,pointer,importSkill,run,unchanged,config:join(dir,'avatar-studio.local.json')};
 }
 
 for(const language of ['zh','en']){
@@ -98,12 +119,13 @@ for(const language of ['zh','en']){
     assert.equal(json.mode,'check');assert.equal(json.gpuTest,'not-run');
     assert.equal(/\p{Script=Han}/u.test(json.note),language==='zh');
     assert.deepEqual(json.comfy,{selected:null,reachable:[],ambiguous:false});
-    assert.deepEqual(calls,['-CheckOnly','help']);
+    assert.deepEqual(calls,['help','doctor','-CheckOnly']);
+    assert.deepEqual(json.actions,['save-config','start']);
     await unchanged();
   });
   test(language+' installation without --yes cannot write or start',async t=>{
     const {run,unchanged}=await fixture(t);
-    for(const target of ['codex','auto']){
+    for(const target of ['codex','auto','portable']){
       const {json,calls}=await run(2,target,'--language',language);
       assert.equal(json.language,language);assert.deepEqual(calls,[]);
     }
@@ -124,7 +146,7 @@ for(const [target,env] of [['codex',{CODEX_THREAD_ID:'thread-test'}],['claude',{
     const {profile,run,unchanged}=await fixture(t,{env,broken:'mcp'});
     const dest=join(profile,'.'+target,'skills','avatar-studio');
     const check=await run(0,'--check');
-    assert.deepEqual(check.json.agent,{target,reason:'session',skillPath:dest});
+    assert.deepEqual(check.json.agent,{target,reason:'session',skillPath:dest,skillStatus:'missing'});
     assert(!JSON.stringify(check.json).includes('thread-test'));
     await unchanged();
     const {json,calls}=await run(0,'auto','--yes');
@@ -151,7 +173,7 @@ test('explicit CLI overrides session detection; explicit broken MCP fails before
   const {profile,run,unchanged}=await fixture(t,{env:{CODEX_THREAD_ID:'test'},broken:'mcp'});
   const bad=await run(1,'mcp','--yes');
   assert.equal(bad.json.mcp.ok,false);
-  assert.deepEqual(bad.calls,['-CheckOnly','mcp']);
+  assert.deepEqual(bad.calls,['mcp']);
   await unchanged();
   const {json,calls}=await run(0,'cli','--yes');
   assertInstalled(calls);assert.equal(json.target,'cli');
@@ -160,7 +182,7 @@ test('explicit CLI overrides session detection; explicit broken MCP fails before
 test('a broken CLI blocks setup before any configuration or client write',async t=>{
   const {run,unchanged}=await fixture(t,{broken:'help'});
   const {json,calls}=await run(1,'auto','--yes');
-  assert.deepEqual(calls,['-CheckOnly','help']);assert.equal(json.cli.ok,false);
+  assert.deepEqual(calls,['help']);assert.equal(json.cli.ok,false);
   await unchanged();
 });
 
@@ -188,15 +210,125 @@ test('Codex installs for this user once, and protects local edits',async t=>{
   const conflict=await run(1,...args);
   assert.equal(conflict.json.language,'en');
   assert.match(conflict.json.error,/not overwritten/iu);
+  assert.deepEqual(conflict.calls,['help','doctor']);
   assert.equal(await readFile(skill,'utf8'),'local edits');
   assert.equal((await stat(config)).mtimeMs,past.getTime());
 });
 
 test('CLI-only installation saves configuration but does not install a Skill',async t=>{
-  const {profile,config,run}=await fixture(t);
+  const {profile,local,config,run}=await fixture(t);
   const {calls}=await run(0,'cli','--yes');
   assertInstalled(calls);
   assert.deepEqual(JSON.parse(await readFile(config,'utf8')),{version:1,variables:{}});
+  assert.deepEqual(await readdir(profile),[]);
+  assert.deepEqual(await readdir(local),[]);
+});
+
+const portableCheck=['--check','--for','portable'],portableConnect=['portable','--yes'];
+const savedFolder=directory=>({version:1,app:'bubu-ai-avatar',directory});
+test('detached Skill discovers the app only after approval, without client changes or rewriting the pointer',async t=>{
+  const {run,dir,profile,pointer,importSkill,unchanged}=await fixture(t,{env:{CODEX_THREAD_ID:'wrapper'}});
+  const locate=await importSkill();
+  assert.equal(locate(1).status,'missing');
+  assert.equal(locate(1,'--app','relative').status,'invalid-arguments');
+  assert.equal(locate(1,'--app',profile).status,'incomplete');
+  const explicit=locate(0,'--app',dir);
+  assert.equal(explicit.source,'explicit');assert.equal(explicit.directory,dir);
+  const check=await run(0,...portableCheck,'--language','zh');
+  assert.deepEqual(check.calls,['help','doctor','-CheckOnly']);
+  assert.deepEqual(check.json.agent,{target:'portable',reason:'explicit'});
+  assert.deepEqual(check.json.location,{path:pointer,status:'missing'});
+  assert.deepEqual(check.json.actions,['save-config','start','remember-location']);
+  await unchanged();
+
+  const first=await run(0,...portableConnect,'--language','en');
+  assertInstalled(first.calls);
+  assert.equal(first.json.stage,'connected');assert.equal(first.json.target,'portable');
+  assert.equal(first.json.location.status,'saved');
+  assert.equal(first.json.clientLoad,'not-tested');assert.equal(first.json.gpuTest,'not-run');
+  assert(!first.json.skill&&!first.json.mcp);
+  assert.deepEqual(JSON.parse(await readFile(pointer,'utf8')),savedFolder(dir));
+  const found=locate(0);
+  assert.equal(found.source,'remembered');assert.equal(found.directory,dir);
+  assert.equal(found.entry,join(dir,'agent.mjs'));
+  const past=new Date('2001-01-01T00:00:00Z');
+  await utimes(pointer,past,past);
+  assert.deepEqual((await run(0,...portableCheck)).json.actions,['start']);
+  const again=await run(0,...portableConnect);
+  assert.equal(again.json.location.status,'unchanged');
+  assert(!again.calls.includes('-SaveDetected'));
+  assert.equal((await stat(pointer)).mtimeMs,past.getTime());
+  assert.deepEqual(await readdir(dirname(pointer)),['app.json']);
+  assert.deepEqual(await readdir(profile),[]);
+});
+
+test('portable rejects ambiguous approval and replacement flags before invoking the app',async t=>{
+  const {run,unchanged}=await fixture(t);
+  for(const args of [['--for','portable'],[...portableCheck,'--yes'],['--check','--replace-location'],
+    ['--check','--for','cli','--replace-location'],['workbuddy','--yes','--replace-location'],
+    [...portableConnect,'--replace-location','--replace-location']]){
+    assert.deepEqual((await run(2,...args)).calls,[]);
+  }
+  await unchanged();
+});
+
+for(const status of ['stale','conflict']){
+  test('portable protects a '+status+' location until a separately approved switch, preserving a backup',async t=>{
+    const {run,dir,pointer,profile,importSkill}=await fixture(t,{env:{TEST_LIVE:'1'}});
+    const prior=join(dirname(dir),'previous copy'),old=JSON.stringify(savedFolder(prior));
+    if(status==='conflict')await cp(dir,prior,{recursive:true});
+    await mkdir(dirname(pointer));
+    await writeFile(pointer,old);
+    const locate=await importSkill();
+    if(status==='conflict')assert.equal(locate(0).directory,prior);
+    else assert.equal(locate(1).status,'stale');
+    for(const args of [portableCheck,portableConnect]){
+      const blocked=await run(1,...args);
+      assert.equal(blocked.json.stage,'location');
+      assert.equal(blocked.json.location.status,status);
+      assert.deepEqual(blocked.calls,['help','doctor']);
+    }
+    const check=await run(0,...portableCheck,'--replace-location');
+    assert.deepEqual(check.json.actions,['replace-location']);
+    assert.equal(check.json.location.directory,prior);
+    assert.equal(await readFile(pointer,'utf8'),old);
+    assert.deepEqual(await readdir(dirname(pointer)),['app.json']);
+    const moved=await run(0,...portableConnect,'--replace-location');
+    assert.deepEqual(moved.calls,['help','doctor','-CheckOnly','doctor']);
+    const {backup}=moved.json.location;
+    assert.equal(moved.json.location.status,'replaced');
+    assert.equal(dirname(backup),dirname(pointer));assert.match(backup,/\.bak$/u);
+    assert.equal(await readFile(backup,'utf8'),old);
+    assert.deepEqual(JSON.parse(await readFile(pointer,'utf8')),savedFolder(dir));
+    assert.equal(locate(0).directory,dir);
+    assert.deepEqual(await readdir(profile),[]);
+  });
+}
+
+for(const type of ['malformed','linked']){
+  test('portable never replaces a '+type+' location record, even with --replace-location',async t=>{
+    const {dir,run,pointer,importSkill}=await fixture(t);
+    const linked=type==='linked',folder=linked?join(dirname(dir),'not the target'):dirname(pointer);
+    const original=linked?JSON.stringify(savedFolder(dir)):'{broken json';
+    await mkdir(folder);
+    await writeFile(join(folder,'app.json'),original);
+    if(linked)await symlink(folder,dirname(pointer),process.platform==='win32'?'junction':'dir');
+    assert.equal((await importSkill())(1).status,'invalid');
+    for(const args of [portableCheck,portableConnect]){
+      const blocked=await run(1,...args,'--replace-location');
+      assert.equal(blocked.json.location.status,'invalid');
+      assert.deepEqual(blocked.calls,['help','doctor']);
+    }
+    assert.equal(await readFile(pointer,'utf8'),original);
+    assert.deepEqual(await readdir(folder),['app.json']);
+  });
+}
+
+test('portable records no location until the started service has passed verification',async t=>{
+  const {run,local,profile}=await fixture(t,{missingRunning:'after'});
+  const failed=await run(1,...portableConnect);
+  assert(failed.calls.includes('start'));
+  assert.deepEqual(await readdir(local),[]);
   assert.deepEqual(await readdir(profile),[]);
 });
 
@@ -212,10 +344,63 @@ test('multiple unselected ComfyUI instances block automatic setup',async t=>{
 
 test('doctor rejects another workspace on this port before any write or start',async t=>{
   const {run,unchanged}=await fixture(t,{portConflict:true});
+  for(const args of [portableCheck,portableConnect]){
+    const blocked=await run(1,...args,'--replace-location');
+    assert.equal(blocked.json.errorId,'other-workspace');
+    assert.deepEqual(blocked.calls,['help','doctor']);
+  }
+  const check=await run(1,'--check','--for','workbuddy');
+  assert.equal(check.json.errorId,'other-workspace');
+  assert.equal(check.json.stage,'workspace');
+  assert.match(check.json.next,/原来/u);
+  assert.deepEqual(check.calls,['help','doctor']);
   const {json,calls}=await run(1,'codex','--yes','--language','en');
   assert.match(json.error,/Another workspace is using this port/u);
   assert(calls.includes('doctor'));
   assert(!calls.includes('-SaveDetected')&&!calls.includes('start'));
+  await unchanged();
+});
+
+test('partial extraction is not an installation, even when a CLI is present',async t=>{
+  const {dir,run}=await fixture(t);
+  await writeFile(join(dir,'studio.cmd'),'');
+  const check=await run(1,'--check','--for','workbuddy');
+  assert.equal(check.json.stage,'source');
+  assert.deepEqual(check.json.source.missing,['studio.cmd']);
+  assert.deepEqual(check.calls,[]);
+});
+test('WorkBuddy requires an explicit opt-in, never guesses from an enclosing Codex process',async t=>{
+  const {profile,run,unchanged}=await fixture(t,{env:{CODEX_THREAD_ID:'wrapper'}});
+  const dest=join(profile,'.workbuddy','skills','avatar-studio');
+  for(const args of [['--for','workbuddy'],['workbuddy'],['auto','--yes','--for','workbuddy'],['--check','--for','unknown'],['--check','--for','workbuddy','--yes']]){
+    assert.deepEqual((await run(2,...args)).calls,[]);
+  }
+  const check=await run(0,'--check','--for','workbuddy');
+  assert.deepEqual(check.json.agent,{target:'workbuddy',reason:'explicit',skillPath:dest,skillStatus:'missing'});
+  assert.deepEqual(check.json.actions,['save-config','start','write-skill']);
+  await unchanged();
+  const first=await run(0,'workbuddy','--yes');
+  assertInstalled(first.calls);
+  assert.equal(first.json.skill,'installed');
+  assert.equal(first.json.agent.skillStatus,'installed');
+  assert.equal(first.json.actions,undefined);
+  assert.equal(first.json.clientLoad,'not-tested');
+  assert.equal(first.json.gpuTest,'not-run');
+  assert.deepEqual(await readdir(profile),['.workbuddy']);
+  assert.deepEqual(await readdir(dest),['SKILL.md']);
+  const again=await run(0,'--check','--for','workbuddy','--language','en');
+  assert.equal(again.json.agent.skillStatus,'unchanged');
+  assert.deepEqual(again.json.actions,['start']);
+  assert.equal((await run(0,'workbuddy','--yes')).json.skill,'unchanged');
+});
+test('reuse live service with no config save or restart, and flag an outdated server',async t=>{
+  const {run,unchanged}=await fixture(t,{env:{TEST_LIVE:'1'}});
+  const check=await run(0,'--check','--for','cli');
+  assert.deepEqual(check.json.actions,[]);
+  const {json,calls}=await run(0,'cli','--yes','--language','en');
+  assert.equal(json.start.reused,true);
+  assert.match(json.warning,/version/iu);
+  assert.deepEqual(calls,['help','doctor','-CheckOnly','doctor']);
   await unchanged();
 });
 

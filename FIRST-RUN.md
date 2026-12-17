@@ -4,15 +4,17 @@
 
 ## 推荐：让你的 Agent 安装
 
-[查看助手安装步骤](INSTALL.md) · 请使用能在这台 Windows 电脑上读取文件、执行命令的可信助手。只能聊天的助手可以解释步骤，不能代为安装。
+**默认先装 Skill。** 让可信、能在本机执行命令并支持 GitHub 安装的助手处理：
 
-**还没下载？** 把下面两段一起发给助手。已解压只发第二段。
+> 从 https://github.com/bubuqian/bubu-ai-avatar 安装 skills/avatar-studio 这个 Skill，按它的指引接入本机，已有环境优先复用，改动前问我。
 
-> 请从 https://github.com/bubuqian/bubu-ai-avatar 获取应用。优先选择我确认的官方 Release 分享版 ZIP；没有合适的发行包时，先问我是否使用官方仓库默认分支。在我确认的全新可写目录中解压，找到同时包含 INSTALL.md 和 studio.cmd 的文件夹。若无法访问、来源不符或需要覆盖文件，请停止，不找镜像。
+如果已经下载了应用，直接让助手加载完整的 `skills/avatar-studio` 文件夹即可。不能从 GitHub 直装时，可以按客户端支持的方式导入该文件夹或 `Bubu-AI-Avatar-Skill.zip`（若提供）。不要只复制 `SKILL.md`，也不要把整个应用 ZIP 当成 Skill 上传。WorkBuddy 可以走本地导入或下方备用方案。
 
-> 请在这台电脑上读 Bubu AI Avatar 应用目录中的 INSTALL.md，先只读检查。告诉我哪些能复用、哪些缺失。按我的用途一次说明一个组件、下载量和安装位置，等我同意再装并复检。保存配置、启动服务、接入客户端、读取私人素材或生成视频前分别问我。
+**助手只能聊天，不能执行本机命令？** 到这里停下。你可以自己按下方「手动安装」继续，不要让助手创建空目录或把网上读到的文件当作本机安装。
 
-配置完成后，请助手报告哪些功能已就绪、哪些还需实测。然后直接说：「用 Bubu AI Avatar 帮我做一期 60 秒的知识讲解，先给我看讲稿和分镜。」想用网页时再双击 **Start-Bubu-AI-Avatar.bat**，不用重复安装。
+1. **找到应用。** Skill 会先查找原安装；未找到时先询问原目录。复用同时包含 `INSTALL.md`、`studio.cmd` 和 `install.mjs` 的目录。已有其他副本运行，就回到那份程序目录；路径不明先确认，不换端口、不重复安装。没有才下载[官方 Windows Share 发行包](https://github.com/bubuqian/bubu-ai-avatar/releases)；没有合适的发行包时用[官方 main ZIP](https://github.com/bubuqian/bubu-ai-avatar/archive/refs/heads/main.zip)。打开仓库网页不算下载成功。核对来源、确认 ZIP 可读后才解压到全新的可写目录，不换源或覆盖旧文件。
+2. **接入当前助手。** 按[安装说明](INSTALL.md)先做只读检查，复用已有 Node.js、配置与服务。保存配置、启动应用和记住目录前分别征得同意。接入后在同一助手**新开对话**：「用 Bubu AI Avatar 的 Skill 只读检查，告诉我加载的 Skill 路径、应用目录和连接状态。不要启动服务或生成视频。」新对话应能加载 Skill 并实际调用 CLI。
+3. **按用途试做。** 可以先说「用 Bubu AI Avatar 做一期 60 秒知识讲解，先给我看讲稿和分镜」。只检查这次需要的功能。缺项逐个说明用途、来源、下载量、位置和影响，获准再装并复检。另获素材和生成授权后，先做 5–10 秒样片，验收后再做全片；能连接不代表模型能出片。
 
 ## 按用途选择组件
 
@@ -47,7 +49,7 @@ Windows ARM64 暂不自动补装这些 Python 组件，可以填写已有兼容�
 
 **文件放在哪？** 项目、上传素材和成片默认在程序目录下的 `local-data`。向导补装的动效、托管 Python 环境及配音、抠图模型默认在 `%LOCALAPPDATA%\AvatarStudio`（通常在系统盘）。两处都要留空间。ComfyUI 保留原输出目录。不要把本机配置 `avatar-studio.local.json` 或 `avatar-node.path` 复制到其他电脑。
 
-**如何准备定妆照？** 有已验收的定妆照就复用；普通照片优先用 BiRefNet HR 抠图，自带透明度的 PNG 只需合成组件。搭配自备场景或 [6 张内置背景](SYSTEM-REQUIREMENTS.md#backdrops)，不用启动 ComfyUI。
+**如何准备定妆照？** 有已验收的定妆照就复用；普通照片优先用 BiRefNet HR 抠图，自带透明度的 PNG 只需合成组件。搭配自备场景或 [6 张内置背景](SYSTEM-REQUIREMENTS.md#backdrops)，不用启动 ComfyUI。用原照抠图或透明 PNG 与实景背景合成时会自动融合边缘；直接复用成品不会补做这一步。
 
 **需要启动 ComfyUI 吗？** 只看示例、编辑讲稿或用已有素材做纯后期，不用启动它。用 VoxCPM2 合成配音不需要 H3 权重，但工作室会检查共享队列，ComfyUI 必须已启动且空闲。生成数字人视频还需配置 FastH3 的节点和权重。
 
@@ -55,16 +57,26 @@ Windows ARM64 暂不自动补装这些 Python 组件，可以填写已有兼容�
 
 ## Agent
 
-**通过助手安装？直接用刚才的助手。** 请它按[安装说明](INSTALL.md)先做只读检查。经你同意后，它会为当前客户端接入随包 Skill，使用本应用的 CLI，无需再选客户端或注册 MCP。若不能安装 Skill，仍可在程序目录读[随包说明](skills/avatar-studio/SKILL.md)调用 CLI。无需打开网页或安装第三方 Skill。
+**已加载通用 Skill？** 无论哪个助手，都从同一入口接入，无需指定客户端。没有 Skill 安装功能的助手也能在应用目录读[随包说明](skills/avatar-studio/SKILL.md)并调用 CLI，不必注册 MCP。
 
-**手动接入（可选）。** 安装向导末尾可跳过，稍后双击 **Connect-Agent.bat**。识别出唯一会话时，向导只请你确认是否为当前助手安装 Skill；普通桌面启动时，可按菜单选择：
+以下命令给助手使用。用独立 Node.js 22.19+，在核实的应用目录执行：
 
-- **1 · 网页：** 查看网页启动方法，不接入助手。
-- **2 · Codex / 3 · Claude Code：** 核对路径并回答“是”才会在当前客户端的用户目录新建 `skills/avatar-studio`。只复制使用说明和描述文件，不改登录信息或其他配置，不覆盖已有 Skill。重开客户端或新建对话。移动程序后，先备份并移走上次安装的该 Skill 目录，再重新连接。
-- **4 · 其他能执行本机命令的助手：** 按提示使用本机 CLI。无需修改客户端。只连接可信助手，它们可能访问项目、导入素材和执行计算。
-- **5 · 高级 MCP：** 仅在需要专门的 MCP 接口时使用，见下方说明。
+1. `node install.mjs --check --for portable --language zh` 只读检查。先确认路径和已有服务，再看 `actions`。没有待办项时直接验证。
+2. 分别同意保存必要配置、启动服务、记住目录等待办项后，才运行 `node install.mjs portable --yes --language zh`。`%LOCALAPPDATA%\Bubu-AI-Avatar\app.json` 只记录应用位置，不修改客户端。若不想记住目录，或原程序版本不支持 `portable`，改用[安装说明](INSTALL.md)中的 CLI 方案。
+3. 新对话不能调用？先查助手是否加载了完整 Skill；再核对记住的位置是否仍然有效。移动程序后请先确认新目录，再按安装说明处理。手动读文件能调用 CLI 不代表助手会自动加载 Skill。
 
-**让助手核对连接。** 运行 `node agent.mjs capabilities --language zh`。升级后对照[更新日志](CHANGELOG.md)，检查 `clientVersion`（命令行）和 `serverVersion`（运行中的服务，未知时为 `null`）。`ready: true` 仅表示本机服务支持原生导演协议，不代表模型就绪。`next: start` 表示服务未启动；获准后用 `node agent.mjs start` 无网页启动。`next: restart` 表示当前服务不兼容；等任务空闲、经用户同意后，只重启本应用，不重启 ComfyUI。再运行同一检查。
+**手动接入（可选）。** 双击 **Connect-Agent.bat**。只有确认客户端及目标目录后才允许写入。若显示菜单：
+
+- **1 · 网页**：只看网页启动方法。
+- **2 · Codex / 3 · Claude Code**：为相应助手安装 Skill。
+- **4 · 其他助手**：使用随包说明和 CLI，不改客户端。
+- **5 · 高级 MCP**：仅需专门接口时使用，手动合并配置。
+- **6 · WorkBuddy**：为 WorkBuddy 安装 Skill。
+- **7 · 通用 Skill**：记住本机应用目录，不再复制 Skill。
+
+只有需要由应用代装 Skill 时才选 2、3 或 6。不会覆盖已有 Skill 或改动登录信息。旧版 Skill 若仍指向旧目录，先核对、备份再处理。
+
+**让助手核对连接。** 运行 `node agent.mjs capabilities --language zh`。升级后对照[更新日志](CHANGELOG.md)，检查 `clientVersion`（命令行）和 `serverVersion`（运行中的服务，未知时为 `null`）。`ready: true` 仅表示本机服务支持原生导演协议，不代表模型就绪。`next: start` 表示服务未启动；获准后用 `node agent.mjs start` 无网页启动。`next: restart` 表示当前服务不兼容；先核实是否为同一目录。另一份副本在运行时回原目录；仅同一份应用更新后，等任务空闲、经用户同意再重启本应用，不重启 ComfyUI。再运行同一检查。
 
 **先问方案。** 用 `node agent.mjs doctor --language zh` 检查连接与队列。可请助手：“检查 Bubu AI Avatar，按我的资料推荐制作模式，先不要生成。” 对照[创作交接](SCENE-TIMELINE.md)检查草稿、授权、配音和预演，正式生成前先预检。
 

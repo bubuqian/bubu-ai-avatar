@@ -4,15 +4,17 @@
 
 ## Recommended: ask your agent to set up the app
 
-[Agent instructions](INSTALL.md#english) · Use a trusted agent that can read files and run commands on this Windows PC. A chat-only assistant can explain the steps but cannot install anything.
+**Start with the Skill.** Ask a trusted agent with local command access and GitHub Skill support:
 
-**Not downloaded yet?** Send both instructions below. If already extracted, use only the second.
+> Install the skills/avatar-studio Skill from https://github.com/bubuqian/bubu-ai-avatar and follow it to connect this PC. Reuse my setup and ask before making changes.
 
-> Get the app from https://github.com/bubuqian/bubu-ai-avatar. Prefer a Share ZIP from an official release I approve; ask before using the default branch if no release is suitable. Extract it into a new writable folder I confirm. Find the directory containing both INSTALL.md and studio.cmd. Stop if access fails, the source is unexpected or a file would be overwritten. Do not use mirrors.
+Already have the app? Load its entire `skills/avatar-studio` folder instead. If direct installation is unavailable, import that folder or `Bubu-AI-Avatar-Skill.zip` (if provided) as supported by your client. Don’t copy just `SKILL.md` or upload the app ZIP as a Skill. For WorkBuddy, local import or the fallback below may be needed.
 
-> Read INSTALL.md in the Bubu AI Avatar app folder on this PC. Start with a read-only check. List what can be reused and what is missing. For my use case, explain one component, download size and destination at a time. Wait for my approval before installing it, then recheck. Ask separately before saving settings, starting services, connecting a client, reading private media or rendering.
+**No local command access?** Stop here and use manual setup below. Don’t create an empty folder or mistake reading a web page for installing the app.
 
-After setup, ask the agent what works and what still needs a test. Then try: “Use Bubu AI Avatar to make a 60-second explainer. Show me the script and storyboard first.” To open the editor, double-click **Start-Bubu-AI-Avatar.bat**. You don’t need to install anything twice.
+1. **Locate the app.** The Skill looks for an existing installation first. Ask for the original folder if not found. Reuse the folder containing `INSTALL.md`, `studio.cmd` and `install.mjs`. If another copy is running, go back to its folder. Confirm the location if unsure. Don’t change ports or reinstall. Only if needed, get the [official Windows Share release](https://github.com/bubuqian/bubu-ai-avatar/releases) or, if unavailable, the [official main ZIP](https://github.com/bubuqian/bubu-ai-avatar/archive/refs/heads/main.zip). Viewing the repository isn’t a download. Verify the source and archive before extracting into a new writable folder. No mirrors or overwrites.
+2. **Connect this agent.** Follow [INSTALL.md](INSTALL.md#english) and start with read-only checks. Reuse Node.js, settings and services. Ask separately before saving settings, starting the app or remembering the folder. After connecting, open a **new chat** in the same agent: “Use the Bubu AI Avatar Skill for a read-only check. Report the loaded Skill path, app folder and connection status. Don’t start services or render anything.” Verify that the agent loads the Skill and actually invokes the CLI.
+3. **Test what you need.** Try “Use Bubu AI Avatar for a 60-second explainer. Show me the script and storyboard first.” For each missing component needed for this task, review its purpose, source, size, destination and impact, then approve it individually and recheck. Get separate permission to use media and render. Review a 5–10 second clip before a full render; connectivity doesn’t prove the model works.
 
 ## Choose what you need
 
@@ -44,7 +46,7 @@ This portable folder contains the app, but not the HyperFrames installer, projec
 - Setup checks an existing local ComfyUI (common ports: 8188 and 8000) without starting, modifying, or installing it. To generate video, configure the FastH3 checkpoint, video encoder and video/audio VAEs separately. The installer does not look inside WSL or depend on how ComfyUI was installed. To use AI planning in the web interface, connect Codex CLI or a compatible API.
 - Projects, uploads and finished videos default to the app’s `local-data` folder. Motion tools, managed Python environments and voice or matting models installed by the wizard default to `%LOCALAPPDATA%\AvatarStudio`, usually on the system drive. Check free space in both locations. ComfyUI keeps its own output directory. Do not copy `avatar-studio.local.json` or `avatar-node.path` to a different computer.
 
-**How do I prepare a reference portrait?** Reuse an approved portrait or cut out the presenter with BiRefNet HR. A transparent PNG only needs compositing tools. Add your own scene or [one of six built-in backdrops](SYSTEM-REQUIREMENTS.md#backdrops-en) without starting ComfyUI.
+**How do I prepare a reference portrait?** Reuse an approved portrait or cut out the presenter with BiRefNet HR. A transparent PNG only needs compositing tools. Add your own scene or [one of six built-in backdrops](SYSTEM-REQUIREMENTS.md#backdrops-en) without starting ComfyUI. Photo cutouts and transparent PNGs get automatic edge blending when composited with a scene. Reusing a finished portrait skips this step.
 
 **When do I need ComfyUI?** Leave it off to explore the sample, edit scripts or assemble existing media. VoxCPM2 does not need H3 weights, but Studio checks the shared queue, so ComfyUI must be running and idle for speech synthesis. Generating a presenter video requires FastH3 nodes and weights.
 
@@ -52,16 +54,26 @@ This portable folder contains the app, but not the HyperFrames installer, projec
 
 ## Agent
 
-**Installed through an agent? Stay with that agent.** Have it follow [INSTALL.md](INSTALL.md#english) and start with a read-only check. With your approval it connects the bundled Skill to the current client and uses the app’s CLI. No need to pick a client again or register MCP. If it can’t install a Skill, it can still read the [bundled instructions](skills/avatar-studio/SKILL.md) in the app folder and use the CLI. No web interface or third-party Skill is required.
+**Already loaded the portable Skill?** Use one connection path regardless of client. Agents without a Skill installer can also read the [bundled instructions](skills/avatar-studio/SKILL.md) and use the CLI directly. No MCP required.
 
-**Manual connection (optional).** Skip this step at the end of setup or double-click **Connect-Agent.bat** later. If the wizard detects one active session, it asks only whether to install the Skill for that agent. When launched from the desktop without a session, choose from the menu:
+The following commands are for the agent. Run them from the verified app folder with standalone Node.js 22.19+:
 
-- **1 · Web:** Show launch instructions without connecting an agent.
-- **2 · Codex / 3 · Claude Code:** Review the destination and answer yes to create `skills/avatar-studio` in your client’s user profile. Only the instructions and metadata are copied. Existing Skills are not overwritten; credentials and settings are not changed. Reopen the client or start a new chat. If you move the app, back up and move the previously installed Skill folder before reconnecting.
-- **4 · Other agents with local shell access:** Use the local CLI. No client changes required. Only connect trusted agents. They may access projects, import media and run jobs.
-- **5 · Advanced MCP:** Only for clients that need this interface. See below.
+1. `node install.mjs --check --for portable --language en` inspects without changes. Review the path, service and `actions`. If no actions are pending, proceed to verification.
+2. Ask separately before saving settings, starting the service or remembering the folder. Only after approval of all proposed actions, run `node install.mjs portable --yes --language en`. The file `%LOCALAPPDATA%\Bubu-AI-Avatar\app.json` records the app location without modifying your client. If you prefer not to save a location or the installed version lacks `portable`, use the CLI route in [INSTALL.md](INSTALL.md#english).
+3. Not working in a new chat? Check that the agent loaded the entire Skill and the saved location still exists. If you moved the app, confirm the new folder and follow the setup guide. Manually reading a file and running the CLI does not prove automatic loading.
 
-**Have your agent check compatibility.** Run `node agent.mjs capabilities --language en`. After an update, compare `clientVersion` (CLI) and `serverVersion` (running service, `null` if unknown) with the [changelog](CHANGELOG.md). `ready: true` confirms the local service supports the native director protocol, not that the models are ready. For `next: start`, get permission and run `node agent.mjs start` without opening a browser. For `next: restart`, the running service is incompatible. Wait for idle, get permission and restart only Bubu AI Avatar, not ComfyUI. Repeat the check.
+**Manual connection (optional).** Double-click **Connect-Agent.bat**. Verify the client and destination before approving writes. If the menu opens:
+
+- **1 · Web:** Show instructions for opening the editor.
+- **2 · Codex / 3 · Claude Code:** Install the Skill for that client.
+- **4 · Other agents:** Use the bundled instructions and CLI without changing the client.
+- **5 · Advanced MCP:** Merge the configuration manually only if needed.
+- **6 · WorkBuddy:** Install the Skill for WorkBuddy.
+- **7 · Portable Skill:** Remember this app folder without copying the Skill.
+
+Choose 2, 3 or 6 only if you need this app to install the Skill for a specific client. Existing Skills and credentials are left intact. If an older Skill points to a previous folder, verify and back it up before making changes.
+
+**Have your agent check compatibility.** Run `node agent.mjs capabilities --language en`. After an update, compare `clientVersion` (CLI) and `serverVersion` (running service, `null` if unknown) with the [changelog](CHANGELOG.md). `ready: true` confirms the local service supports the native director protocol, not that the models are ready. For `next: start`, get permission and run `node agent.mjs start` without opening a browser. For `next: restart`, the running service is incompatible. If a different copy is running, return to its folder. For an update to the same copy, wait for idle, get permission and restart only Bubu AI Avatar, not ComfyUI. Repeat the check.
 
 **Ask for a plan.** Use `node agent.mjs doctor --language en` to check the connection and queue. Try: “Check Bubu AI Avatar and suggest a template for my materials. Do not generate anything yet.” Follow the [creative handoff](SCENE-TIMELINE.md), check the draft, permissions, narration and rehearsal, then preflight before rendering.
 

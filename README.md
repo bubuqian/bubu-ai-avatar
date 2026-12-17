@@ -1,39 +1,37 @@
 # Bubu AI Avatar · 本地数字人视频生成
 
-[English](README.en.md) · [Agent 安装](INSTALL.md) · [手动安装](FIRST-RUN.md) · [系统要求](SYSTEM-REQUIREMENTS.md) · [使用指南](START.md) · [v1.0.0-rc.10](CHANGELOG.md)
+[English](README.en.md) · [Agent 安装](INSTALL.md) · [手动安装](FIRST-RUN.md#手动安装) · [系统要求](SYSTEM-REQUIREMENTS.md) · [使用指南](START.md) · [v1.0.0-rc.12](CHANGELOG.md)
 
 用自己的形象和声音，把讲稿、PPT 或一个选题做成视频。**在 Windows 本机生成数字人，无需付费云视频 API 或视频额度。**
 
 ## 安装
 
-**推荐：复制下面这段话，发给能在你电脑上执行命令的 AI 助手（Agent）。**
+**推荐：把下面一句话发给能从 GitHub 安装 Skill、执行本机命令的可信助手。**
 
 ```text
-请在 Windows 上帮我安装 Bubu AI Avatar。只从以下官方仓库下载：
-https://github.com/bubuqian/bubu-ai-avatar
-核对仓库名称、作者和已有访问权限。优先选官方 Release 的 Windows Share 包，
-没有就用默认分支 ZIP。仓库不可用时停下，不要换源。
-核对下载来源和解压路径，解压到新的可写目录，不覆盖现有文件。
-读根目录 INSTALL.md，先只读检查，复用已有环境和 ComfyUI。
-逐项说明缺什么、来源、下载量、安装位置和影响；每项经我同意后再安装和复检。
-请直接接入当前助手。保存设置、启动服务、安装本助手的 Skill 前分别问我。
-不要读取私人素材或生成视频。请告诉我安装目录。
+从 https://github.com/bubuqian/bubu-ai-avatar 安装 skills/avatar-studio 这个 Skill，按它的指引接入本机，已有环境优先复用，改动前问我。
 ```
 
-**已经解压？** 把程序目录交给助手，直接发：「读这个目录下的 INSTALL.md，先只读检查，逐项征得我同意后再安装、配置并启动。不要读取私人素材或生成视频。请告诉我安装目录。」
+[Skill](skills/avatar-studio/SKILL.md) 负责引导安装、调用本机应用。它先找已有安装，缺什么再问你。装好 Skill 不代表已安装应用或模型。
+
+**已有本机应用，或不支持 GitHub 直装？** 导入完整的 `skills/avatar-studio` 文件夹，或发行版附带的 `Bubu-AI-Avatar-Skill.zip`（如有）。WorkBuddy 不支持直装时可改用本地导入。
+
+**没有本机命令权限？** 请助手停下，按[手动安装](FIRST-RUN.md#手动安装)继续。已有程序就用原目录。首次下载选[官方 Windows Share 发行包](https://github.com/bubuqian/bubu-ai-avatar/releases)，没有再用 [main ZIP](https://github.com/bubuqian/bubu-ai-avatar/archive/refs/heads/main.zip)。能打开网页不代表下载成功；拿到有效 ZIP 后才解压到新目录，不换镜像或建空目录。
 
 ### 安装后，给你的 Agent 第一条创作指令
 
-直接告诉刚才的助手你想做什么。例如：
+**先确认接入。** 安装完成不代表已加载。在同一个助手里**新开对话**，发：「用 Bubu AI Avatar 的 Skill 只读检查，告诉我加载的 Skill 路径、应用目录和连接状态。不要启动服务或生成视频。」如果已有另一份应用在运行，回到它的原目录，不要改端口。
+
+**再提创作需求。** 连得上不代表能出片。只为这次要做的内容补齐缺项，每项先征得你同意。
 
 ```text
 用 Bubu AI Avatar 做一期 60 秒的知识讲解：为什么电影院的大杯爆米花显得划算？
 用假设价格和 Folio 杂志拼贴风。先给我看讲稿和分镜，暂不生成。
 ```
 
-**不需要记命令。** 推荐用随包 Skill + 本应用的 CLI。Codex 或 Claude Code 经你同意安装 Skill 后，新开对话即可按名称调用。其他能执行本机命令的助手可以直接读[随包说明](skills/avatar-studio/SKILL.md)；如果新对话找不到应用，再提供安装目录即可。无需打开网页、配置第二个大模型或注册 MCP。
+**推荐 Skill + CLI。** 没有 Skill 安装功能的助手也能读[随包说明](skills/avatar-studio/SKILL.md)，直接调用本机应用。无需再配一个大模型或注册 MCP。
 
-**手动安装：** 从仓库选 **Code → Download ZIP**，完整解压。在程序目录依次运行 `Setup-Bubu-AI-Avatar.bat` 和 `Start-Bubu-AI-Avatar.bat`。只试编辑器可跳过模型，打开「项目库 → 3 步试做」。
+**手动安装：** 解压后运行 `Setup-Bubu-AI-Avatar.bat`。已装通用 Skill，可在 `Connect-Agent.bat` 选 **7** 记住应用目录；需要代装指定客户端的 Skill 时再选相应备用项（WorkBuddy 选 **6**）。只试网页可跳过模型，运行 `Start-Bubu-AI-Avatar.bat`，打开「项目库 → 3 步试做」。
 
 ![Bubu AI Avatar 导出的数字人讲解画面](docs/presenter-zh.jpg)
 
@@ -86,7 +84,7 @@ https://github.com/bubuqian/bubu-ai-avatar
 
 把原照中的人物放进自己的背景，或选 [6 个内置机位](SYSTEM-REQUIREMENTS.md#backdrops)：书房、科技棚、新闻演播室、办公桌、阅读书桌、带悬臂麦克风的创作者电脑桌。
 
-原照抠图或透明 PNG 与内置或上传的实景背景合成时，应用会自动清理杂边，轻微柔化人物轮廓，并在边缘融入少量环境光。这一步不重画脸，无需额外安装软件或模型。绿幕、素色背景和已采用的定妆照不受影响。
+原照抠图或透明 PNG 与内置或上传的实景背景合成时，应用会自动清理杂边，轻微柔化人物轮廓，并在边缘融入少量环境光。这一步不重画脸，无需额外安装软件或模型。绿幕和素色背景不做这一步。直接导入或复用成品定妆照，不会重新融合边缘。想应用融合，请用原照和实景背景重新合成、验收后再生成。
 
 ![从原照制作定妆照，选择内置背景和桌前机位](docs/backdrops-zh.png)
 

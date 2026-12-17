@@ -1,5 +1,17 @@
 # Bubu AI Avatar · 更新日志 / Changelog
 
+## v1.0.0-rc.12 · 2026-12-17
+
+- 通用 Skill 可单独从 GitHub 安装或导入。使用当前助手自己的安装方式，不需要为每种客户端单独适配。先找本机程序，确认后记住路径；切换需确认并备份。原来的专用安装、直接 CLI 和 MCP 仍可用。
+- Import the standalone Skill with your agent’s own installer. Locate the app first, remember its folder with consent, and back up the record before an approved switch. Existing client-specific installers, direct CLI and MCP remain available.
+
+## v1.0.0-rc.11 · 2026-12-17
+
+- 新增 WorkBuddy 的 Skill + CLI 接入。先核对程序文件和运行目录，再决定是否保存配置、启动或写入 Skill。手动向导遇到其他目录的服务也会停下。已安装的版本不会自动替换。
+- 中英文安装说明区分「网页可读」「文件已解压」「服务已连接」「助手实际调用」「已验证出片」，并说明原照合成和导入旧定妆照的区别。
+- WorkBuddy now has an explicit Skill + CLI route. Check files and service identity before proposing changes. The interactive wizard also stops if another installation is running. Existing installations are not silently replaced.
+- Both guides separate reading a page, extracting files, connecting, verifying actual agent use and rendering. They also distinguish a new composite from importing a finished portrait.
+
 ## v1.0.0-rc.10 · 2026-12-17
 
 - 推荐用当前 Agent 的 Skill 和本应用的 CLI。安装时识别当前 Codex 或 Claude Code 会话，经确认后只为它安装；无法判断时可直接用随包 Skill，不改客户端。MCP 保留为高级选项，不再阻塞普通接入。

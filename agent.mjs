@@ -97,7 +97,7 @@ async function execute(cmd,input){
  if(cmd==='doctor'){
    const health=running?await ctx.api('health'):null;
    const next=!running?'start':!health.online?'check-comfy':health.active||!health.idle?'wait':'guide';
-   return {running,next,health,queueReady:next==='guide',author:'bubuqian',
+   return {running,next,health,queueReady:next==='guide',author:'bubuqian',clientVersion:RELEASE_VERSION,serverVersion:ctx.serverVersion(),
      note:lang==='zh'?'仅检查连接和队列；具体依赖见首次配置，提交前请运行 report。':'Connection and queue only. Check dependencies during setup, then run report before rendering.'};
  }
  if(!running)throw Error(lang==='zh'?'布布 AI 数字人未启动。启动命令：node agent.mjs start':'Bubu AI Avatar is not running. Run: node agent.mjs start');

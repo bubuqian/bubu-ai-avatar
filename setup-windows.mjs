@@ -305,6 +305,17 @@ async function setup(opts,vars){
   }
   const interactive=!opts.checkonly&&!opts.savedetected&&process.stdin.isTTY;
   if(!opts.checkonly&&!opts.savedetected&&!interactive)throw Error(S('interactive'));
+  // Avoid configuring a second copy. Read-only probes and the launcher have separate paths.
+  if(interactive){
+    const {client}=await import('./agent-client.mjs');
+    const studio=client(setupLanguage());
+    try{await studio.identity();}
+    catch{
+      throw Error(studio.lang==='en'
+        ?`Cannot confirm ${studio.base} belongs to this folder. Nothing installed or saved. If Bubu AI Avatar is running, use its original installation folder. For a read-only check, run Setup-Bubu-AI-Avatar.bat -CheckOnly.`
+        :`无法确认 ${studio.base} 属于本目录，未补装组件或保存配置。如已运行布布 AI 数字人，请回到该应用的原安装目录。仅检查环境可运行 Setup-Bubu-AI-Avatar.bat -CheckOnly。`);
+    }
+  }
   const rl=interactive?createInterface({input:process.stdin,output:process.stdout}):null;
   const notify=line=>{if(!opts.checkonly)console.log(line);};
   const yes=async prompt=>rl&&/^(y|yes|是)$/iu.test((await rl.question(prompt+(setupLanguage()==='en'?' [y/N] ':' [是/y，否/N] '))).trim());

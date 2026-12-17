@@ -73,7 +73,7 @@ export const topics={
   setup:[
     ['环境、AI 与任务排查','Setup, AI and jobs'],
     ['在 Windows 上用 H3 本地生成数字人视频，需要能运行 H3 的 NVIDIA 显卡。打开编辑器、整理讲稿或查看项目不需要这块显卡。','Generating avatar videos locally on Windows requires an NVIDIA GPU that can run H3. You do not need that GPU to open the editor, work on a script or browse projects.'],
-    ['先运行 Setup-Bubu-AI-Avatar.bat。兼容性检查能发现缺少的节点或模型，实际能否生成还要用短片验证。','Run Setup-Bubu-AI-Avatar.bat first. Compatibility checks can flag missing nodes or models; confirm real rendering with a short clip.'],
+    ['在「连接我的 Agent」里复制提示词，让助手用通用 Skill 检查环境。手动配置可运行 Setup-Bubu-AI-Avatar.bat。检查能发现缺少的节点或模型，能否出片还要用短片验证。','Copy the prompt under Connect my agent to have the Skill check your setup. For manual setup, run Setup-Bubu-AI-Avatar.bat. Checks can flag missing nodes or models; verify rendering with a short clip.'],
     ['ComfyUI 离线时，启动已配置的实例；队列忙时等待当前任务结束。先查历史任务再决定是否重试。','If ComfyUI is offline, start the configured instance. If busy, wait for the active job. Check History before retrying.'],
     ['通用设置里的 AI 供网页编排和创作动画使用。选本机 Codex CLI，或填服务地址和必要的令牌，选模型后测试连接。令牌只在当前页面有效。','AI in Settings powers planning and animation design in the editor. Choose local Codex CLI, or enter an API endpoint and any required token. Select a model and test. Tokens last only for the current page.'],
     ['用自己的 Agent 直接调用本程序，不必先在网页配 AI。接入方法见「连接我的 Agent」。','Using your own agent directly? You can skip AI setup in the browser. See “Connect my agent”.'],
@@ -81,17 +81,18 @@ export const topics={
   ],
   agent:[
     ['连接我的 Agent','Connect my agent'],
-    ['在当前 Agent 中打开含 INSTALL.md 的程序目录，把下面的提示词发给它即可。Agent 需要能执行本机命令。复制不会执行命令。','Open the app folder containing INSTALL.md in your current agent and paste the prompt below. Your agent needs local shell access. Copying runs no commands.'],
+    ['把下方提示词发给能执行本机命令的助手。它会按通用 Skill 的指引找到本机应用，不用你选客户端。','Send the prompt below to an agent with local command access. The portable Skill guides it to the app on this PC. No need to choose a client.'],
     ['直连时，Agent 和网页各用自己的模型和设置，不必为 Agent 在网页另配模型。两边共用项目和生成队列，请勿同时修改同一项目。Agent 可能联网并收费，请先核对可分享的资料。','Your agent and the editor use separate models and settings. No second model is needed for direct agent use. They share projects and the render queue. Avoid simultaneous edits. Check what your agent may send online and what it charges.']
   ]
 };
 
 // These are instructions for an external agent, never executable input.
 // Keep prompts independent of the current user's local paths, settings and projects.
+const repository='https://github.com/bubuqian/bubu-ai-avatar';
 export const agentMethods={
-  auto:{
-    name:['当前 Agent','Current agent'],
-    hint:['推荐用 Skill + 本应用的 CLI。经你同意后为当前 Agent 安装 Skill，无需选择客户端。无法识别或不支持安装时，直接读取随包的 Skill。','Recommended: Skill + the app’s CLI. Your current agent can install its Skill with your approval. No client selection is needed. If detection or installation is unsupported, use the bundled Skill directly.']
+  portable:{
+    name:['通用 Skill','Portable Skill'],
+    hint:['已有 Skill 就复用。若助手不支持从 GitHub 安装，可导入完整的 Skill 包，或用下方手动接入方式。','Reuse an existing Skill. If your agent can’t install from GitHub, import the full Skill package or use manual setup below.']
   },
   cli:{
     name:['通用 CLI','Generic CLI'],
@@ -100,6 +101,7 @@ export const agentMethods={
   },
   codex:{name:['Codex','Codex'],choice:2},
   claude:{name:['Claude Code','Claude Code'],choice:3},
+  workbuddy:{name:['WorkBuddy','WorkBuddy'],choice:6},
   mcp:{
     name:['MCP','MCP'],
     hint:['高级选项，仅在需要 MCP 时使用。为支持本机 stdio 的客户端手动合并配置；握手通过不代表已注册或能出片。','Optional advanced integration for local stdio clients. Merge the configuration manually. A handshake does not verify client registration or rendering.'],
@@ -107,28 +109,39 @@ export const agentMethods={
   }
 };
 
+export function agentPreflight(target,language){
+  return `node install.mjs --check --for ${target==='mcp'?'cli':target} --language ${language}`;
+}
+
 export function agentPrompt(firstRun,target,language){
   const tr=(zh,en)=>language==='en'?en:zh;
-  if(target==='auto'){
-    const goal=firstRun?
-      tr('请按当前目录的 INSTALL.md 安装 Bubu AI Avatar。先只读检查，说明缺项和影响，每项经我同意再安装。','Set up Bubu AI Avatar using INSTALL.md in this folder. Start with read-only checks, explain missing items and their impact, and get approval for each installation.'):
-      tr('请按当前目录的 INSTALL.md 连接已安装的 Bubu AI Avatar。不重装、不下载依赖、不改现有配置。','Connect to my existing Bubu AI Avatar installation using INSTALL.md in this folder. Do not reinstall, download dependencies or change existing settings.');
-    return goal+tr('直接接入当前 Agent，优先复用已有 Skill，不能安装时读随包版本。写入或启动前先问我。只验证连接，不改 ComfyUI、不上传资料、不建项目、不生成。',
-      ' Connect this agent. Reuse an existing Skill or read the bundled one if installation is unavailable. Ask before writing files or starting services. Verify the connection only. Do not modify ComfyUI, upload data, create a project or render anything.');
-  }
   const method=agentMethods[target],name=tr(...method.name);
+  if(target==='portable'){
+    const skill=tr(
+      `请复用已有的 Bubu AI Avatar Skill。若没有，先问我，再用你的技能管理工具从 ${repository} 安装整个 skills/avatar-studio 目录。`,
+      `Reuse the Bubu AI Avatar Skill if installed. Otherwise ask me, then use your skill manager to install the entire skills/avatar-studio folder from ${repository}.`);
+    const setup=firstRun?
+      tr('按 Skill 指引先只读检查，优先复用本机环境，缺项逐个问我再装。',
+         'Follow the Skill. Inspect first, reuse the local setup and ask before installing each missing component.'):
+      tr('按 Skill 指引只读查找已有应用，找不到就问我，不重装应用或下载依赖。',
+         'Follow the Skill to locate my existing app. Check read-only and ask if missing. No app reinstall or dependency downloads.');
+    return [skill,setup,tr('写入或启动前分别问我。接入后验证连接，先不读素材、不生成。',
+      'Ask before each write or launch. Connect and verify. No media access or rendering.')].join(language==='en'?' ':'');
+  }
   const request=firstRun?
-    tr('请按照当前目录的 INSTALL.md 首次配置布布 AI 数字人。先只读检查，列出可复用项和缺项。逐项说明用途、来源、大小和影响，每项经我同意后再安装并复检。保存配置和启动前先问我，启动后运行 node agent.mjs doctor --language zh 验证。',
-       'Set up Bubu AI Avatar using INSTALL.md in this folder. Start with read-only checks. List reusable and missing components. Explain purpose, source, size and impact, wait for approval for each installation and recheck it. Ask before saving settings or starting the app. Verify with node agent.mjs doctor --language en.'):
-    tr('请阅读当前目录的 INSTALL.md，只连接已安装的布布 AI 数字人。不重装、不下载依赖、不改现有配置。先运行 node agent.mjs doctor --language zh 检查；若服务未启动，先问我再启动。缺项或目录不对就停下说明。',
-       'Use INSTALL.md in this folder to connect to my existing Bubu AI Avatar installation only. Do not reinstall, download dependencies or change existing settings. Run node agent.mjs doctor --language en first. Ask before starting a stopped service. Stop and report any missing requirements or folder mismatch.');
+    tr('请按本机 INSTALL.md 配置 Bubu AI Avatar。','Set up Bubu AI Avatar using the local INSTALL.md.'):
+    tr('请按本机 INSTALL.md 连接已安装的 Bubu AI Avatar。不重装、不下载依赖、不改现有配置。','Connect to my existing Bubu AI Avatar using the local INSTALL.md. Do not reinstall, download dependencies or change existing settings.');
+  const check=tr('先确认能执行本机命令，再只读检查并优先复用原安装。只能看网页或目录不符就停下说明。',
+     'Confirm local shell access, then run read-only checks and reuse the existing installation. Stop and explain if you only have web access or the folder is wrong.');
+  const consent=(firstRun?tr('逐项说明缺项和影响，每项经我同意再安装并复检。','Explain missing components and their impact. Get approval for each before installing and rechecking it. '):'')+
+    tr('写入或启动前分别问我。','Ask separately before writing files or starting services.');
+  const limits=tr('不改 ComfyUI、不上传资料、不建项目、不生成。分别报告连接和 Skill 加载状态，未验证就注明未验证。',
+    'Do not change ComfyUI, upload data, create a project or render anything. Report connection and Skill loading separately. Mark unverified steps as such.');
   const methodStep=method.choice?
-    tr(`为 ${name} 检查 avatar-studio Skill。先复用已有版本；需要写入个人 Skill 时单独问我，不覆盖。告诉我如何在新对话验证。`,
-       `Check the avatar-studio Skill for ${name}. Reuse it if present. Ask separately before writing a personal Skill and never overwrite it. Explain how to verify it in a new chat.`):
+    tr(`为 ${name} 运行只读预检：${agentPreflight(target,language)}。复用现有 Skill；写入个人 Skill 前单独问我，不覆盖。说明怎样在新对话验证。`,
+       `Run the read-only check for ${name}: ${agentPreflight(target,language)}. Reuse the existing Skill. Ask separately before writing a personal Skill and never overwrite it. Explain how to verify it in a new chat.`):
     tr(...method.prompt);
-  return [request,methodStep,
-    tr('接入后只读运行 node agent.mjs capabilities --language zh。默认由你自己编排和创作动画，无需额外配置 Codex CLI 或 API。',
-       'After connecting, run node agent.mjs capabilities --language en for a read-only check. Plan and author animations yourself by default. No separate Codex CLI or API setup is required.'),
-    tr('不改动 ComfyUI，不上传本机资料，不建项目、不生成。最后报告连接结果和待办事项。',
-       'Do not change ComfyUI, upload local data, create a project or render anything. Report the connection status and next steps.')].join('\n');
+  return [request,check,methodStep,consent,
+    tr('接入后运行 node agent.mjs doctor --language zh 和 node agent.mjs capabilities --language zh 验证。',
+       'After connecting, verify with node agent.mjs doctor --language en and node agent.mjs capabilities --language en.'),limits].join('\n');
 }

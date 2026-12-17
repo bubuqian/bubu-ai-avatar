@@ -33,27 +33,42 @@ test('both languages distinguish manual editing, optional web AI and direct agen
 });
 
 test('agent prompts distinguish setup from connection, ask for consent and never include machine details',()=>{
-  assert.deepEqual(Object.keys(agentMethods),['auto','cli','codex','claude','mcp']);
+  assert.deepEqual(Object.keys(agentMethods),['portable','cli','codex','claude','workbuddy','mcp']);
+  assert.deepEqual(['codex','claude','workbuddy'].map(id=>agentMethods[id].choice),[2,3,6]);
   for(const lang of ['zh','en'])for(const target of Object.keys(agentMethods)){
     const setup=agentPrompt(true,target,lang),connect=agentPrompt(false,target,lang);
-    assert.match(setup,/先只读检查|read-only checks/u);
+    if(target==='portable'){
+      assert.match(setup,/只读检查.*优先复用.*逐个问我|Inspect first.*reuse the local setup.*ask before installing each/u);
+      assert.match(connect,/只读查找已有应用.*找不到就问我.*不重装应用|locate my existing app.*read-only.*ask if missing.*No app reinstall/u);
+      for(const text of [setup,connect]){
+        assert.equal(/\p{Script=Han}/u.test(text),lang==='zh');
+        assert.match(text,/复用已有.*技能管理工具.*整个 skills\/avatar-studio|Reuse.*skill manager.*entire skills\/avatar-studio/u);
+        assert.match(text,/写入或启动前分别问我|Ask before each write or launch/u);
+        assert.match(text,/接入后验证连接|Connect and verify/u);
+        assert.match(text,/不读素材、不生成|No media access or rendering/u);
+        const repo='https://github.com/bubuqian/bubu-ai-avatar';
+        assert(text.includes(repo));
+        assert.doesNotMatch(text.replace(repo,''),/--yes|[A-Z]:[\\/]|https?:\/\/|api[_-]?key|127\.0\.0\.1|sk-|\.mjs|MCP|Claude|Codex|WorkBuddy/iu);
+      }
+      continue;
+    }
     assert.match(setup,/每项经我同意|approval for each/u);
     assert.match(connect,/不重装、不下载|Do not reinstall, download/u);
-    if(target!=='auto')assert(connect.includes('node agent.mjs doctor --language '+lang));
+    assert(connect.includes('node agent.mjs doctor --language '+lang));
     for(const text of [setup,connect]){
       assert(text.includes('INSTALL.md'));assert.equal(/\p{Script=Han}/u.test(text),lang==='zh');
+      assert.match(text,/执行本机命令.*只读检查.*复用原安装|local shell access.*read-only checks.*reuse the existing installation/u);
+      assert.match(text,/只能看网页.*停下说明|Stop and explain.*web access/u);
+      assert.match(text,/写入或启动前分别问我|Ask separately before writing files or starting services/u);
+      assert.match(text,/不改 ComfyUI|Do not change ComfyUI/u);
+      assert.match(text,/连接和 Skill 加载状态.*未验证|connection and Skill loading separately.*unverified/u);
       assert.match(text,/不建项目、不生成|create a project or render anything/u);
       assert.doesNotMatch(text,/--yes|[A-Z]:[\\/]|https?:\/\/|api[_-]?key|127\.0\.0\.1|sk-/iu);
-      if(target==='auto'){
-        assert.match(text,/当前 Agent|this agent/u);
-        assert.match(text,/随包版本|bundled one/u);
-        assert.match(text,/写入或启动前先问我|Ask before writing files or starting services/u);
-        assert.doesNotMatch(text,/\.mjs|MCP|Claude|Codex/iu);
-      }
       if(target==='cli')assert(text.includes('node agent.mjs help --language '+lang));
       if(target==='mcp')assert(text.includes('node connect-agent.mjs --check')&&text.includes('--config'));
-      if(target==='codex'||target==='claude'){
-        assert(text.includes(target==='codex'?'Codex':'Claude Code'));
+      if(agentMethods[target].choice){
+        assert(text.includes(agentMethods[target].name[0]));
+        assert(text.includes('node install.mjs --check --for '+target+' --language '+lang));
         assert.match(text,/单独问我|Ask separately/u);
         assert.match(text,/不覆盖|never overwrite/u);
       }
@@ -108,7 +123,7 @@ test('help and creator: bilingual, local, actionable, no accidental media access
     const hasScope=await page.$eval(root+'-scope',el=>el.textContent);
     assert.match(hasScope,lang==='zh'?/各用自己的模型.*共用项目/u:/separate models.*share projects/u);
     assert.equal(await page.$eval(stage+' [aria-pressed=true]',el=>el.dataset.stage),'connect');
-    assert.equal(await page.$eval(method+' [aria-pressed=true]',el=>el.dataset.target),'auto');
+    assert.equal(await page.$eval(method+' [aria-pressed=true]',el=>el.dataset.target),'portable');
     const posts=requests.length;
     const verifyCopy=async (selector,value)=>{
       const before=await page.evaluate(()=>window.testClipboard.length);
@@ -121,9 +136,10 @@ test('help and creator: bilingual, local, actionable, no accidental media access
       assert.equal(await page.$eval(manual,el=>el.open),false);
       assert.equal(await page.$eval(method,el=>el.checkVisibility()),false);
       const visible=await page.$eval(root,el=>el.innerText);
-      assert.match(visible,/Skill \+/u);
+      assert.match(visible,/通用 Skill|portable Skill/u);
+      assert.match(visible,/复制 Skill 不代表已加载或能出片|Copying a Skill does not verify loading or rendering/u);
       assert.doesNotMatch(visible,/MCP|\.mjs|Claude|Codex/iu);
-      const current=agentPrompt(flow==='install','auto',lang);
+      const current=agentPrompt(flow==='install','portable',lang);
       assert.equal(await page.$eval(primary+' p',el=>el.textContent),current);
       const creation=await page.$eval(example+' p',el=>el.textContent);
       assert.match(creation,/Bubu AI Avatar.*60.*(?:不要生成|Don’t render)/u);
@@ -137,7 +153,7 @@ test('help and creator: bilingual, local, actionable, no accidental media access
       for(const [id,m] of Object.entries(agentMethods)){
         await click(method+' [data-target='+id+']');
         assert.equal(await page.$$eval(method+' [aria-pressed=true]',els=>els.length),1);
-        const ask=id==='auto'?primary:advanced;
+        const ask=id==='portable'?primary:advanced;
         const expected=agentPrompt(flow==='install',id,lang);
         assert.equal(await page.$eval(ask+' p',el=>el.textContent),expected);
         assert.equal(await page.$eval(primary+' p',el=>el.textContent),current);
@@ -149,8 +165,17 @@ test('help and creator: bilingual, local, actionable, no accidental media access
         assert(instructions.includes('Connect-Agent.bat'));
         assert.equal(instructions.includes('Setup-Bubu-AI-Avatar.bat'),flow==='install');
         assert.equal(commands.includes('.\\studio.cmd setup'),flow==='install');
-        assert.equal(commands.includes('node install.mjs --check --language '+lang),flow==='install');
-        assert.deepEqual(commands.filter(c=>c.includes('--yes')),flow==='install'||m.choice||id==='auto'?['node install.mjs '+id+' --yes --language '+lang]:[]);
+        const check='node install.mjs --check --for '+(id==='mcp'?'cli':id)+' --language '+lang;
+        assert.equal(commands[0],check);
+        assert.deepEqual(commands.filter(c=>c.includes('--for')),[check]);
+        if(m.choice)assert(instructions.includes(m.choice+(lang==='zh'?'（':' (')+m.name[0]+' Skill'));
+        if(id==='portable'){
+          assert(instructions.includes('scripts/locate.mjs'));
+          assert(instructions.includes('%LOCALAPPDATA%\\Bubu-AI-Avatar\\app.json'));
+          assert.match(instructions,/选 7 .*不会安装 Skill|choose 7 .*does not install the Skill/u);
+          assert.match(instructions,/可在支持上传的客户端（如 WorkBuddy）导入|import the full Skill package.*such as WorkBuddy/u);
+        }
+        assert.deepEqual(commands.filter(c=>c.includes('--yes')),flow==='install'||m.choice||id==='portable'?['node install.mjs '+id+' --yes --language '+lang]:[]);
         assert.equal(commands.includes('node connect-agent.mjs --check'),id==='mcp');
         assert.equal(commands.includes('node connect-agent.mjs --config'),id==='mcp');
         for(const name of ['help','doctor','start','capabilities'])assert(commands.includes('node agent.mjs '+name+' --language '+lang));
@@ -163,7 +188,7 @@ test('help and creator: bilingual, local, actionable, no accidental media access
     await page.evaluate(()=>window.denyCopy=true);
     await click(primary+' button');
     assert.equal(await page.$eval(primary+' button',el=>el.textContent),lang==='zh'?'请手动复制':'Copy manually');
-    assert.equal(await page.evaluate(()=>window.getSelection().toString()),agentPrompt(true,'auto',lang));
+    assert.equal(await page.evaluate(()=>window.getSelection().toString()),agentPrompt(true,'portable',lang));
     assert.equal(requests.length,posts);
     await page.evaluate(()=>{delete navigator.clipboard;delete window.denyCopy;delete window.testClipboard;});
   };

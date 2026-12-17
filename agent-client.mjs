@@ -40,9 +40,11 @@ export function client(lang='en'){
    serverVersion=null;
    let info;
    try{info=await api('agent/identity',undefined,{},2400)}
-   catch(e){if(e.cause?.code==='ECONNREFUSED')return false;throw Error(tr('无法验证当前端口，未发送素材。','Cannot verify this port. No files sent.'))}
-   if(info.protocol!==1||info.instance!==sha(home+'\n'+root)||info.profile!==PROFILE.id)
-     throw Error(tr('该端口被另一个布布 AI 数字人实例占用。请核对安装目录。','Another workspace is using this port. Use its installation directory.'));
+   catch(e){if(e.cause?.code==='ECONNREFUSED')return false;}
+   if(info?.protocol!==1||typeof info.instance!=='string'||typeof info.profile!=='string')
+     throw Object.assign(Error(tr('无法验证当前端口，未发送素材。','Cannot verify this port. No files sent.')),{errorId:'unverified-port'});
+   if(info.instance!==sha(home+'\n'+root)||info.profile!==PROFILE.id)
+     throw Object.assign(Error(tr('当前服务来自另一套安装或数据目录。请核对原目录。','Another workspace is using this port. Use its installation directory.')),{errorId:'other-workspace'});
    nativeVersion=info.nativeDirector||0;
    visualTemplates=info.visualTemplates===1?1:0;
    themePackaging=info.themePackaging===1?1:0;

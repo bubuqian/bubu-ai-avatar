@@ -1,32 +1,28 @@
 # Bubu AI Avatar · Local AI avatar video generator
 
-[中文](README.md) · [Agent setup](INSTALL.md) · [Manual setup](FIRST-RUN.en.md) · [System requirements](SYSTEM-REQUIREMENTS.md) · [User guide](START.md) · [v1.0.0-rc.10](CHANGELOG.md)
+[中文](README.md) · [Agent setup](INSTALL.md#english) · [Manual setup](FIRST-RUN.en.md#manual-setup) · [System requirements](SYSTEM-REQUIREMENTS.md#english) · [User guide](START.md#english) · [v1.0.0-rc.12](CHANGELOG.md)
 
 Turn a script, slide deck or idea into a video with your face and voice. **Generate avatar footage on your Windows PC without paying for a cloud video API or video credits.**
 
 ## Setup
 
-**Recommended: copy this message to an AI agent that can run commands on your PC.**
+**Recommended: send one request to a trusted agent that runs local commands and can install Skills from GitHub.**
 
 ```text
-Help me install Bubu AI Avatar on Windows. Use only this repository:
-https://github.com/bubuqian/bubu-ai-avatar
-Verify the owner, project name and your access. Prefer the official Windows
-Share release, or use the default branch ZIP. Stop if the repo is unavailable.
-Check the source and paths. Extract into a new writable folder; never overwrite.
-Read INSTALL.md at the app root. Check first without changes. Reuse existing
-components and ComfyUI. For each missing component,
-explain its purpose, source, size, location and impact. Ask before installing
-each one, then recheck. Connect this agent. Ask separately before saving settings,
-starting the app or installing the Skill for this agent. Do not read personal
-media or render videos. Tell me the installation path.
+Install the skills/avatar-studio Skill from https://github.com/bubuqian/bubu-ai-avatar and follow it to connect this PC. Reuse my setup and ask before making changes.
 ```
 
-**Already extracted?** Point your agent at the app folder: “Read INSTALL.md here. Start with read-only checks and ask before each install, configuration step or launch. Do not read personal media or render videos. Tell me the installation path.”
+The [Skill](skills/avatar-studio/SKILL.md) guides setup and calls the local app. It checks for an existing installation before proposing downloads. Installing the Skill alone does not install the app or models.
+
+**Already have the app, or no GitHub support?** Import the entire `skills/avatar-studio` folder, or `Bubu-AI-Avatar-Skill.zip` if offered with a release. In WorkBuddy, use local import if direct installation isn’t available.
+
+**No local shell access?** Stop and follow [manual setup](FIRST-RUN.en.md#manual-setup). Reuse your existing folder. For a first install, get the [official Windows Share release](https://github.com/bubuqian/bubu-ai-avatar/releases), or the [main ZIP](https://github.com/bubuqian/bubu-ai-avatar/archive/refs/heads/main.zip) if no release is available. Viewing the page doesn’t download the app. Extract a verified ZIP to a new folder. Don’t use mirrors or create an empty install folder.
 
 ### First video: send this to your agent after setup
 
-Tell the same agent what you want to make. For example:
+**Check the connection first.** Open a **new chat** in the same agent and ask: “Use the Bubu AI Avatar Skill for a read-only check. Report the loaded Skill path, app folder and connection status. Don’t start services or render anything.” Copying the Skill alone doesn’t prove the agent loaded it. If another copy is running, return to its folder instead of changing ports.
+
+**Then ask for a plan.** Install only the components your project needs, with approval for each. A connected agent doesn’t mean video generation has been tested.
 
 ```text
 Use Bubu AI Avatar to make a 60-second explainer: why does large popcorn at the movies
@@ -34,9 +30,9 @@ look like a deal? Use fictional prices and Folio’s magazine collage style.
 Show me the script and storyboard first. Don't generate media yet.
 ```
 
-**No commands to memorize.** We recommend the bundled Skill and the app's CLI. Once you approve Skill installation in Codex or Claude Code, start a new chat and ask for Bubu AI Avatar by name. Other agents with local shell access can read the [bundled instructions](skills/avatar-studio/SKILL.md) directly. Share the installation folder only if a new chat can't find the app. No browser UI, second model setup or MCP registration required.
+**Skill + CLI is enough.** Local agents can also read the [bundled instructions](skills/avatar-studio/SKILL.md) from the app folder and use the CLI directly. No second model or MCP registration is required.
 
-**Manual setup:** Choose **Code → Download ZIP** and extract the archive. Run `Setup-Bubu-AI-Avatar.bat`, then `Start-Bubu-AI-Avatar.bat`. To try the editor, skip the models and open **Projects → Guided sample**.
+**Manual setup:** After extraction, run `Setup-Bubu-AI-Avatar.bat`. To remember this folder for a portable Skill, choose **7** in `Connect-Agent.bat`. To install a client-specific copy instead, use the corresponding fallback (WorkBuddy: **6**). To try the editor without models, run `Start-Bubu-AI-Avatar.bat` and open **Projects → Guided sample**.
 
 ![Presenter composition exported from Bubu AI Avatar](docs/presenter-en.jpg)
 
@@ -87,7 +83,7 @@ Open the local app (default `http://127.0.0.1:8193/`) and choose **Projects → 
 
 Combine a photo cutout with your own scene or [six built-in backdrops](SYSTEM-REQUIREMENTS.md#backdrops-en): a study, tech studio, newsroom, office desk, reading desk or creator desk with a boom mic.
 
-When you combine a photo cutout or transparent PNG with a built-in or uploaded scene, the app automatically removes color fringes, gently softens the outline and blends a little ambient light into the edges. This step doesn’t redraw the face or require extra software or models. Green screens, solid backgrounds and approved portraits are unaffected.
+When you combine a photo cutout or transparent PNG with a built-in or uploaded scene, the app automatically removes color fringes, gently softens the outline and blends a little ambient light into the edges. This step doesn’t redraw the face or require extra software or models. Green screens and flat colors skip this step. Importing a finished portrait or reusing an approved one won’t reprocess its edges. To apply blending, make a new composite from the original and approve it before rendering.
 
 ![Creating a portrait from a source photo with built-in backdrops and desk setups](docs/backdrops-en.png)
 

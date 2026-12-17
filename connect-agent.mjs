@@ -3,12 +3,13 @@ import {spawn,spawnSync} from 'node:child_process';
 import {statSync} from 'node:fs';
 import {lstat,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
-import {delimiter,isAbsolute,join,resolve} from 'node:path';
+import {delimiter,dirname,isAbsolute,join,resolve} from 'node:path';
 import {createInterface} from 'node:readline/promises';
 import {fileURLToPath} from 'node:url';
 
 const root=import.meta.dirname;
 const packageName='avatar-studio';
+const clientNames={codex:'Codex',claude:'Claude Code',workbuddy:'WorkBuddy'};
 const header=t=>t('布布 AI 数字人  ·  作者 @bubuqian','Bubu AI Avatar  ·  by @bubuqian')+'  ·  https://github.com/bubuqian';
 const copy=lang=>(zh,en)=>lang==='en'?en:zh;
 const shellQuote=value=>"'"+value.replaceAll("'","''")+"'";
@@ -21,15 +22,17 @@ const fileState=async path=>{
   try{return await lstat(path);}catch(error){if(error.code==='ENOENT')return null;throw error;}
 };
 function profilePath(id,env){
-  const custom=id==='codex'?env.CODEX_HOME:env.CLAUDE_CONFIG_DIR;
-  const base=custom||join(env.USERPROFILE||homedir(),'.'+id);
+  if(!Object.hasOwn(clientNames,id))return null;
+  const custom=id==='codex'?env.CODEX_HOME:id==='claude'?env.CLAUDE_CONFIG_DIR:null;
+  const home=env.USERPROFILE||(id==='workbuddy'?null:homedir());
+  const base=custom||(home&&join(home,'.'+id));
   return localPath(base)?resolve(base):null;
 }
 function clientInfo(id,env){
   const profile=profilePath(id,env);
   const found=(env.PATH||'').split(delimiter).map(p=>p.replace(/^"|"$/gu,'')).filter(localPath)
     .some(dir=>['.exe','.cmd','.bat',''].some(suffix=>usable(join(dir,id+suffix))));
-  return {id,name:id==='codex'?'Codex':'Claude Code',found,profile,configured:!!profile&&usable(profile,true)};
+  return {id,name:clientNames[id],found,profile,configured:!!profile&&usable(profile,true)};
 }
 function launchInfo(dir){
   const file=join(dir,'agent.mjs');
@@ -116,59 +119,105 @@ export function checkMcp(dir=root,timeout=12000){
   });
 }
 
-async function installSkill({client,dir,t,ask,log,reuse=false}){
-  if(!client.profile)return log(t('配置目录必须是本机绝对路径。未安装。','The profile must use an absolute local path. Nothing installed.'));
-  const base=client.profile,skills=join(base,'skills'),dest=join(skills,packageName);
-  const source=join(dir,'skills',packageName);
-  // Keep copied instructions narrowly scoped. Do not copy user data or bundled scripts.
-  const [body,metadata]=await Promise.all([readFile(join(source,'SKILL.md'),'utf8'),readFile(join(source,'agents','openai.yaml'))]);
-  const cli=command(dir);
-  if(!body.includes('@@STUDIO_CLI@@')||/[\r\n\x60]/u.test(cli)||!usable(join(dir,'agent.mjs'))){
-    return log(t('安装目录或 Skill 模板不可用。请核对完整程序包及目录名。','Check the package, Skill template, and installation folder name.'));
+// Check ancestors in order: never inspect descendants through a link or junction.
+// The write path repeats this after consent before exclusively creating the Skill.
+async function regularParents(dest,create=false){
+  const parents=[];
+  for(let path=dirname(dest);path!==dirname(path);path=dirname(path))parents.unshift(path);
+  for(const path of parents){
+    const state=await fileState(path);
+    if(state){if(state.isSymbolicLink()||!state.isDirectory())return false;}
+    else if(create)await mkdir(path);
+    else break;
   }
-  log(t('仅为当前用户安装本项目的 Skill：','Install only this project’s Skill for the current user:'));
-  log(dest);
-  log('PowerShell: '+cli+' help');
-  const filled=body.replaceAll('@@STUDIO_CLI@@',()=>cli);
-  if(await fileState(dest)){
-    if(reuse){
-      const dirs=[base,skills,dest,join(dest,'agents')];
-      const files=[join(dest,'SKILL.md'),join(dest,'agents','openai.yaml')];
-      const states=await Promise.all([...dirs,...files].map(fileState));
-      if(states.every((s,i)=>s&&!s.isSymbolicLink()&&(i<dirs.length?s.isDirectory():s.isFile()))&&
-        states.at(-2).size===Buffer.byteLength(filled)&&states.at(-1).size===metadata.length&&
-        await readFile(files[0],'utf8')===filled&&(await readFile(files[1])).equals(metadata))return 'unchanged';
+  return true;
+}
+
+async function skillPlan({target,dir,env}){
+  const profile=profilePath(target,env);
+  const path=profile&&join(profile,'skills',packageName);
+  const invalid={path,status:'invalid'};
+  if(!path)return invalid;
+  try{
+    const source=join(dir,'skills',packageName),cli=command(dir);
+    const body=await readFile(join(source,'SKILL.md'),'utf8');
+    if(/[\r\n\x60]/u.test(cli)||!usable(join(dir,'agent.mjs')))return invalid;
+    // The client-specific fallback remains a pinned single-file guide. The
+    // GitHub Skill itself is portable; never edit or rewrite an imported copy.
+    const start=body.indexOf('<!-- portable-entry -->'),end=body.indexOf('<!-- /portable-entry -->');
+    if(start<0||end<=start)return invalid;
+    const workflow=await readFile(join(source,'references','production.md'),'utf8');
+    if(!workflow.trim())return invalid;
+    const pinned=[
+      'Use this approved local CLI prefix. For setup, read INSTALL.md in the app folder. Do not reinstall the Skill.',
+      '请用下方本机 CLI 前缀。配置时读应用目录的 INSTALL.md，不重复安装 Skill。无需为当前助手再配置模型或 MCP。',
+      '', '```powershell', cli+' help --language en', '```', '',
+      'Use existing MCP only when requested or necessary. Never resubmit a pending task via another transport.',
+      '如需改用已有 MCP，不重复提交任务。', '',workflow
+    ].join('\n');
+    const files=[['SKILL.md',body.slice(0,start)+pinned+body.slice(end+'<!-- /portable-entry -->'.length)]];
+    if(target!=='workbuddy'){
+      const metadata=join('agents','openai.yaml');
+      files.unshift([metadata,await readFile(join(source,metadata),'utf8')]);
     }
+    if(!await regularParents(path))return invalid;
+    const dest=await fileState(path);
+    if(!dest)return {path,status:'missing',files,cli};
+    if(dest.isSymbolicLink()||!dest.isDirectory())return invalid;
+    const conflict={path,status:'conflict'};
+    if(target!=='workbuddy'){
+      const agents=await fileState(join(path,'agents'));
+      if(!agents)return conflict;
+      if(agents.isSymbolicLink()||!agents.isDirectory())return invalid;
+    }
+    for(const [name,expected] of files){
+      const file=join(path,name),state=await fileState(file);
+      if(!state)return conflict;
+      if(state.isSymbolicLink()||!state.isFile())return invalid;
+      if(state.size>Buffer.byteLength(expected)*2||
+        (await readFile(file,'utf8')).replaceAll('\r\n','\n')!==expected.replaceAll('\r\n','\n'))return conflict;
+    }
+    return {path,status:'unchanged'};
+  }catch{return invalid;}
+}
+
+// Read-only preflight. Never expose either the template or existing user content.
+export async function inspectSkill({target,dir=root,env=process.env}){
+  const {path,status}=await skillPlan({target,dir,env});
+  return {path,status};
+}
+
+async function installSkill({target,env,dir,t,ask,log}){
+  const {path:dest,status,files,cli}=await skillPlan({target,dir,env});
+  if(!dest)return void log(t('配置目录必须是本机绝对路径。未安装。','The profile must use an absolute local path. Nothing installed.'));
+  if(status==='invalid')return void log(t('未安装。请检查程序包、路径权限和目录类型，不支持链接目录或文件。',
+    'Not installed. Check the package, permissions and directory types. Linked folders or files are not supported.'));
+  log(clientNames[target]+' · '+dest);
+  if(status==='unchanged')return 'unchanged';
+  if(status==='conflict'){
     log(t('目标已存在，未覆盖。如要更换，请先自行备份并移走该目录。','Destination already exists and was not overwritten. Back up and move it first to replace it.'));
     return;
   }
-  log(t('安装后该助手可读取使用说明。不会修改客户端配置、登录账户或提交任务。','The assistant can read the instructions. No client configuration changes, sign-in, or jobs.'));
+  log('PowerShell: '+cli+' help');
+  log(t('仅为当前用户写入本项目的 Skill。不会修改客户端配置、登录账户或提交任务。',
+    'Write this project’s Skill for the current user only. No client configuration changes, sign-in, or jobs.'));
   const answer=await ask(t('确认安装？[是/y，默认否] ','Install? [y/N] '));
-  if(!/^(是|yes|y)$/iu.test(answer.trim()))return log(t('已跳过。','Skipped.'));
-  for(const path of [base,skills]){
-    const state=await fileState(path);
-    if(state&&(!state.isDirectory()||state.isSymbolicLink())){
-      return log(t('安装路径不是普通目录，未继续。','The destination is not a regular directory. Stopped.'));
-    }
-    if(!state)await mkdir(path,{recursive:path===base});
-  }
+  if(!/^(是|yes|y)$/iu.test(answer.trim()))return void log(t('已跳过。','Skipped.'));
+  if(!await regularParents(dest,true))return void log(t('安装路径不是普通目录，未继续。','The destination is not a regular directory. Stopped.'));
   // Exclusive creation also protects against two installers racing after confirmation.
   await mkdir(dest);
-  await mkdir(join(dest,'agents'));
-  await writeFile(join(dest,'agents','openai.yaml'),metadata,{flag:'wx'});
-  await writeFile(join(dest,'SKILL.md'),filled,{flag:'wx'});
-  log(t('已安装。请重新打开客户端或新建对话。移动安装目录后需要重新连接。','Installed. Reopen the client or start a new chat. Reconnect if you move the installation folder.'));
-  return true;
+  if(target!=='workbuddy')await mkdir(join(dest,'agents'));
+  for(const [name,content] of files)await writeFile(join(dest,name),content,{flag:'wx'});
+  return 'installed';
 }
 
 // Called after the command-line installer validates consent and the CLI.
 export async function provisionSkill({target,approved,language='zh',dir=root,env=process.env}){
-  if(approved!==true||!['codex','claude'].includes(target))throw Error('Skill installation not authorized / 未指定已批准的客户端');
+  if(approved!==true||!Object.hasOwn(clientNames,target))throw Error('Skill installation not authorized / 未指定已批准的客户端');
   const messages=[];
-  const result=await installSkill({client:clientInfo(target,env),dir,t:copy(language),ask:async()=>'yes',
-    log:line=>messages.push(line),reuse:true});
+  const result=await installSkill({target,env,dir,t:copy(language),ask:async()=>'yes',log:line=>messages.push(line)});
   if(!result)throw Error(messages.at(-1));
-  return result===true?'installed':result;
+  return result;
 }
 
 export async function connectAgent({language='zh',rl,log=console.log,dir=root,env=process.env}){
@@ -178,7 +227,7 @@ export async function connectAgent({language='zh',rl,log=console.log,dir=root,en
   let pick;
   if(current.target!=='cli'){
     pick=current.target==='codex'?'2':'3';
-    log(t('当前助手：','Current agent: ')+clientInfo(current.target,env).name+' · Skill + CLI');
+    log(t('当前助手：','Current agent: ')+clientNames[current.target]+' · Skill + CLI');
   }else{
     log(t('可选接入方式（回车跳过，稍后可双击 Connect-Agent.bat）：',
       'Optional connections. Press Enter to skip or reopen Connect-Agent.bat later.'));
@@ -190,11 +239,29 @@ export async function connectAgent({language='zh',rl,log=console.log,dir=root,en
     }
     log(t('  4  其他 Agent · 随包 Skill + CLI，不修改客户端','  4  Other agent · bundled Skill + CLI, no client changes'));
     log(t('  5  高级选项 · MCP 自检和配置示例','  5  Advanced · MCP test and example configuration'));
-    pick=(await ask(t('选择 [1–5 / 回车跳过]：','Choose [1–5 / Enter to skip]: '))).trim();
+    log('  6  WorkBuddy Skill + CLI');
+    log(t('  7  通用 Skill · 仅记住应用目录（推荐已导入 Skill 的用户）','  7  Portable Skill · remember app folder only (recommended after import)'));
+    pick=(await ask(t('选择 [1–7 / 回车跳过]：','Choose [1–7 / Enter to skip]: '))).trim();
   }
   if(pick==='1')return log(t('双击 Start-Bubu-AI-Avatar.bat。点击左上角作者签名，可查看介绍和本地教程（如已提供）。',
     'Double-click Start-Bubu-AI-Avatar.bat. Click the signature at top left for credits and the local tutorial, if available.'));
-  if(!/^[2-5]$/u.test(pick))return log(t('已跳过。','Skipped.'));
+  if(!/^[2-7]$/u.test(pick))return log(t('已跳过。','Skipped.'));
+  if(pick==='7'){
+    const {inspectLocation,rememberLocation}=await import('./app-location.mjs');
+    const expected=await inspectLocation(dir,env);
+    if(expected.status==='invalid')return log(t('目录记录无法验证，未更改。','Location record cannot be verified. Nothing changed.'));
+    log(t('本机应用目录：','App folder: ')+dir);
+    log(t('当前用户的路径记录：','User location record: ')+expected.path);
+    if(expected.status==='unchanged')return log(t('已经记住该目录，无需更改。','Already remembered. Nothing to change.'));
+    const replace=expected.status!=='missing';
+    if(replace)log(t('原目录：','Previous folder: ')+expected.directory);
+    log(t('只保存应用目录，不安装 Skill、不启动服务。','Remember the folder only. No Skill installation or service start.'));
+    const question=replace?t('备份原记录并切换到新目录？','Back up the old record and switch folders?'):t('记住该目录？','Remember this folder?');
+    if(!/^(是|yes|y)$/iu.test((await ask(question+' [y/N] ')).trim()))return log(t('已跳过。','Skipped.'));
+    const result=await rememberLocation({dir,env,expected,approved:true,replace,language});
+    if(result.backup)log(t('原记录备份：','Previous record backed up at: ')+result.backup);
+    return log(t('已记住应用目录。请在新对话中验证 Skill。','Folder remembered. Verify the Skill in a new chat.'));
+  }
   if(pick==='5'){
     const result=await checkMcp(dir);
     if(!result.ok)return log(t('MCP 连接测试失败，可继续使用 CLI。','MCP test failed. You can still use the CLI.')+' ['+result.error+']');
@@ -215,9 +282,13 @@ export async function connectAgent({language='zh',rl,log=console.log,dir=root,en
     log(t('本机 PowerShell 示例：','Local PowerShell example:'));
     return log(command(dir)+' help');
   }
-  const installed=await installSkill({client:clientInfo(pick==='2'?'codex':'claude',env),dir,t,ask,log,reuse:true});
+  const target={'2':'codex','3':'claude','6':'workbuddy'}[pick];
+  const installed=await installSkill({target,env,dir,t,ask,log});
   if(!installed)return;
   if(installed==='unchanged')log(t('已安装相同的 Skill，无需重复安装。','The same Skill is already installed.'));
+  else log(t('已写入 Skill。移动安装目录后需要重新连接。','Skill written. Reconnect if you move the installation folder.'));
+  log(t('文件存在不代表客户端已加载。请重新打开客户端或新建对话，确认它能读取这份 Skill。',
+    'Files on disk do not confirm the client has loaded the Skill. Reopen the client or start a new chat and verify it can read this Skill.'));
   log(t('试试说：“用 Bubu AI Avatar 帮我做一条数字人视频，先给我看分镜。”',
     'Try: “Use Bubu AI Avatar to make a presenter video. Show me the storyboard first.”'));
 }
