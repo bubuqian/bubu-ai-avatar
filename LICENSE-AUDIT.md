@@ -33,9 +33,9 @@ This distribution includes [LICENSE](LICENSE) (PolyForm Noncommercial 1.0.0) and
 
 ## 项目 Skill 与第三方参考 / Project skill and third-party references
 
-分享版包含项目自己的 [Agent Skill](skills/avatar-studio/SKILL.md)，不含下表所列的第三方 Skills，也不含 HyperFrames 原始归档。只有用户选择 Codex 或 Claude Code 并确认后，接入工具才会将项目 Skill 写入该客户端的用户目录。也可以只用 CLI 或 MCP，不安装 Skill。
+分享版包含项目自己的 [Agent Skill](skills/avatar-studio/SKILL.md)，不含下表所列的第三方 Skills，也不含 HyperFrames 原始归档。接入工具自动识别当前 Codex 或 Claude Code 会话，也可手动指定。只有经用户确认后才会把项目 Skill 写入对应用户目录。也可以直接读取随包 Skill 使用 CLI，MCP 是可选的高级方式。
 
-The public package includes the [project’s own agent skill](skills/avatar-studio/SKILL.md). It does not bundle the third-party skills below or the upstream HyperFrames archive. The connector copies the project skill to a Codex or Claude Code user profile only after the user chooses that client and confirms. CLI and MCP work without installing any skill.
+The public package includes the [project’s own agent skill](skills/avatar-studio/SKILL.md). It does not bundle the third-party skills below or the upstream HyperFrames archive. The connector uses the current Codex or Claude Code session or a manual selection. It copies the project Skill to that profile only with user approval. You can also use the bundled Skill with the CLI. MCP is an advanced option.
 
 | 上游 | 授权核对 | 候选包处理 |
 | --- | --- | --- |

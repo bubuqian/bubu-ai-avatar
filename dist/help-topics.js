@@ -81,7 +81,7 @@ export const topics={
   ],
   agent:[
     ['连接我的 Agent','Connect my agent'],
-    ['在能运行本机命令的 Agent 中打开含 INSTALL.md 的程序目录。选好方式，把提示词发给它。复制不会执行命令。','Open the app folder containing INSTALL.md in an agent with local shell access. Pick a method and paste the prompt into your chat. Copying runs no commands.'],
+    ['在当前 Agent 中打开含 INSTALL.md 的程序目录，把下面的提示词发给它即可。Agent 需要能执行本机命令。复制不会执行命令。','Open the app folder containing INSTALL.md in your current agent and paste the prompt below. Your agent needs local shell access. Copying runs no commands.'],
     ['直连时，Agent 和网页各用自己的模型和设置，不必为 Agent 在网页另配模型。两边共用项目和生成队列，请勿同时修改同一项目。Agent 可能联网并收费，请先核对可分享的资料。','Your agent and the editor use separate models and settings. No second model is needed for direct agent use. They share projects and the render queue. Avoid simultaneous edits. Check what your agent may send online and what it charges.']
   ]
 };
@@ -89,6 +89,10 @@ export const topics={
 // These are instructions for an external agent, never executable input.
 // Keep prompts independent of the current user's local paths, settings and projects.
 export const agentMethods={
+  auto:{
+    name:['当前 Agent','Current agent'],
+    hint:['推荐用 Skill + 本应用的 CLI。经你同意后为当前 Agent 安装 Skill，无需选择客户端。无法识别或不支持安装时，直接读取随包的 Skill。','Recommended: Skill + the app’s CLI. Your current agent can install its Skill with your approval. No client selection is needed. If detection or installation is unsupported, use the bundled Skill directly.']
+  },
   cli:{
     name:['通用 CLI','Generic CLI'],
     hint:['适合能运行命令的助手，无需安装 Skill 或更改客户端。','For agents with shell access. No Skill or client changes needed.'],
@@ -98,13 +102,20 @@ export const agentMethods={
   claude:{name:['Claude Code','Claude Code'],choice:3},
   mcp:{
     name:['MCP','MCP'],
-    hint:['适合支持本机 stdio 的客户端。配置需手动合并；握手通过不代表客户端已注册或能出片。','For local stdio clients. Merge the configuration manually. A handshake does not verify client registration or rendering.'],
+    hint:['高级选项，仅在需要 MCP 时使用。为支持本机 stdio 的客户端手动合并配置；握手通过不代表已注册或能出片。','Optional advanced integration for local stdio clients. Merge the configuration manually. A handshake does not verify client registration or rendering.'],
     prompt:['用 node connect-agent.mjs --check 测试 MCP 握手，告诉我如何在本机用 --config 生成配置并手动合并。不要写入客户端，也不要把配置贴到对话里。','Test the MCP handshake with node connect-agent.mjs --check. Explain how to use --config locally and merge the result manually. Do not write client settings or paste the configuration into chat.']
   }
 };
 
 export function agentPrompt(firstRun,target,language){
   const tr=(zh,en)=>language==='en'?en:zh;
+  if(target==='auto'){
+    const goal=firstRun?
+      tr('请按当前目录的 INSTALL.md 安装 Bubu AI Avatar。先只读检查，说明缺项和影响，每项经我同意再安装。','Set up Bubu AI Avatar using INSTALL.md in this folder. Start with read-only checks, explain missing items and their impact, and get approval for each installation.'):
+      tr('请按当前目录的 INSTALL.md 连接已安装的 Bubu AI Avatar。不重装、不下载依赖、不改现有配置。','Connect to my existing Bubu AI Avatar installation using INSTALL.md in this folder. Do not reinstall, download dependencies or change existing settings.');
+    return goal+tr('直接接入当前 Agent，优先复用已有 Skill，不能安装时读随包版本。写入或启动前先问我。只验证连接，不改 ComfyUI、不上传资料、不建项目、不生成。',
+      ' Connect this agent. Reuse an existing Skill or read the bundled one if installation is unavailable. Ask before writing files or starting services. Verify the connection only. Do not modify ComfyUI, upload data, create a project or render anything.');
+  }
   const method=agentMethods[target],name=tr(...method.name);
   const request=firstRun?
     tr('请按照当前目录的 INSTALL.md 首次配置布布 AI 数字人。先只读检查，列出可复用项和缺项。逐项说明用途、来源、大小和影响，每项经我同意后再安装并复检。保存配置和启动前先问我，启动后运行 node agent.mjs doctor --language zh 验证。',

@@ -135,10 +135,16 @@ function agentCommand(command){
   line.append(code,agentCopy(code));
   return line;
 }
+function promptCard(title,copy,cls=''){
+  const card=node('div',null,'help-agent-prompt '+cls),head=node('div'),text=node('p',copy);
+  head.append(node('strong',title),agentCopy(text,true));
+  card.append(head,text);
+  return card;
+}
 function agentSteps(container){
-  const panel=node('div',null,'help-agent'),content=node('div');
+  const panel=node('div',null,'help-agent'),content=node('div'),manual=node('details',null,'help-agent-manual'),methods=node('div');
   // Default to connecting the installation the user is already looking at.
-  let stage='connect',target='cli';
+  let stage='connect',target='auto';
   function picker(key,label,options,initial,choose){
     const row=node('div',null,'help-agent-'+key);
     row.setAttribute('role','group');bindAttr(row,'aria-label',()=>tr(...label));
@@ -146,33 +152,42 @@ function agentSteps(container){
       const pick=button(name,()=>{
         if(pick.getAttribute('aria-pressed')==='true')return;
         for(const other of row.children)other.setAttribute('aria-pressed',String(other===pick));
-        choose(id);render();
+        choose(id);
       });
       pick.dataset[key]=id;pick.setAttribute('aria-pressed',String(initial===id));row.append(pick);
     }
     return row;
   }
   function render(){
+    const first=stage==='install';
+    content.replaceChildren(
+      node('p',agentMethods.auto.hint,'help-agent-hint'),
+      promptCard(['发给当前 Agent','Send to your current agent'],()=>agentPrompt(first,'auto',uiLanguage()),'help-agent-current'),
+      promptCard(['接入后，这样开始创作','After connecting, try this'],[
+        '用 Bubu AI Avatar 帮我做一期 60 秒的知识分享，讲讲为什么电影院的大杯爆米花显得划算。先给我看讲稿和分镜，不要生成。',
+        'Use Bubu AI Avatar to make a 60-second explainer about why large popcorn seems like a bargain at the movies. Show me the script and storyboard first. Don’t render yet.'
+      ],'help-agent-example'),
+      node('small',['安装 Skill 后可新建对话使用。若仅使用随包版本，请在程序目录中继续。','Start a new chat after installing the Skill. If using the bundled copy only, stay in the app folder.'],'help-agent-hint'));
+    renderMethod();
+  }
+  function renderMethod(){
     const first=stage==='install',method=agentMethods[target];
     const hint=method.hint||['个人 Skill 需确认后写入。安装后新建对话；移动程序目录后需重新接入。','A personal Skill needs your approval. Start a new chat after setup. Reconnect if you move the app.'];
-    const prompt=node('div',null,'help-agent-prompt'),head=node('div');
-    const text=node('p',()=>agentPrompt(first,target,uiLanguage()));
-    head.append(node('strong',['发给 Agent','For your agent']),agentCopy(text,true));
-    prompt.append(head,text);
-    content.replaceChildren(node('p',hint,'help-agent-hint'),prompt);
-    content.append(node('small',topics.agent[2],'help-agent-scope'));
-
-    const manual=node('div',null,'help-agent-manual');
-    manual.append(node('h3',first?['自己安装','Set up manually']:['自己连接','Connect manually']));
+    methods.replaceChildren();
+    if(target!=='auto'){
+      methods.append(node('p',hint,'help-agent-hint'),
+        promptCard(()=>tr(...method.name)+tr(' 专用提示词',' prompt'),()=>agentPrompt(first,target,uiLanguage())));
+    }
     if(first){
-      manual.append(node('p',['将程序解压到可写的 Windows 目录。双击 Setup-Bubu-AI-Avatar.bat，或在该目录的 PowerShell 中运行以下命令。两者打开同一向导，按需确认组件。','Extract to a writable Windows folder. Double-click Setup-Bubu-AI-Avatar.bat or run this in PowerShell there. Both open the same wizard. Approve only the components you need.']),
+      methods.append(node('p',['将程序解压到可写的 Windows 目录。双击 Setup-Bubu-AI-Avatar.bat，或在该目录的 PowerShell 中运行以下命令。两者打开同一向导，按需确认组件。','Extract to a writable Windows folder. Double-click Setup-Bubu-AI-Avatar.bat or run this in PowerShell there. Both open the same wizard. Approve only the components you need.']),
         agentCommand('.\\studio.cmd setup'),
         node('p',['只需网页？配置后双击 Start-Bubu-AI-Avatar.bat 即可。已在向导接入 Agent 的用户不必重复安装。','Web only? Double-click Start-Bubu-AI-Avatar.bat after setup. If you connected an agent in the wizard, skip repeat installation.']));
     }
-    const option=method.choice||4;
-    manual.append(node('p',()=>tr(
-      `双击 Connect-Agent.bat，选 ${option} 查看${option===4?' CLI 命令和 MCP 配置':method.name[0]+' Skill 安装提示'}。选 5 只测试 MCP 握手。`,
-      `Double-click Connect-Agent.bat. Choose ${option} for ${option===4?'CLI commands and MCP settings':method.name[1]+' Skill setup'}. Choose 5 for a handshake test only.`)));
+    const action=target==='auto'?['按提示连接助手','follow the prompts to connect your agent']:
+      target==='mcp'?['选择高级 MCP 自检与配置示例','choose the advanced MCP check and configuration example']:
+      target==='cli'?['查看其他 Agent 的 CLI 命令','view the CLI commands for other agents']:
+      ['选择 '+method.name[0]+' Skill 安装','choose '+method.name[1]+' Skill setup'];
+    methods.append(node('p',()=>tr('双击 Connect-Agent.bat，','Double-click Connect-Agent.bat and ')+tr(...action)+tr('。','.')));
     const terminal=node('details');
     terminal.append(node('summary',['终端命令与验证','Terminal commands & checks']),
       node('p',['在程序目录运行。需要独立 Node.js 22.19+。','Run in the app folder with standalone Node.js 22.19+.']));
@@ -180,8 +195,9 @@ function agentSteps(container){
       terminal.append(node('p',['只读检查，不启动服务。找不到 node 时也可用 .\\studio.cmd --check。','Read-only check, no service start. If node is not on PATH, try .\\studio.cmd --check.']),
         agentCommand(()=>`node install.mjs --check --language ${uiLanguage()}`));
     }
-    if(first||method.choice){
+    if(first||method.choice||target==='auto'){
       const effect=method.choice?['还会写入所选客户端的个人 Skill。','It also installs a personal Skill for the selected client.']:
+        target==='auto'?['仅当检测到唯一受支持的 Agent 会话时，才为其写入 Skill。否则直接用 CLI。','It writes a Skill only when a single supported agent session is detected. Otherwise it uses the CLI.']:
         target==='mcp'?['仅返回客户端配置，需手动合并。','Merge the returned clientConfig manually.']:['不改客户端。','No client changes.'];
       terminal.append(node('p',()=>tr('确认同意后才运行：可保存首次配置并启动或复用本机服务，不安装依赖。','Only after approval: this may save initial settings and starts or reuses the local service. It does not install dependencies. ')+tr(...effect)),
         agentCommand(()=>`node install.mjs ${target} --yes --language ${uiLanguage()}`));
@@ -193,13 +209,13 @@ function agentSteps(container){
     terminal.append(node('p',['查看命令和服务状态。只有服务未运行时才执行 start，随后再用 doctor 检查。','View commands and status. Use start only if the service is stopped, then run doctor again.']),
       agentCommand(()=>`node agent.mjs help --language ${uiLanguage()}`),agentCommand(()=>`node agent.mjs doctor --language ${uiLanguage()}`),agentCommand(()=>`node agent.mjs start --language ${uiLanguage()}`),
       agentCommand(()=>`node agent.mjs capabilities --language ${uiLanguage()}`));
-    manual.append(terminal);
-    content.append(manual,node('blockquote',['接入后可以问：「请用『演示讲解』的『智能自由编排』把这份汇报 PPT 设计成 60 秒短片。先列分镜和引用页，不要生成。等我确认配音后，再为关键数据设计动画。」','Once connected, try: “Plan a 60-second presentation from my slides using Presentation explainer → AI creative director. Show me the storyboard and cited pages first. Don’t render. Wait for me to approve the narration before animating the key figures.”']));
+    methods.append(terminal);
   }
+  manual.append(node('summary',['手动接入与高级选项','Manual setup & advanced options']),
+    picker('target',['接入方式','Method'],Object.fromEntries(Object.entries(agentMethods).map(([id,m])=>[id,m.name])),target,id=>{target=id;renderMethod();}),methods);
   panel.append(node('p',topics.agent[1]),
-    picker('stage',['接入目的','Goal'],{connect:['已有安装，只连接','Connect existing'],install:['首次安装','First-time setup']},stage,id=>{stage=id;}),
-    picker('target',['接入方式','Method'],Object.fromEntries(Object.entries(agentMethods).map(([id,m])=>[id,m.name])),target,id=>{target=id;}),
-    content);
+    picker('stage',['接入目的','Goal'],{connect:['已有安装，只连接','Connect existing'],install:['首次安装','First-time setup']},stage,id=>{stage=id;render();}),
+    content,manual,node('small',topics.agent[2],'help-agent-scope'));
   container.append(panel);
   render();
 }

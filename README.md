@@ -1,6 +1,6 @@
 # Bubu AI Avatar · 本地数字人视频生成
 
-[English](README.en.md) · [Agent 安装](INSTALL.md) · [手动安装](FIRST-RUN.md) · [系统要求](SYSTEM-REQUIREMENTS.md) · [使用指南](START.md) · [v1.0.0-rc.9](CHANGELOG.md)
+[English](README.en.md) · [Agent 安装](INSTALL.md) · [手动安装](FIRST-RUN.md) · [系统要求](SYSTEM-REQUIREMENTS.md) · [使用指南](START.md) · [v1.0.0-rc.10](CHANGELOG.md)
 
 用自己的形象和声音，把讲稿、PPT 或一个选题做成视频。**在 Windows 本机生成数字人，无需付费云视频 API 或视频额度。**
 
@@ -16,27 +16,22 @@ https://github.com/bubuqian/bubu-ai-avatar
 核对下载来源和解压路径，解压到新的可写目录，不覆盖现有文件。
 读根目录 INSTALL.md，先只读检查，复用已有环境和 ComfyUI。
 逐项说明缺什么、来源、下载量、安装位置和影响；每项经我同意后再安装和复检。
-保存设置、接入客户端和启动前先问我。不要读取私人素材或生成视频。请告诉我安装目录。
+请直接接入当前助手。保存设置、启动服务、安装本助手的 Skill 前分别问我。
+不要读取私人素材或生成视频。请告诉我安装目录。
 ```
 
 **已经解压？** 把程序目录交给助手，直接发：「读这个目录下的 INSTALL.md，先只读检查，逐项征得我同意后再安装、配置并启动。不要读取私人素材或生成视频。请告诉我安装目录。」
 
 ### 安装后，给你的 Agent 第一条创作指令
 
-继续发给刚才安装应用的 Codex、WorkBuddy 等本机助手。新对话请附上安装目录。无需打开网页或在应用里再配一个大模型。
+直接告诉刚才的助手你想做什么。例如：
 
 ```text
-请实际调用这台电脑上已安装的 Bubu AI Avatar，不要另写脚本绕过它。
-优先用已连接的 Bubu AI Avatar MCP；没有就进入安装目录，
-读 skills/avatar-studio/SKILL.md，用 node agent.mjs 调用 CLI。
-找不到目录就问我。先查 capabilities，用 guide、creative_guide、templates 规划。未启动就先离线规划。
-用「知识讲解」做一条约 60 秒的视频：为什么电影院大杯爆米花显得划算？
-用假设价格和 Folio 杂志拼贴风（folio-v2）。先给我看所选模式、逐段台词、时长和分镜。
-此时不要读取私人素材或生成。确认后再问我要定妆照或原照和配音素材，
-由 Bubu AI Avatar 建项目、试音、预演和渲染；采用声音和出片前分别问我。
+用 Bubu AI Avatar 做一期 60 秒的知识讲解：为什么电影院的大杯爆米花显得划算？
+用假设价格和 Folio 杂志拼贴风。先给我看讲稿和分镜，暂不生成。
 ```
 
-**换题时**，保留前四行，替换「素材或主题＋时长＋风格＋先给我看什么」。没有本机执行权限的聊天助手只能提供方案。
+**不需要记命令。** 推荐用随包 Skill + 本应用的 CLI。Codex 或 Claude Code 经你同意安装 Skill 后，新开对话即可按名称调用。其他能执行本机命令的助手可以直接读[随包说明](skills/avatar-studio/SKILL.md)；如果新对话找不到应用，再提供安装目录即可。无需打开网页、配置第二个大模型或注册 MCP。
 
 **手动安装：** 从仓库选 **Code → Download ZIP**，完整解压。在程序目录依次运行 `Setup-Bubu-AI-Avatar.bat` 和 `Start-Bubu-AI-Avatar.bat`。只试编辑器可跳过模型，打开「项目库 → 3 步试做」。
 
@@ -117,7 +112,7 @@ PPTX 和 PDF 按静态页导入。排版有偏差或使用 Keynote 时，先导�
 
 ## 想让自己的 Agent 当导演？
 
-**手动、网页 AI、外部 Agent 三选一即可。** 有稿子就能手动拆段；想在网页自动写稿和分镜，在「通用设置」接入 Codex CLI 或兼容 API。已有能操作这台电脑的 Agent，可通过「连接我的 Agent」、`Connect-Agent.bat` 或 [CLI / MCP](FIRST-RUN.md#agent) 直接制作。无需打开网页、再配一个大模型或安装第三方 Skill。
+**手动、网页 AI、外部 Agent 三选一即可。** 有稿子就能手动拆段；想在网页自动写稿和分镜，在「通用设置」接入 Codex CLI 或兼容 API。你也可以直接让自己的 Agent 用 [Skill + CLI](FIRST-RUN.md#agent) 制作。已接入的助手不必重复设置；手动接入可用「连接我的 Agent」或 `Connect-Agent.bat`。MCP 是高级可选方式。
 
 **开始创作时**，让 Agent 用「知识讲解」或「演示讲解 → 智能自由编排」。它可以读模板源码，也可以按已采用的旁白另做 HTML 动画，交给本应用预演、渲染和合成。[安装与权限](INSTALL.md) · [爆米花动画源码](examples/popcorn-overlay.html)
 

@@ -12,7 +12,7 @@
 
 > Read INSTALL.md in the Bubu AI Avatar app folder on this PC. Start with a read-only check. List what can be reused and what is missing. For my use case, explain one component, download size and destination at a time. Wait for my approval before installing it, then recheck. Ask separately before saving settings, starting services, connecting a client, reading private media or rendering.
 
-After setup, ask the agent to confirm what works and what still needs a test. You can work directly through the agent or open the editor with **Start-Bubu-AI-Avatar.bat**. If setup succeeded, skip the manual installer.
+After setup, ask the agent what works and what still needs a test. Then try: “Use Bubu AI Avatar to make a 60-second explainer. Show me the script and storyboard first.” To open the editor, double-click **Start-Bubu-AI-Avatar.bat**. You don’t need to install anything twice.
 
 ## Choose what you need
 
@@ -22,7 +22,7 @@ After setup, ask the agent to confirm what works and what still needs a test. Yo
 
 **Pick a starting point. Move between these options in the same project.**
 
-- **Bring your own agent.** An assistant with local shell or MCP access can direct the project. For explainers and free-form presentations, it can also create HTML animations for illustrated scenes. Rehearse them locally against the approved narration, then review before rendering. No second language model needs to be configured in the app.
+- **Bring your own agent.** We recommend the bundled Skill and the app’s CLI. Your current agent can direct the project without registering MCP. For explainers and free-form presentations, it can also create HTML animations for illustrated scenes. Rehearse them locally against the approved narration, then review before rendering. No second language model needs to be configured in the app.
 - **Edit by hand.** With a script, start a talking-head video or explainer. Local rules split the script; edit lines, gestures and graphics or add your own media on the timeline. No language model needed.
 - **Use AI in the browser.** To storyboard a topic or plan a talk from selected slides, connect Codex CLI or a compatible API in Settings. Review the draft before applying it. Local rules alone do not call those services.
 
@@ -52,18 +52,24 @@ This portable folder contains the app, but not the HyperFrames installer, projec
 
 ## Agent
 
-**Connect a client after setup (optional).**
+**Installed through an agent? Stay with that agent.** Have it follow [INSTALL.md](INSTALL.md#english) and start with a read-only check. With your approval it connects the bundled Skill to the current client and uses the app’s CLI. No need to pick a client again or register MCP. If it can’t install a Skill, it can still read the [bundled instructions](skills/avatar-studio/SKILL.md) in the app folder and use the CLI. No web interface or third-party Skill is required.
 
-Created by [@bubuqian](https://github.com/bubuqian). Press Enter at the end of setup to skip connecting. Double-click **Connect-Agent.bat** to revisit this choice. No web interface or third-party Skill is required.
+**Manual connection (optional).** Skip this step at the end of setup or double-click **Connect-Agent.bat** later. If the wizard detects one active session, it asks only whether to install the Skill for that agent. When launched from the desktop without a session, choose from the menu:
 
-1. **Codex / Claude Code:** Select your client, review the destination and answer yes to create `skills/avatar-studio` in your client’s user profile. Only the instructions and metadata are copied. Existing Skills are not overwritten; credentials and settings are not changed. Reopen the client or start a new conversation. If you move the app, back up and move the previously installed Skill folder before reconnecting.
-2. **Other agents:** Select CLI / MCP. Copy the PowerShell command, or merge the displayed stdio example according to your client’s configuration format. Do not overwrite existing services. Setup does not register MCP automatically. Only connect trusted agents. They may access projects, import media and run jobs. Check how your client handles conversations, files and external model calls.
-3. **Check compatibility.** Run `node agent.mjs capabilities --language en` (MCP: `avatar_capabilities`). After an update, compare `clientVersion` (CLI) and `serverVersion` (running service, `null` if unknown) with the [changelog](CHANGELOG.md). `ready: true` confirms the local service supports the native director protocol, not that the models are ready. For `next: start`, get permission and run `node agent.mjs start` without opening a browser. For `next: restart`, the running service is incompatible. Wait for idle, get permission and restart only Bubu AI Avatar, not ComfyUI. Repeat the check.
-4. **Ask for a plan.** Use `node agent.mjs doctor --language en` to check the connection and queue. Try: “Check Bubu AI Avatar and suggest a template for my materials. Do not generate anything yet.” Follow the [creative handoff](SCENE-TIMELINE.md), check the draft, permissions, narration and rehearsal, then preflight before rendering.
+- **1 · Web:** Show launch instructions without connecting an agent.
+- **2 · Codex / 3 · Claude Code:** Review the destination and answer yes to create `skills/avatar-studio` in your client’s user profile. Only the instructions and metadata are copied. Existing Skills are not overwritten; credentials and settings are not changed. Reopen the client or start a new chat. If you move the app, back up and move the previously installed Skill folder before reconnecting.
+- **4 · Other agents with local shell access:** Use the local CLI. No client changes required. Only connect trusted agents. They may access projects, import media and run jobs.
+- **5 · Advanced MCP:** Only for clients that need this interface. See below.
+
+**Have your agent check compatibility.** Run `node agent.mjs capabilities --language en`. After an update, compare `clientVersion` (CLI) and `serverVersion` (running service, `null` if unknown) with the [changelog](CHANGELOG.md). `ready: true` confirms the local service supports the native director protocol, not that the models are ready. For `next: start`, get permission and run `node agent.mjs start` without opening a browser. For `next: restart`, the running service is incompatible. Wait for idle, get permission and restart only Bubu AI Avatar, not ComfyUI. Repeat the check.
+
+**Ask for a plan.** Use `node agent.mjs doctor --language en` to check the connection and queue. Try: “Check Bubu AI Avatar and suggest a template for my materials. Do not generate anything yet.” Follow the [creative handoff](SCENE-TIMELINE.md), check the draft, permissions, narration and rehearsal, then preflight before rendering.
 
 **Agree on data access first.** No second model does not mean offline. Your agent may pass tool results such as slide text, narration, timing and local paths to its own provider, which may charge for use. Connect only trusted clients. Ask separately before reading private files, inspecting preview images that may show faces or delegating to another model. See [Privacy](PRIVACY.md).
 
-For a read-only connection check, `./Connect-Agent.bat --check` performs a local MCP handshake and lists tools. `./Connect-Agent.bat --config` only prints example settings. Neither edits a client nor submits generation. The handshake does not prove client registration or model readiness. Configuration contains local paths; do not post it publicly. To view a separately obtained tutorial, put it in `local-data/author/intro.mp4` with optional English captions in `intro.en.vtt` beside it, then click the author signature in the web header. Neither file is included.
+**Advanced option: MCP.** Only choose option 5 if you need MCP. Merge the example into a trusted client in the required format, preserving existing services. The installer does not register MCP automatically. `./Connect-Agent.bat --check` performs a local MCP handshake and lists tools. `./Connect-Agent.bat --config` only prints example settings. Neither edits a client nor submits generation. The handshake does not prove client registration or model readiness. Configuration contains local paths; do not post it publicly.
+
+Created by [@bubuqian](https://github.com/bubuqian). To view a separately obtained tutorial, put it in `local-data/author/intro.mp4` with optional English captions in `intro.en.vtt` beside it, then click the author signature in the web header. Neither file is included.
 
 ## Verify before rendering
 

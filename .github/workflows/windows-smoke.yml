@@ -24,4 +24,4 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node --check dist/app.js
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node --test --test-concurrency=2 qa-upgrade.mjs qa-agent-cli.mjs qa-release-guards.mjs qa-service-control.mjs qa-first-project.mjs
+          node --test --test-concurrency=2 qa-upgrade.mjs qa-agent-cli.mjs qa-agent-connect.mjs qa-install-entry.mjs qa-release-guards.mjs qa-service-control.mjs qa-first-project.mjs

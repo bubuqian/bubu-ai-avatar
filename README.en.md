@@ -1,6 +1,6 @@
 # Bubu AI Avatar · Local AI avatar video generator
 
-[中文](README.md) · [Agent setup](INSTALL.md) · [Manual setup](FIRST-RUN.en.md) · [System requirements](SYSTEM-REQUIREMENTS.md) · [User guide](START.md) · [v1.0.0-rc.9](CHANGELOG.md)
+[中文](README.md) · [Agent setup](INSTALL.md) · [Manual setup](FIRST-RUN.en.md) · [System requirements](SYSTEM-REQUIREMENTS.md) · [User guide](START.md) · [v1.0.0-rc.10](CHANGELOG.md)
 
 Turn a script, slide deck or idea into a video with your face and voice. **Generate avatar footage on your Windows PC without paying for a cloud video API or video credits.**
 
@@ -17,29 +17,24 @@ Check the source and paths. Extract into a new writable folder; never overwrite.
 Read INSTALL.md at the app root. Check first without changes. Reuse existing
 components and ComfyUI. For each missing component,
 explain its purpose, source, size, location and impact. Ask before installing
-each one, then recheck. Ask before saving settings, connecting clients or
-starting the app. Do not read personal media or render videos. Tell me the installation path.
+each one, then recheck. Connect this agent. Ask separately before saving settings,
+starting the app or installing the Skill for this agent. Do not read personal
+media or render videos. Tell me the installation path.
 ```
 
 **Already extracted?** Point your agent at the app folder: “Read INSTALL.md here. Start with read-only checks and ask before each install, configuration step or launch. Do not read personal media or render videos. Tell me the installation path.”
 
 ### First video: send this to your agent after setup
 
-Continue in the local agent that installed the app, such as Codex or WorkBuddy. In a new chat, include the installation folder. No browser UI or second AI connection is required.
+Tell the same agent what you want to make. For example:
 
 ```text
-Use Bubu AI Avatar installed on this PC. Do not bypass it with a standalone script.
-Use its connected MCP tools, or open its installation folder and read
-skills/avatar-studio/SKILL.md to use the node agent.mjs CLI. Ask if the path is unknown.
-Check capabilities first. Use guide, creative_guide and templates. If stopped, plan offline.
-Make a 60-second explainer: why does large popcorn at the movies look like a deal?
-Use fictional prices and Folio’s magazine collage style (folio-v2). Show me the mode,
-script, timings and storyboard first. Do not read private files or generate media yet.
-After approval, ask for my portrait and voice assets. Have Bubu AI Avatar create
-the project, audition narration, preview and render. Ask before adopting audio or rendering.
+Use Bubu AI Avatar to make a 60-second explainer: why does large popcorn at the movies
+look like a deal? Use fictional prices and Folio’s magazine collage style.
+Show me the script and storyboard first. Don't generate media yet.
 ```
 
-**For your own video**, keep the first four lines and specify the topic or materials, duration, style and what to review first. A chat assistant without local tool access can only suggest a plan.
+**No commands to memorize.** We recommend the bundled Skill and the app's CLI. Once you approve Skill installation in Codex or Claude Code, start a new chat and ask for Bubu AI Avatar by name. Other agents with local shell access can read the [bundled instructions](skills/avatar-studio/SKILL.md) directly. Share the installation folder only if a new chat can't find the app. No browser UI, second model setup or MCP registration required.
 
 **Manual setup:** Choose **Code → Download ZIP** and extract the archive. Run `Setup-Bubu-AI-Avatar.bat`, then `Start-Bubu-AI-Avatar.bat`. To try the editor, skip the models and open **Projects → Guided sample**.
 
@@ -118,7 +113,7 @@ Six examples from the [22 built-in themes](VISUAL-TEMPLATES.md#english). When cr
 
 ## Let your agent direct a scene
 
-**Choose manual editing, in-app AI or your own agent.** With a script, edit manually. For in-app writing and planning, connect Codex CLI or a compatible API in Settings. Already have an agent that can use tools on this PC? Use **Connect my agent**, `Connect-Agent.bat` or [CLI / MCP](FIRST-RUN.en.md#agent). No browser UI, second LLM connection or third-party Skills required.
+**Choose manual editing, in-app AI or your own agent.** Edit a script manually, or connect Codex CLI or a compatible API in Settings for in-app writing and planning. Your own agent can use the [Skill and CLI](FIRST-RUN.en.md#agent) directly. Already connected? Skip setup. For manual connection, use **Connect my agent** or `Connect-Agent.bat`. MCP is an advanced option.
 
 **For creative work**, choose **Explainer video** or **Presentation explainer → AI creative director**. Your agent can study template code or create HTML animation timed to approved narration. The app previews, renders and composites it. [Setup and permissions](INSTALL.md#english) · [Popcorn animation source](examples/popcorn-overlay.html)
 

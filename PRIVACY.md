@@ -24,6 +24,10 @@ Editing, local script splitting and timeline adjustments do not require a langua
 
 ### 自己的 Agent / Your own agent
 
+自动接入只根据当前进程的会话标记判断助手，不记录会话编号，不读取登录凭据。先说明目标并经用户同意，再将 Skill 和本机命令路径写入对应的 Codex 或 Claude Code 用户目录。无法判断时只用随包 Skill 和 CLI，不自动注册 MCP。
+
+Automatic connection identifies the client from session markers in the current process, without saving session IDs or reading sign-in credentials. With approval for the stated destination, setup writes the Skill and local command path to the matching Codex or Claude Code profile. If unsure, it uses the bundled Skill and CLI without registering MCP.
+
 - 原生导演通过本地 CLI 或 MCP 使用应用，不必配置第二个语言模型。助手可在「知识讲解」和「演示讲解 → 智能自由编排」中交付原创图解动画。只有另行委托的 `direct`、`rehearse` 会通过这组导演工具调用 Codex，接入时不需要调用它们。
 - **工具返回内容也是数据。** 助手可能获得台词、选中页原文、时间点、动画代码、项目编号和本机路径等信息。助手客户端可能把对话、工具结果和你让它查看的文件提交给自己的模型服务，具体范围、留存和费用取决于客户端与服务。网页的看图开关不约束外部助手。
 - 仅连接可信客户端。事先说明可用文件和是否允许查看预演、调用外部服务及消耗算力。`review_art` 的 `frames: true` 在本机生成四帧预览图并返回路径，只在获准后使用；生成本地图和把图交给外部模型查看是两件事。不要把令牌、私人资料或本机诊断报告粘贴给不受信任的助手。

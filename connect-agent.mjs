@@ -1,5 +1,5 @@
 // User-scoped opt-in connector. No client configuration edits or client launches.
-import {spawn} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import {statSync} from 'node:fs';
 import {lstat,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
@@ -20,13 +20,16 @@ const usable=(value,dir=false)=>{
 const fileState=async path=>{
   try{return await lstat(path);}catch(error){if(error.code==='ENOENT')return null;throw error;}
 };
-function clientInfo(id,env){
+function profilePath(id,env){
   const custom=id==='codex'?env.CODEX_HOME:env.CLAUDE_CONFIG_DIR;
   const base=custom||join(env.USERPROFILE||homedir(),'.'+id);
+  return localPath(base)?resolve(base):null;
+}
+function clientInfo(id,env){
+  const profile=profilePath(id,env);
   const found=(env.PATH||'').split(delimiter).map(p=>p.replace(/^"|"$/gu,'')).filter(localPath)
     .some(dir=>['.exe','.cmd','.bat',''].some(suffix=>usable(join(dir,id+suffix))));
-  return {id,name:id==='codex'?'Codex':'Claude Code',found,profile:localPath(base)?resolve(base):null,
-    configured:localPath(base)&&usable(base,true)};
+  return {id,name:id==='codex'?'Codex':'Claude Code',found,profile,configured:!!profile&&usable(profile,true)};
 }
 function launchInfo(dir){
   const file=join(dir,'agent.mjs');
@@ -37,6 +40,34 @@ function command(dir){
 }
 function mcpConfig(dir){
   return {mcpServers:{[packageName]:launchInfo(dir)}};
+}
+
+// A profile or executable proves installation, not who called us. Never infer
+// a destination from PATH, saved configuration, a process name or the model.
+export function currentAgent(env=process.env){
+  const codex=Boolean(env.CODEX_THREAD_ID?.trim()||env.CODEX_SESSION_ID?.trim());
+  const claude=env.CLAUDECODE==='1';
+  if(codex===claude)return {target:'cli',reason:codex?'ambiguous':'unknown'};
+  const target=codex?'codex':'claude';
+  const profile=profilePath(target,env);
+  if(!profile)return {target:'cli',reason:'invalid-profile'};
+  return {target,reason:'session',skillPath:join(profile,'skills',packageName)};
+}
+
+// Exercise the same offline CLI entry point the installed Skill will use.
+// Do not launch the server, scan projects or start an MCP subprocess.
+export function checkCli(dir=root){
+  const result=spawnSync(process.execPath,[join(dir,'agent.mjs'),'help'],{
+    cwd:dir,windowsHide:true,encoding:'utf8',timeout:12000,maxBuffer:4*1024*1024});
+  if(result.status!==0)return {ok:false,error:result.error?.code||'launch'};
+  try{
+    const names=JSON.parse(result.stdout).commands.map(t=>t.name);
+    if(!names.every(n=>typeof n==='string'&&/^avatar_[a-z0-9_]+$/u.test(n)))throw Error();
+    const commands=names.map(n=>n.slice(7));
+    if(!['guide','capabilities','doctor','start','create','render'].every(n=>commands.includes(n)))
+      return {ok:false,error:'incomplete'};
+    return {ok:true,commands};
+  }catch{return {ok:false,error:'format'};}
 }
 
 // Only read the tool catalogue. Never call an advertised tool here.
@@ -130,7 +161,7 @@ async function installSkill({client,dir,t,ask,log,reuse=false}){
   return true;
 }
 
-// Called after the command-line installer validates consent and the MCP catalogue.
+// Called after the command-line installer validates consent and the CLI.
 export async function provisionSkill({target,approved,language='zh',dir=root,env=process.env}){
   if(approved!==true||!['codex','claude'].includes(target))throw Error('Skill installation not authorized / 未指定已批准的客户端');
   const messages=[];
@@ -143,42 +174,52 @@ export async function provisionSkill({target,approved,language='zh',dir=root,env
 export async function connectAgent({language='zh',rl,log=console.log,dir=root,env=process.env}){
   const t=copy(language),ask=text=>rl.question(text);
   log('\n'+header(t));
-  log(t('使用方式（可选，直接回车跳过；以后可双击 Connect-Agent.bat）：',
-    'How would you like to work? Press Enter to skip. Reopen via Connect-Agent.bat anytime.'));
-  log(t('  1  使用网页版（查看启动方法）','  1  Web interface (show launch instructions)'));
-  const clients=['codex','claude'].map(id=>clientInfo(id,env));
-  for(const [i,client] of clients.entries()){
-    const status=client.found?t('找到命令','on PATH'):client.configured?t('有配置目录','profile found'):t('未检测到，可稍后安装客户端','not detected; client can be installed later');
-    log('  '+(i+2)+'  '+client.name+' Skill · '+status);
+  const current=currentAgent(env);
+  let pick;
+  if(current.target!=='cli'){
+    pick=current.target==='codex'?'2':'3';
+    log(t('当前助手：','Current agent: ')+clientInfo(current.target,env).name+' · Skill + CLI');
+  }else{
+    log(t('可选接入方式（回车跳过，稍后可双击 Connect-Agent.bat）：',
+      'Optional connections. Press Enter to skip or reopen Connect-Agent.bat later.'));
+    log(t('  1  使用网页版（查看启动方法）','  1  Web interface (show launch instructions)'));
+    for(const [i,id] of ['codex','claude'].entries()){
+      const client=clientInfo(id,env);
+      const status=client.found?t('找到命令','on PATH'):client.configured?t('有配置目录','profile found'):t('未检测到，可稍后安装客户端','not detected; client can be installed later');
+      log('  '+(i+2)+'  '+client.name+' Skill + CLI · '+status);
+    }
+    log(t('  4  其他 Agent · 随包 Skill + CLI，不修改客户端','  4  Other agent · bundled Skill + CLI, no client changes'));
+    log(t('  5  高级选项 · MCP 自检和配置示例','  5  Advanced · MCP test and example configuration'));
+    pick=(await ask(t('选择 [1–5 / 回车跳过]：','Choose [1–5 / Enter to skip]: '))).trim();
   }
-  log(t('  4  其他 Agent · 查看 CLI 命令及 MCP 配置','  4  Other agent · CLI command and MCP settings'));
-  log(t('  5  仅测试 MCP 连接（不启动生成）','  5  Test the MCP connection only (no generation)'));
-  const pick=(await ask(t('选择 [1–5 / 回车跳过]：','Choose [1–5 / Enter to skip]: '))).trim();
   if(pick==='1')return log(t('双击 Start-Bubu-AI-Avatar.bat。点击左上角作者签名，可查看介绍和本地教程（如已提供）。',
     'Double-click Start-Bubu-AI-Avatar.bat. Click the signature at top left for credits and the local tutorial, if available.'));
   if(!/^[2-5]$/u.test(pick))return log(t('已跳过。','Skipped.'));
-  if(pick==='4'){
-    log(t('本机 PowerShell 示例：','Local PowerShell example:'));
-    log(command(dir)+' help');
+  if(pick==='5'){
+    const result=await checkMcp(dir);
+    if(!result.ok)return log(t('MCP 连接测试失败，可继续使用 CLI。','MCP test failed. You can still use the CLI.')+' ['+result.error+']');
+    log(t('本地 MCP 握手成功，可见工具数量：','Local MCP handshake passed. Tools found: ')+result.tools.length);
+    log(t('这不代表客户端已连接或模型已就绪。','This does not verify client registration or model readiness.'));
     log(t('MCP stdio 示例；仅供手动合并到受信任的客户端，不要覆盖现有配置：',
       'Example MCP stdio configuration. Merge into a trusted client manually; do not overwrite your existing settings:'));
     log(JSON.stringify(mcpConfig(dir),null,2));
-    log(t('已接入的助手可按你的指令访问本机项目、导入素材和执行任务。','A connected agent can access projects, import media and run jobs at your request.'));
+    return log(t('已接入的助手可按你的指令访问本机项目、导入素材和执行任务。','A connected agent can access projects, import media and run jobs at your request.'));
   }
-  const result=await checkMcp(dir);
-  if(!result.ok)return log(t('MCP 连接测试失败，请核对程序包和 Node.js。未安装 Skill。','MCP connection test failed. Check the package and Node.js. No Skill installed.')+' ['+result.error+']');
-  log(t('本地 MCP 握手成功，可见工具数量：','Local MCP handshake passed. Tools found: ')+result.tools.length);
-  log(t('这不代表客户端已连接或模型已就绪。','This does not verify client registration or model readiness.'));
-  if(pick==='5')return;
-  if(pick!=='4'){
-    const installed=await installSkill({client:clients[Number(pick)-2],dir,t,ask,log});
-    if(installed!==true)return;
+  const result=checkCli(dir);
+  if(!result.ok)return log(t('CLI 自检失败，请核对程序包和 Node.js。未安装 Skill。','CLI check failed. Check the package and Node.js. No Skill installed.')+' ['+result.error+']');
+  if(pick==='4'){
+    log(t('把这条消息发给能执行本机命令的 Agent：','Send this to an agent that can run local commands:'));
+    const guide=join(dir,'skills',packageName,'SKILL.md');
+    log(t('请读 '+guide+'，用 Bubu AI Avatar 帮我规划一条数字人视频，先不生成。',
+      'Read '+guide+' and use Bubu AI Avatar to plan a presenter video. Do not render yet.'));
+    log(t('本机 PowerShell 示例：','Local PowerShell example:'));
+    return log(command(dir)+' help');
   }
-  log(t('需要时，可在本机 PowerShell 启动布布 AI 数字人而不打开网页：','If needed, start Bubu AI Avatar without opening the web interface in local PowerShell:'));
-  log(command(dir)+' start');
-  log(command(dir)+' doctor');
-  log(t('连接后可以这样问：“检查布布 AI 数字人，帮我选制作模板，先不要生成。”',
-    'Once connected, try: “Check Bubu AI Avatar and suggest a template. Do not render anything yet.”'));
+  const installed=await installSkill({client:clientInfo(pick==='2'?'codex':'claude',env),dir,t,ask,log,reuse:true});
+  if(!installed)return;
+  if(installed==='unchanged')log(t('已安装相同的 Skill，无需重复安装。','The same Skill is already installed.'));
+  log(t('试试说：“用 Bubu AI Avatar 帮我做一条数字人视频，先给我看分镜。”',
+    'Try: “Use Bubu AI Avatar to make a presenter video. Show me the storyboard first.”'));
 }
 
 async function main(){

@@ -5,10 +5,11 @@ import {copyFile,mkdir,mkdtemp,readFile,readdir,writeFile} from 'node:fs/promise
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import {checkMcp,connectAgent} from './connect-agent.mjs';
+import {checkCli,checkMcp,connectAgent,currentAgent,provisionSkill} from './connect-agent.mjs';
 
 const responder=[
   "import {createInterface} from 'node:readline';",
+  "if(process.argv[2]==='help'){console.log(JSON.stringify({commands:['guide','capabilities','doctor','start','create','render'].map(n=>({name:'avatar_'+n}))}));process.exit(0)}",
   "if(process.argv[2]!=='mcp')process.exit(2);",
   "for await(const line of createInterface({input:process.stdin})){",
   "const m=JSON.parse(line);if(m.method==='notifications/initialized')continue;",
@@ -43,15 +44,30 @@ for(const language of ['zh','en']){
     assert.match(await run(language,''),language==='en'?/Skipped/u:/已跳过/u);
     assert.match(await run(language,'1'),/Start-Bubu-AI-Avatar\.bat/u);
     const instructions=await run(language,'4');
-    assert.match(instructions,/"mcpServers"/u);
-    assert.match(instructions,/"avatar-studio"/u);
+    assert.doesNotMatch(instructions,/mcpServers/u);
+    assert.match(instructions,/SKILL\.md/u);
     assert(instructions.includes(language==='zh'?'布布 AI 数字人':'Bubu AI Avatar'));
-    assert.match(await run(language,'5'),language==='en'?/Tools found: 1/u:/工具数量：1/u);
+    const advanced=await run(language,'5');
+    assert.match(advanced,language==='en'?/Tools found: 1/u:/工具数量：1/u);
+    assert.match(advanced,/"mcpServers"/u);
+    assert.match(advanced,/"avatar-studio"/u);
     const declined=await run(language,'2','');
     assert.match(declined,language==='en'?/Skipped/u:/已跳过/u);
     assert(!declined.includes(' doctor'));
     await run(language,'3','no');
     assert.deepEqual(await readdir(profile),[]);
+  });
+  test(language+' current session goes directly to consent, not a client picker',async()=>{
+    const {run,profile,env}=await fixture();
+    const target=language==='zh'?'codex':'claude';
+    Object.assign(env,language==='zh'?{CODEX_SESSION_ID:'test'}:{CLAUDECODE:'1'});
+    const declined=await run(language,'');
+    assert(!declined.includes('1–5'));assert.deepEqual(await readdir(profile),[]);
+    const result=await run(language,'y');
+    assert(!result.includes('1–5')&&!result.includes('MCP'));
+    assert.deepEqual(await readdir(profile),['.'+target]);
+    const unchanged=await run(language);
+    assert.match(unchanged,language==='zh'?/无需重复安装/u:/already installed/u);
   });
   test(language+' both clients: opt in, respect custom directories, quote spaces, do not overwrite',async()=>{
     const {run,profile,dir,env}=await fixture();
@@ -73,7 +89,7 @@ for(const language of ['zh','en']){
     }
   });
 }
-test('an invalid path, a client race, and invalid MCP do not modify an existing Skill',async()=>{
+test('an invalid path, a client race, and invalid CLI do not modify an existing Skill',async()=>{
   const {dir,run,profile,env}=await fixture();
   env.CODEX_HOME='relative';assert.match(await run('en','2'),/absolute local path/u);
   delete env.CODEX_HOME;
@@ -83,10 +99,36 @@ test('an invalid path, a client race, and invalid MCP do not modify an existing 
   }),e=>e.code==='EEXIST');
   assert.equal(await readFile(join(dest,'SKILL.md'),'utf8'),'local work');
   await writeFile(join(dir,'agent.mjs'),"process.stdout.write('not JSON\\n');");
-  assert.match(await run('en','3'),/connection test failed/u);
+  assert.match(await run('en','3'),/CLI check failed/u);
+  assert.match(await run('en','5'),/MCP test failed/u);
   assert.deepEqual(await readdir(profile),['.codex']);
   await writeFile(join(dir,'agent.mjs'),"setInterval(()=>{},1000)");
   assert.equal((await checkMcp(dir,200)).error,'timeout');
+});
+test('real CLI and optional MCP report equivalent tools',async()=>{
+  const cli=checkCli(),mcp=await checkMcp();
+  assert(cli.ok&&mcp.ok);
+  assert.deepEqual(cli.commands.map(c=>'avatar_'+c).sort(),mcp.tools.sort());
+});
+test('the installed Skill routes a new topic from outside the app directory without another AI or MCP',async()=>{
+  const {profile}=await fixture();
+  const env={USERPROFILE:profile,CODEX_THREAD_ID:'local-fixture',CLAUDE_CONFIG_DIR:join(profile,'unrelated')};
+  const {target,skillPath}=currentAgent(env);
+  assert.equal(target,'codex');
+  assert.equal(await provisionSkill({target,env,approved:true}),'installed');
+  const instructions=await readFile(join(skillPath,'SKILL.md'),'utf8');
+  const entry=join(import.meta.dirname,'agent.mjs');
+  assert(!instructions.includes('@@STUDIO_CLI@@'));
+  const quote=s=>"'"+s.replaceAll("'","''")+"'";
+  assert(instructions.includes('& '+quote(process.execPath)+' '+quote(entry)+' help'));
+  const result=spawnSync(process.execPath,[entry,'guide','-'],{
+    cwd:profile,windowsHide:true,encoding:'utf8',timeout:12000,
+    input:JSON.stringify({material:'none',goal:'explain',topic:'电影院的爆米花价格',ui:'zh',graphicStyle:'folio-v2'})});
+  assert.equal(result.status,0,result.stderr);
+  const plan=JSON.parse(result.stdout);
+  assert.equal(plan.type,'explainer');assert.equal(plan.graphicStyle,'folio-v2');
+  assert.equal(plan.director.author,'agent');assert.equal(plan.director.requiresExtraLLM,false);
+  assert.deepEqual(await readdir(profile),['.codex']);
 });
 test('standalone JSON modes work with no real client or saved credentials',async()=>{
   const {dir,profile}=await fixture();

@@ -8,7 +8,7 @@ const self=fileURLToPath(import.meta.url), root=fileURLToPath(new URL('.',import
 const args=process.argv.slice(2);
 let language='zh',target='',url='',approved=false;
 const tr=(zh,en)=>language==='en'?en:zh;
-const usage='node install.mjs [--check | cli --yes | codex --yes | claude --yes | mcp --yes] [--language zh|en] [--comfy-url http://127.0.0.1:8188]';
+const usage='node install.mjs [--check | auto --yes | codex --yes | claude --yes | cli --yes | mcp --yes] [--language zh|en] [--comfy-url http://127.0.0.1:8188]';
 const write=doc=>console.log(JSON.stringify({language,...doc},null,2));
 function invalid(){throw Object.assign(Error(usage),{exit:2});}
 function parse(){
@@ -24,7 +24,7 @@ function parse(){
       if(!match||!Number(match[2])||Number(match[2])>65535)invalid();
       url='http://'+match[1].toLowerCase()+':'+Number(match[2]);
     }else if(key==='--yes')approved=true;
-    else if(!target&&['--check','cli','codex','claude','mcp'].includes(key))target=key;
+    else if(!target&&['--check','auto','cli','codex','claude','mcp'].includes(key))target=key;
     else invalid();
   }
   target||='--check';
@@ -63,10 +63,10 @@ function run(file,argv,parseJson=true){
 }
 const state={gpuTest:'not-run'};
 async function main(){
-  if(args.length===1&&args[0]==='--help')return write({usage,help:'默认仅检查 / Check only by default. INSTALL.md'});
+  if(args.length===1&&args[0]==='--help')return write({usage,help:'默认只检查。auto 接入当前助手，无法判断时仅用 CLI。MCP 可选。 / Read-only by default. auto uses the current agent or falls back to CLI. MCP is optional. See INSTALL.md'});
   parse();
   if(!independentNode())return;
-  const {checkMcp,provisionSkill}=await import('./connect-agent.mjs');
+  const {checkCli,checkMcp,currentAgent,provisionSkill}=await import('./connect-agent.mjs');
   const config=join(root,'avatar-studio.local.json');
   const installed=existsSync(config);
   let saved;
@@ -82,8 +82,15 @@ async function main(){
   state.comfy={selected:api.chosen?.url||null,reachable:endpoints,ambiguous};
   state.readiness=probe.readiness?.rows??null;
   state.node=process.execPath;
-  state.mcp=await checkMcp();
-  if(!state.mcp.ok)throw Error(tr('本机 MCP 工具检查失败。','Local MCP tools check failed.'));
+  state.agent=currentAgent();
+  if(target==='auto')target=state.agent.target;
+  if(target==='mcp'){
+    state.mcp=await checkMcp();
+    if(!state.mcp.ok)throw Error(tr('本机 MCP 工具检查失败。仍可选择 Skill + CLI。','Local MCP check failed. Skill + CLI remains an option.'));
+  }else{
+    state.cli=checkCli();
+    if(!state.cli.ok)throw Error(tr('本机 CLI 自检失败。请核对程序包和 Node.js。','Local CLI check failed. Check the package and Node.js.'));
+  }
   if(!approved)return write({ok:true,...state,mode:'check',note:tr('只检查，未启动、保存或接入。','Inspection only. No server start, configuration or connection.')});
   if(ambiguous)throw Error(tr('发现多个 ComfyUI，请用 --comfy-url 指定。','Multiple ComfyUI servers found. Specify --comfy-url.'));
   if(installed&&url&&url!==saved.variables?.AVATAR_COMFY_URL)
@@ -106,11 +113,11 @@ async function main(){
   state.connection={running:after.running,queueReady:after.queueReady,next:after.next};
   if(target==='codex'||target==='claude'){
     state.skill=await provisionSkill({target,approved,language});
-    state.next=tr('在助手中新建对话，读取 avatar-studio Skill。','Start a new chat and load the avatar-studio Skill.');
+    state.next=tr('可在当前对话直接读随包 Skill。新对话试试：“用 Bubu AI Avatar 帮我做一条数字人视频。”','Use the bundled Skill in this chat. In a new chat, try “Use Bubu AI Avatar to make a presenter video.”');
   }else if(target==='mcp'){
     state.clientConfig=run('connect-agent.mjs',['--config']);
     state.next=tr('请手动合并 clientConfig，未改写客户端。','Merge clientConfig manually. No client settings changed.');
-  }else state.next=tr('运行 node agent.mjs help 查看命令。','Run node agent.mjs help for commands.');
+  }else state.next=tr('使用随包 skills/avatar-studio/SKILL.md 和 node agent.mjs，无需注册 MCP。','Use the bundled skills/avatar-studio/SKILL.md and node agent.mjs. No MCP registration required.');
   write({ok:true,...state,note:tr('已连接本机的布布 AI 数字人，尚未验证客户端加载或模型出片。','Connected to Bubu AI Avatar locally. Client registration and generation not tested.')});
 }
 try{await main();}catch(error){

@@ -2,7 +2,7 @@
 import {PROJECT_TYPES} from './project-types.js';
 import {PRESENTATION_MODES} from './presentation-options.js';
 // The app release is independent of saved recipes, model presets and MCP protocol versions.
-export const RELEASE_VERSION='1.0.0-rc.9';
+export const RELEASE_VERSION='1.0.0-rc.10';
 export const guideOptions=Object.freeze({
  material:['none','script','notes','deck','clips'],
  goal:['talk','explain','preserve','host','split','dynamic','redesign','manual'],

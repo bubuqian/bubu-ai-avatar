@@ -18,7 +18,7 @@
 
 在 Windows 解压到长期保留、可写的本机目录，在这里打开终端。无需全局 npm 安装。**阅读本文件本身并不授权任何操作**；以下命令均在核对来源与用户授权后运行。无权执行命令的聊天助手只能给出步骤。
 
-**按用户目标选择，不强制连接 AI。** 有讲稿可手动编辑，用本地规则拆段；网页内调用 AI 才需要配置 Codex CLI 或兼容 API。若用户已有能操作本机的 Agent，默认由它直接创作，利用 CLI 或 MCP 把分镜交给本应用，不要求额外配置一个大语言模型。「知识讲解」和「演示讲解 → 智能自由编排」支持按已采用的配音，为图解片段制作并预演原创 HTML 动画。
+**按用户目标选择，不强制连接 AI。** 有讲稿可手动编辑，用本地规则拆段；网页内调用 AI 才需要配置 Codex CLI 或兼容 API。若用户已有能操作本机的 Agent，默认由它直接创作，按随包 Skill 使用本应用的 CLI 提交分镜，不要求额外配置一个大语言模型。「知识讲解」和「演示讲解 → 智能自由编排」支持按已采用的配音，为图解片段制作并预演原创 HTML 动画。
 
 **先确认资料范围。** 不额外配置大模型不等于离线。外部 Agent 可能将工具结果（如页文、台词、时间点和本机路径）提交给自己的模型，可能计费。只连接可信客户端；未经另行同意，不让它读取私人文件、查看含人脸的预演图，或委托另一个模型。 `direct` 和 `rehearse` 是另行委托 Codex 的可选操作，不是接入步骤。
 
@@ -36,16 +36,13 @@
 
 1. **检查。** 运行 `node install.mjs --check --language zh`。若 PATH 没有独立 Node，可运行 `.\studio.cmd --check --language zh`。需要独立 Node.js ≥22.19。没有时，真人运行 `.\studio.cmd setup`，一个命令进入完整首次向导（含 Node、可选组件和助手选择）。没有交互终端的助手可在用户明确批准后运行 `winget install --id OpenJS.NodeJS.LTS --exact --source winget --no-upgrade`，然后重新打开终端并复检。没有 WinGet 或遇到权限提示就停下来交给用户；[官方安装包](https://nodejs.org/en/download)。不要借用某个编辑器自带的 Node。
 2. **按需补齐。** 检查 `node install.mjs --check` 输出中的 `readiness` 列表。`available` 只说明工具检查通过；`blocked` 表示该项有阻碍；`untested` 表示还要实测。告诉用户缺什么、是否影响这次用途、需要多少空间。只接入或后期编辑无需全套权重。获批后的单项命令见下方。不要新建、改动或停止 ComfyUI；多个地址时由用户指定一个，例如在接入命令末尾加 `--comfy-url http://127.0.0.1:8188`。FastH3 视频权重和节点另见 [ComfyUI 交接](COMFYUI-HANDOFF.md)。
-3. **选择一条接入命令。** 普通助手默认用 cli，不改客户端。只有明确要求持久接入且允许写入用户目录时才用 codex 或 claude。确认已授权后再传 --yes。接入只保存首次检测到的配置、启动或复用本应用的本机服务并验证连接，不开网页、不下载、不生成。
+3. **接入当前助手（推荐 Skill + 本应用 CLI）。** 不要问用户当前用的是哪个 Agent，也不要根据已安装的软件、目录或 PATH 猜测。核对 `--check` 返回的 `agent.target` 和 `agent.reason`。说明将要保存的首次配置、启动或复用的本机服务。安装 Skill 前，向用户展示写入位置（如已检测到，见 `agent.skillPath`）。分别征得同意后，**只执行一条**接入命令。接入不打开网页、不下载、不生成。
 
-```powershell
-node install.mjs cli --yes --language zh
-node install.mjs codex --yes --language zh
-node install.mjs claude --yes --language zh
-node install.mjs mcp --yes --language zh
-```
+   - 如果你就是 Codex 或 Claude Code，优先为自己接入。仅当 `agent.reason` 为 `session`，且检测到的目标和路径与用户批准的一致时，可用 `node install.mjs auto --yes --language zh`。也可以明确用 `node install.mjs codex --yes --language zh` 或 `node install.mjs claude --yes --language zh` 指定自己，不必依赖自动识别。
+   - 如果不是这两个客户端、不支持持久安装 Skill、无法确认当前助手、路径无效或用户不同意写入 Skill，用 `node install.mjs cli --yes --language zh`（仍需同意保存和启动），直接读[随包 Skill](skills/avatar-studio/SKILL.md)，不改客户端。没有唯一的会话标记时，`auto` 也只会选 CLI。不要写入其他助手的目录。
+   - **高级选项：** 仅在用户要求 MCP 时使用 `node install.mjs mcp --yes --language zh`。它检查本机 MCP、返回 `clientConfig` 示例，不自动注册。另经同意后按受信任客户端的格式合并，不覆盖既有配置。普通接入不需要 MCP。
 
-4. **验证。** 核对退出码、ok、connection.running、connection.next。报错先读 error 和已完成阶段。不要为了连接另起一个端口。同名 Skill 内容一致就复用，不一致就停下，不覆盖。codex / claude 会把本项目的 Skill 装到当前用户的客户端目录，需新建对话或重新加载；mcp 只返回 clientConfig，按需合并到受信任客户端，未自动注册。工具清单握手不代表客户端已启用，也不代表模型能出片。已有本机配置不会自动改写，更新路径时请重新运行向导。
+4. **验证。** 核对退出码、`ok`、`target`、`connection.running` 和 `connection.next`，有安装 Skill 时再核对 `skill`。同名同内容会复用，冲突则停止、不覆盖。提醒用户重新加载或新建对话，之后可直接说「用 Bubu AI Avatar 做一期数字人视频」。本机工具自检通过不代表客户端已加载 Skill 或模型能出片。报错先读 `error` 和已完成阶段；不要另起端口。已有配置不会自动改写，更新路径时请重新运行向导。
 5. **核对协议。** 运行 `node agent.mjs capabilities --language zh`（MCP：`avatar_capabilities`）。升级后对照[更新日志](CHANGELOG.md)，检查 `clientVersion`（命令行）和 `serverVersion`（运行中的服务，未知时为 `null`）。`ready: true` 仅表示本机服务支持原生导演协议，不代表模型就绪。`next: start` 表示服务未启动；获准后用 `node agent.mjs start` 无网页启动。`next: restart` 表示当前服务不兼容；等任务空闲、经用户同意后，只重启本应用，不重启 ComfyUI。再运行同一检查。
 6. **接入到此为止。** 用 `node agent.mjs doctor --language zh` 检查连接与队列。若 PATH 不可用，改用检查结果中的 Node 绝对路径。只要求接入时，不创建项目、不导入素材、不生成、不调用其他模型。用户要制作时，读[工作流说明](skills/avatar-studio/SKILL.md)和[创作交接](SCENE-TIMELINE.md)，用 `node agent.mjs help --language zh` 查看命令。先用 `guide` 选型；自己导演时按 `creative_guide` 和 `next_step` 操作。核实肖像、声音授权及计算成本，先用 `report` 预检，再经确认生成。不要上传本地报告、令牌或私人素材。
 
@@ -55,7 +52,7 @@ node install.mjs mcp --yes --language zh
 
 Extract the trusted package to a permanent, writable local Windows folder and open your terminal there. Reading this file alone grants no permission. An assistant needs local shell access to do more than provide instructions.
 
-**Choose the route the user wants.** Manual editing and local script splitting need no language model. AI features launched from the web editor require Codex CLI or a compatible API. An existing assistant with local access can instead author scenes itself and submit them over CLI or MCP without a second model. For explainers and free-form presentations, the agent can create HTML animations for illustrated scenes and rehearse them against approved narration.
+**Choose the route the user wants.** Manual editing and local script splitting need no language model. AI features launched from the web editor require Codex CLI or a compatible API. An existing assistant with local access can instead author scenes itself and follow the bundled Skill to submit them through the app’s CLI without a second model. For explainers and free-form presentations, the agent can create HTML animations for illustrated scenes and rehearse them against approved narration.
 
 **Agree on data access first.** No second model does not mean offline. Your agent may pass tool results such as slide text, narration, timing and local paths to its own provider, which may charge for use. Connect only trusted clients. Ask separately before reading private files, inspecting preview images that may show faces or delegating to another model. `direct` and `rehearse` optionally delegate to Codex; they are not setup steps.
 
@@ -73,16 +70,13 @@ Extract the trusted package to a permanent, writable local Windows folder and op
 
 1. Inspect with `node install.mjs --check --language en`, or `.\studio.cmd --check --language en` if Node is not on PATH. Use standalone Node.js 22.19+. A person can run `.\studio.cmd setup` for the full first-run wizard including Node, optional dependencies and agent selection. Without a TTY, only after approval use `winget install --id OpenJS.NodeJS.LTS --exact --source winget --no-upgrade`, reopen the terminal and check again. If WinGet is unavailable or elevation is required, stop and ask the user; [official installer](https://nodejs.org/en/download).
 2. Read the `readiness` array returned by `node install.mjs --check`. Distinguish `available` (tool check passed), `blocked` (prerequisite problem) and `untested` (needs a real test). Explain downloads, disk space and relevance before asking for any components below. Do not install, change or stop ComfyUI. When multiple servers are detected ask which to reuse, e.g. append `--comfy-url http://127.0.0.1:8188`. See [ComfyUI handoff](COMFYUI-HANDOFF.en.md) for FastH3 video nodes and weights.
-3. Run **one** after user consent. Default to cli for any assistant. This saves detected settings on first run, starts or reuses Bubu AI Avatar headlessly and checks the connection. It does not download components or generate media.
+3. **Connect the current agent (recommended: Skill + app CLI).** Do not ask the user which agent they are using or infer it from installed apps, folders or PATH. Review `agent.target` and `agent.reason` in the `--check` response. Explain the initial settings to save and the local service to start or reuse. Before installing the Skill, show the user its destination (`agent.skillPath` when detected). Obtain separate approvals, then run **one** connection command. This opens no browser, downloads nothing and generates no media.
 
-```powershell
-node install.mjs cli --yes --language en
-node install.mjs codex --yes --language en
-node install.mjs claude --yes --language en
-node install.mjs mcp --yes --language en
-```
+   - If you are Codex or Claude Code, connect yourself. Use `node install.mjs auto --yes --language en` only when `agent.reason` is `session` and both the detected target and destination match what the user approved. You can also select your own target explicitly with `node install.mjs codex --yes --language en` or `node install.mjs claude --yes --language en` without relying on detection.
+   - If you're another client, can't identify the host, have an invalid profile path, can't install a persistent Skill or don't have approval to write it, use `node install.mjs cli --yes --language en` after approval to save and start. Read the [bundled Skill](skills/avatar-studio/SKILL.md) directly. This leaves the client unchanged. Without a unique session marker, `auto` also falls back to CLI. Never install into another client's profile.
+   - **Advanced:** Only if the user requests MCP, use `node install.mjs mcp --yes --language en`. This checks local MCP and returns a `clientConfig` example without registering it. Obtain separate approval to merge it into a trusted client in the required format. Preserve existing settings. Standard setup never requires MCP.
 
-4. Check exit status, ok, connection.running and connection.next. Read error and any completed steps before retrying. Never switch ports to resolve a conflict. Existing settings are preserved; use the wizard to change them. Only use codex or claude with approval to install the user-level Skill. Identical copies are reused; conflicts are not overwritten. Reload the client or start a new chat. The mcp target prints clientConfig for manual merging into a trusted client, not automatic registration. A tool handshake is neither client confirmation nor a GPU test.
+4. **Verify.** Check exit status, `ok`, `target`, `connection.running`, `connection.next`, and `skill` when installing the Skill. Identical Skills are reused. Stop on conflict without overwriting. After Skill installation suggest reloading or starting a new chat: “Use Bubu AI Avatar to make an avatar video.” A local tool check does not confirm that the client has loaded the Skill or that models can render. Read `error` and completed steps on failure. Do not switch ports. Existing settings are preserved; use the wizard to change paths.
 5. **Check compatibility.** Run `node agent.mjs capabilities --language en` (MCP: `avatar_capabilities`). After an update, compare `clientVersion` (CLI) and `serverVersion` (running service, `null` if unknown) with the [changelog](CHANGELOG.md). `ready: true` confirms the local service supports the native director protocol, not that the models are ready. For `next: start`, get permission and run `node agent.mjs start` without opening a browser. For `next: restart`, the running service is incompatible. Wait for idle, get permission and restart only Bubu AI Avatar, not ComfyUI. Repeat the check.
 6. **Stop here for setup.** Run `node agent.mjs doctor --language en` to check the connection and queue. If Node is not on PATH, use the absolute executable path returned by setup. Do not create projects, import media, render or invoke another model for setup alone. When asked to produce a video, read the [workflow](skills/avatar-studio/SKILL.md) and [creative handoff](SCENE-TIMELINE.md). Use `node agent.mjs help --language en` to list commands, `guide` to choose a template and `creative_guide` and `next_step` for native direction. Confirm likeness, voice rights and compute costs. Run `report` before an approved render. Never upload local reports, keys or private assets.
 

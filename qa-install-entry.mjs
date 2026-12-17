@@ -13,12 +13,16 @@ const trace=String.raw`
   const log=new URL('../calls.log',import.meta.url);
   const record=value=>appendFileSync(log,value+'\n');
 `;
-const agent=(portConflict,missingRunning)=>trace+`
+const agent=(portConflict,missingRunning,broken)=>trace+`
   import {readFileSync} from 'node:fs';
   import {createInterface} from 'node:readline';
   const action=process.argv[2];
   record(action);
-  if(action==='doctor'&&${portConflict}){
+  if(action===${JSON.stringify(broken)})process.exit(3);
+  if(action==='help'){
+    const commands=['guide','capabilities','doctor','start','create','render'].map(n=>({name:'avatar_'+n}));
+    console.log(JSON.stringify({commands}));
+  }else if(action==='doctor'&&${portConflict}){
     console.log(JSON.stringify({ok:false,error:'Another workspace is using this port.'}));
     process.exitCode=1;
   }else if(action==='start'||action==='doctor'){
@@ -49,7 +53,7 @@ const setup=reachable=>trace+`
   }else process.exit(2);
 `;
 
-async function fixture(t,{reachable=[],portConflict=false,missingRunning=null}={}){
+async function fixture(t,{reachable=[],portConflict=false,missingRunning=null,env={},broken=null}={}){
   const parent=tmpdir(),root=await mkdtemp(join(parent,'avatar-install-'));
   t.after(async()=>{
     assert.equal(dirname(root),parent);assert.match(basename(root),/^avatar-install-\w+$/u);
@@ -61,7 +65,7 @@ async function fixture(t,{reachable=[],portConflict=false,missingRunning=null}={
   for(const name of ['install.mjs','connect-agent.mjs'])await copyFile(join(import.meta.dirname,name),join(dir,name));
   await writeFile(join(source,'SKILL.md'),'Bubu AI Avatar\n@@STUDIO_CLI@@ doctor\n');
   await writeFile(join(source,'agents','openai.yaml'),'interface: {}\n');
-  await writeFile(join(dir,'agent.mjs'),agent(portConflict,missingRunning));
+  await writeFile(join(dir,'agent.mjs'),agent(portConflict,missingRunning,broken));
   await writeFile(join(dir,'setup-windows.mjs'),setup(reachable));
   const initial=await readdir(dir,{recursive:true});
   const unchanged=async()=>{
@@ -70,7 +74,7 @@ async function fixture(t,{reachable=[],portConflict=false,missingRunning=null}={
   };
   const run=async(status,...args)=>{
     await writeFile(log,'');
-    const result=spawnSync(nodeExe,['install.mjs',...args],{cwd:dir,env:{USERPROFILE:profile},
+    const result=spawnSync(nodeExe,['install.mjs',...args],{cwd:dir,env:{USERPROFILE:profile,...env},
       encoding:'utf8',windowsHide:true,timeout:20000});
     assert.ifError(result.error);
     assert.equal(result.status,status,result.stderr+result.stdout);
@@ -85,31 +89,80 @@ async function fixture(t,{reachable=[],portConflict=false,missingRunning=null}={
 }
 
 for(const language of ['zh','en']){
-  test(language+' check returns a local MCP probe without saving or starting',async t=>{
+  test(language+' check returns the offline CLI commands without MCP, saving or starting',async t=>{
     const {run,unchanged}=await fixture(t);
     const {json,calls}=await run(0,'--check','--language',language);
-    assert.equal(json.language,language);assert.equal(json.mcp.ok,true);
+    assert.equal(json.language,language);assert.equal(json.cli.ok,true);
+    assert(json.cli.commands.includes('guide'));assert(!json.mcp);
+    assert.deepEqual(json.agent,{target:'cli',reason:'unknown'});
     assert.equal(json.mode,'check');assert.equal(json.gpuTest,'not-run');
     assert.equal(/\p{Script=Han}/u.test(json.note),language==='zh');
     assert.deepEqual(json.comfy,{selected:null,reachable:[],ambiguous:false});
-    assert.deepEqual(calls.sort(),['-CheckOnly','mcp']);
+    assert.deepEqual(calls,['-CheckOnly','help']);
     await unchanged();
   });
   test(language+' installation without --yes cannot write or start',async t=>{
     const {run,unchanged}=await fixture(t);
-    const {json,calls}=await run(2,'codex','--language',language);
-    assert.equal(json.language,language);assert.deepEqual(calls,[]);
+    for(const target of ['codex','auto']){
+      const {json,calls}=await run(2,target,'--language',language);
+      assert.equal(json.language,language);assert.deepEqual(calls,[]);
+    }
     await unchanged();
   });
 }
 
-function assertInstalled(calls){
-  assert(calls.includes('mcp'));
+function assertInstalled(calls,probe='help'){
+  assert.deepEqual(calls.filter(c=>c==='mcp'||c==='help'),[probe]);
   assert.deepEqual(calls.filter(c=>c.startsWith('-')),['-CheckOnly','-SaveDetected']);
   assert(calls.includes('doctor')&&calls.indexOf('doctor')<calls.indexOf('-SaveDetected'));
   assert(calls.indexOf('start')>calls.indexOf('-SaveDetected'));
   assert(calls.lastIndexOf('doctor')>calls.indexOf('start'));
 }
+
+for(const [target,env] of [['codex',{CODEX_THREAD_ID:'thread-test'}],['claude',{CLAUDECODE:'1'}]]){
+  test('auto installs only for the active '+target+' session even with broken MCP',async t=>{
+    const {profile,run,unchanged}=await fixture(t,{env,broken:'mcp'});
+    const dest=join(profile,'.'+target,'skills','avatar-studio');
+    const check=await run(0,'--check');
+    assert.deepEqual(check.json.agent,{target,reason:'session',skillPath:dest});
+    assert(!JSON.stringify(check.json).includes('thread-test'));
+    await unchanged();
+    const {json,calls}=await run(0,'auto','--yes');
+    assertInstalled(calls);assert.equal(json.target,target);
+    assert.equal(json.skill,'installed');assert(!json.mcp);
+    assert.deepEqual(await readdir(profile),['.'+target]);
+    assert.match(await readFile(join(dest,'SKILL.md'),'utf8'),/agent\.mjs/u);
+  });
+}
+for(const [reason,env] of [
+  ['unknown',{CODEX_HOME:'unused',CLAUDE_CONFIG_DIR:'unused',CLAUDECODE:'0'}],
+  ['ambiguous',{CODEX_SESSION_ID:'nested',CLAUDECODE:'1'}],
+  ['invalid-profile',{CODEX_THREAD_ID:'session',CODEX_HOME:'relative'}]
+]){
+  test('auto uses the CLI without writing a Skill: '+reason,async t=>{
+    const {profile,run}=await fixture(t,{env,broken:'mcp'});
+    const {json,calls}=await run(0,'auto','--yes');
+    assertInstalled(calls);assert.deepEqual(json.agent,{target:'cli',reason});
+    assert.equal(json.target,'cli');assert(!json.skill);assert(!json.mcp);
+    assert.deepEqual(await readdir(profile),[]);
+  });
+}
+test('explicit CLI overrides session detection; explicit broken MCP fails before writes',async t=>{
+  const {profile,run,unchanged}=await fixture(t,{env:{CODEX_THREAD_ID:'test'},broken:'mcp'});
+  const bad=await run(1,'mcp','--yes');
+  assert.equal(bad.json.mcp.ok,false);
+  assert.deepEqual(bad.calls,['-CheckOnly','mcp']);
+  await unchanged();
+  const {json,calls}=await run(0,'cli','--yes');
+  assertInstalled(calls);assert.equal(json.target,'cli');
+  assert.deepEqual(await readdir(profile),[]);
+});
+test('a broken CLI blocks setup before any configuration or client write',async t=>{
+  const {run,unchanged}=await fixture(t,{broken:'help'});
+  const {json,calls}=await run(1,'auto','--yes');
+  assert.deepEqual(calls,['-CheckOnly','help']);assert.equal(json.cli.ok,false);
+  await unchanged();
+});
 
 test('Codex installs for this user once, and protects local edits',async t=>{
   const {dir,profile,config,run}=await fixture(t);
@@ -194,7 +247,7 @@ test('Claude targets only its user Skill directory',async t=>{
 test('MCP returns a manual registration snippet without client changes',async t=>{
   const {dir,profile,run}=await fixture(t);
   const {json,calls}=await run(0,'mcp','--yes','--language','en');
-  assertInstalled(calls);
+  assertInstalled(calls,'mcp');
   const target=json.clientConfig.mcpServers['avatar-studio'];
   assert.equal(target.command,json.node);
   assert.deepEqual(target.args,[join(dir,'agent.mjs'),'mcp']);

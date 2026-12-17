@@ -1,5 +1,10 @@
 # Bubu AI Avatar · 更新日志 / Changelog
 
+## v1.0.0-rc.10 · 2026-12-17
+
+- 推荐用当前 Agent 的 Skill 和本应用的 CLI。安装时识别当前 Codex 或 Claude Code 会话，经确认后只为它安装；无法判断时可直接用随包 Skill，不改客户端。MCP 保留为高级选项，不再阻塞普通接入。
+- Use the current agent’s Skill and the app CLI by default. Setup detects an active Codex or Claude Code session and installs only for that client with permission. If uncertain, use the bundled Skill without changing any client. MCP is optional and no longer blocks regular setup.
+
 ## v1.0.0-rc.9 · 2026-12-17
 
 - 原照或透明 PNG 搭配实景背景时，自动清理发丝与衣物边缘的杂色，并加入少量环境反光。无需新模型。已采用的定妆照、绿幕和素底不变。
