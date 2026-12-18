@@ -10,6 +10,41 @@ const $=id=>document.getElementById(id);
 const node=(tag,value)=>setText(document.createElement(tag),value||'');
 const defaultCorner='auto';
 const image=(asset,alt)=>{const img=Object.assign(document.createElement('img'),{src:'/assets/'+encodeURIComponent(asset),loading:'lazy'});return typeof alt==='function'?bindAttr(img,'alt',alt):Object.assign(img,{alt});};
+const issueLabels={table:'deck.issueTable',chart:'deck.issueChart',object:'deck.issueObject',text:'deck.issueText'};
+const joinLabels=values=>values.join(uiLanguage()==='zh'?'、':', ');
+
+// Speaker notes can contain private reminders. Keep them separate unless the user
+// explicitly adds them to the same editable text used for planning and evidence.
+function attachSpeakerNotes(detail,area,page){
+  const notes=page.speakerNotes?.trim();
+  if(!notes)return;
+  const add=node('button'),hint=node('p'),body=node('p',notes);
+  add.type='button';add.className='text-button';
+  hint.setAttribute('aria-live','polite');
+  body.style.overflowWrap='anywhere';body.style.whiteSpace='pre-wrap';
+  detail.append(node('strong',()=>t('deck.speakerNotes')),body,add,hint);
+  const compact=s=>s.trim().replace(/\s+/gu,' ');
+  const appendText=()=>area.value+(area.value.trim()?'\n':'')+notes;
+  function refresh(){
+    const duplicate=compact(area.value).includes(compact(notes));
+    const overLimit=appendText().length>P_LIMIT.pageText;
+    const reason=page.speakerNotesTruncated?'deck.notesTruncated':duplicate?'deck.notesIncluded':
+      overLimit?'deck.notesTooLong':'deck.notesOptIn';
+    add.disabled=reason!=='deck.notesOptIn';
+    setText(add,()=>t(duplicate&&!page.speakerNotesTruncated?'deck.notesAlreadyAdded':'deck.notesAdd'));
+    hint.className=page.speakerNotesTruncated||(!duplicate&&overLimit)?'error':'quiet';
+    setText(hint,()=>t(reason,{count:P_LIMIT.pageText}));
+  }
+  add.onclick=()=>{
+    refresh();
+    if(add.disabled)return;
+    area.value=appendText();
+    area.dispatchEvent(new Event('input',{bubbles:true}));
+    area.focus();area.setSelectionRange(area.value.length,area.value.length);
+  };
+  refresh();
+  return refresh;
+}
 export function makePresentationUI({request,getProject,getData,save,provider,onApply,onBusy,onModeChange,onSideChange,onPlanningChange,exportDraft,rehearsalBusy=()=>false}){
   let deck=null, pending=false, studioConfig=null, studioTools=null, editionUI=null, planningOpen=false, supportedModes=[];
   let shownPlan=null,selectedPlanScene=0,shownPlanSide,shownPlanAnchor;
@@ -136,14 +171,18 @@ export function makePresentationUI({request,getProject,getData,save,provider,onA
     list.replaceChildren();$('presentation-source').hidden=!visible;
     if(!visible)return;
     $('presentation-source-name').textContent=deck.name;
-    const empty=deck.pages.filter(p=>!p.text&&!w.pageNotes?.[p.n]).length;
+    const review=deck.pages.filter(p=>p.issues?.length).map(p=>p.n);
+    const notes=deck.pages.filter(p=>p.speakerNotes?.trim()).map(p=>p.n);
+    const empty=()=>deck.pages.filter(p=>!(w.pageNotes?.[p.n]??p.text)?.trim()).length;
     const showNote=()=>setText($('presentation-source-note'),()=>[
+      review.length?t('deck.issuePages',{pages:joinLabels(review)}):'',
+      notes.length?t('deck.notePages',{pages:joinLabels(notes)}):'',
       deck.fallback==='poppler'?t('deck.popplerFallback'):deck.fallback==='converter'?t('deck.converterFallback'):'',
       deck.kind==='html'?t('deck.htmlSource'):deck.approximation?t('deck.pptSource'):t('deck.snapshot'),
-      deck.approximation&&deck.limited?t('deck.complex'):'',deck.approximation?t('deck.exactPDF'):'',
+      !review.length&&deck.approximation&&deck.limited?t('deck.complex'):'',deck.approximation?t('deck.exactPDF'):'',
       t('deck.pageCounts',{available:deck.pages.length,selected:w.pages.length}),
       deck.total>deck.pages.length?t('deck.truncated',{count:deck.pages.length}):'',
-      empty?t('deck.emptyPages',{count:empty}):'',
+      empty()?t('deck.emptyPages',{count:empty()}):'',
     ].filter(Boolean).join(' · '));
     showNote();
     for(const p of deck.pages){
@@ -156,12 +195,21 @@ export function makePresentationUI({request,getProject,getData,save,provider,onA
         change();
         showNote();
       };
-      const detail=node('details'),summary=node('summary',()=>(t("deck.pageNote"))),area=document.createElement('textarea');
+      const detail=node('details'),summary=node('summary',()=>t(p.speakerNotes?.trim()?'deck.pageWithNotes':'deck.pageNote')),area=document.createElement('textarea');
       area.rows=4;area.maxLength=P_LIMIT.pageText;area.value=w.pageNotes?.[p.n]??p.text;bindAttr(area,'aria-label',()=>t('deck.pageText',{number:p.n}));
-      area.oninput=()=>{w.pageNotes||={};w.pageNotes[p.n]=area.value;change();};
       detail.append(summary,area);
+      const refreshNotes=attachSpeakerNotes(detail,area,p);
+      area.oninput=()=>{w.pageNotes||={};w.pageNotes[p.n]=area.value;refreshNotes?.();showNote();change();};
       const full=node('a');full.href='/assets/'+encodeURIComponent(p.asset);full.target='_blank';full.rel='noopener';full.append(image(p.asset,()=>t('deck.pageOnly',{number:p.n})));
-      card.append(name,full,detail);list.append(card);
+      card.append(name);
+      if(p.issues?.length){
+        const labels=[...new Set(p.issues.map(id=>Object.hasOwn(issueLabels,id)?issueLabels[id]:issueLabels.object))];
+        const warning=node('small',()=>t('deck.issueReview',{items:joinLabels(labels.map(id=>t(id)))}));
+        warning.className='error';card.append(warning);
+      }
+      card.append(full);
+      if(p.tableCount)card.append(node('small',()=>t('deck.tables',{count:p.tableCount})));
+      card.append(detail);list.append(card);
     }
   }
   function scenePreview(scene,presenterSide){
@@ -230,7 +278,8 @@ export function makePresentationUI({request,getProject,getData,save,provider,onA
     shownPlanSide=side;shownPlanAnchor=anchor;planHost.replaceChildren();
     setText($('presentation-plan-meta'),()=>[uiCopy(picked.label),picked.outputFormat==='portrait'?'720 × 1280':'',
       p.mode===HORIZONTAL_SPLIT_MODE?uiCopy(PRESENTER_SIDES[side]):'',p.design?.appearance?t('deck.customStyle'):'',
-      t('deck.estimate',{count:p.scenes.length,seconds:p.seconds})].filter(Boolean).join(' · '));
+      t('deck.estimate',{count:p.scenes.length,seconds:p.seconds}),
+      p.durationOffTarget?t('deck.durationOffset',{seconds:p.requestedSeconds}):''].filter(Boolean).join(' · '));
     $('presentation-outline').textContent=p.title+'：'+p.outline;
     const i=selectedPlanScene,s=p.scenes[i];
     if(s){

@@ -13,11 +13,11 @@ import {exec,probe} from './render.mjs';
 import {graphicPoster} from './presentation-render.mjs';
 import {contentLanguage} from './render-text.mjs';
 import {P_LIMIT,usesNativeGraphics} from './dist/presentation-options.js';
-import {basicPptx} from './deck-pptx.mjs';
+import {basicPptx,officeNotes} from './deck-pptx.mjs';
 
 export const DECK_ID=/^deck-[a-f0-9]{20}$/u;
 export const sourceExtensions=Object.freeze(['.ppt','.pptx','.pdf','.html','.htm']);
-const flatten=(v,max)=>String(v||'').replace(/[\x00-\x1f\x7f]+/gu,' ').replace(/\s+/gu,' ').trim().slice(0,max);
+const flatten=(v,max)=>String(v||'').replace(/[\x00-\x1f\x7f]+/gu,' ').replace(/\s+/gu,' ').trim().slice(0,max).replace(/[\ud800-\udbff]$/u,'');
 const roleError=(text,http=400)=>Object.assign(Error(text),{http});
 const closedNetworks=new BlockList();
 for(const [address,bits] of [['0.0.0.0',8],['10.0.0.0',8],['100.64.0.0',10],['127.0.0.0',8],['169.254.0.0',16],['172.16.0.0',12],
@@ -153,7 +153,9 @@ async function officePages(file,dir){
       await Promise.all(tools.map(tool=>exec(tool,['-v'],{cwd:dir,timeout:5000,windowsHide:true})));
     }
     fallback='converter';
-    return await officeSnapshots(file,dir,usePowerPoint);
+    const deck=await officeSnapshots(file,dir,usePowerPoint);
+    await officeNotes(file,deck).catch(()=>{ /* Preserve native pages when optional note extraction fails. */ });
+    return deck;
   }catch{
     // A partial native export can leave page-N.png in the deck directory.
     // Keep all fallback pages separate: FFmpeg deliberately refuses overwrites.
@@ -208,7 +210,11 @@ export async function presentationSources(root,register){
       const rendered=join(dir,extracted.fallback?'basic':'','page-'+p.n+'.png');
       const s=(await probe(dir,rendered)).streams[0];
       if(!s?.width||!s?.height)throw Error('第 '+p.n+' 页没有可用的画面');
-      pages.push({n:p.n,title:flatten(p.title,72)||'第 '+p.n+' 页',text:flatten(p.text,P_LIMIT.pageText),width:s.width,height:s.height,asset:await register(rendered)});
+      const speakerNotes=flatten(p.speakerNotes,P_LIMIT.pageText);
+      pages.push({n:p.n,title:flatten(p.title,72)||'第 '+p.n+' 页',text:flatten(p.text,P_LIMIT.pageText),
+        ...(speakerNotes?{speakerNotes}:{}),...(p.speakerNotesTruncated?{speakerNotesTruncated:true}:{}),
+        ...(p.issues?.length?{issues:p.issues}:{}),...(p.tableCount?{tableCount:p.tableCount}:{}),
+        width:s.width,height:s.height,asset:await register(rendered)});
     }
     const deck={id,projectId,kind,name:flatten(name,120)||'演示文稿',total:extracted.total,pages,
       ...(extracted.approximation?{approximation:true,limited:!!extracted.limited}:{}),

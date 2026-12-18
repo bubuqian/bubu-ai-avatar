@@ -11,6 +11,7 @@ import {codexModelArgs,codexCatalog} from './codex-catalog.mjs';
 import {requireCodex,missingCodex} from './codex-runtime.mjs';
 import {apiCatalog,viaApi,structuredApiRequest,DEFAULT_ACTION_MODEL} from './ai-api.mjs';
 import {UI_MESSAGES} from './dist/ui-messages.js';
+import {DIRECTOR_PROFILE as pace} from './profile.mjs';
 export {DEFAULT_ACTION_MODEL,responseText} from './ai-api.mjs';
 
 export const ACTION_PROVIDER_LABELS={codex:'Codex CLI',api:'OpenAI API'};
@@ -158,11 +159,25 @@ export async function planManuscript(raw,{fetcher=fetch}={}){
 }
 export async function planPresentation(raw,deck,{fetcher=fetch}={}){
   const input=presentationInput(deck,raw);
-  let problem='';
+  let problem='',best;
+  const gap=plan=>Math.abs(plan.seconds-input.runtime);
+  const tolerance=Math.max(pace.minSlack,pace.durationTolerance*input.runtime);
   for(let attempt=0;attempt<2;attempt++){
-    const result=await requestPlan(raw,input,presentationEnvelope(input,problem),fetcher);
-    try{return {...parsePresentation(result.text,input,deck,{planning:true}),engine:result.engine};}
+    let result;
+    try{result=await requestPlan(raw,input,presentationEnvelope(input,problem),fetcher);}
+    catch(e){if(best)break;throw e;}
+    try{
+      const plan={...parsePresentation(result.text,input,deck,{planning:true}),engine:result.engine};
+      if(!best||gap(plan)<gap(best))best=plan;
+      if(gap(best)<=tolerance||!raw.runtime)break;
+      // Use the same two-attempt ceiling as citation repair. Do not discard
+      // an evidence-checked draft if a timing revision is worse or invalid.
+      problem='Narration estimated '+plan.seconds+' seconds, requested '+input.runtime+' seconds. '+
+        (plan.seconds>input.runtime?'Shorten':'Expand')+' by about '+Math.round(100*gap(plan)/plan.seconds)+
+        ' percent. Keep all required pages, facts, qualifications and the intended conclusion.';
+    }
     catch(e){problem=e instanceof SyntaxError?'返回的不是有效结构化计划':e.message;}
   }
+  if(best)return {...best,directorVersion:pace.id,requestedSeconds:input.runtime,durationOffTarget:gap(best)>tolerance};
   throw Error('演示编排未通过校验：'+problem+'。可缩小选页范围、整理课件正文或重试。');
 }

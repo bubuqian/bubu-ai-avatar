@@ -1,5 +1,14 @@
 # Bubu AI Avatar · 更新日志 / Changelog
 
+## v1.0.0-rc.21 · 2026-12-18
+
+- 内置 PPTX 解析器可显示原生表格并保留单元格关系。复杂对象与截断按页提示，演讲者备注需主动加入。改进中文百分比、分隔符与图解单位校验。
+- AI 导演可规划整片节奏，显示预估出镜比例和待制作的动画构想，超时可在原重试限额内调整，不改写指定保留的原稿。动效创作和复核会参考前两段的文字与图解。
+- 网页使用 Codex 时，如配置、PATH 和 npm 均未找到 CLI，可识别已安装的 Windows 客户端内置 CLI。
+- The built-in PPTX reader renders native tables, reports incomplete objects per page and keeps speaker notes opt-in. Improved number and unit checks for charts and Chinese percentages.
+- AI Director now plans pacing, reports estimated presenter time and outstanding artwork, and can revise timing within the existing retry budget. Verbatim scripts stay unchanged. Animation creation and review use up to two earlier shots of editorial context.
+- Web AI can find the CLI bundled with an installed Windows Codex desktop app when configured paths, PATH and npm miss it.
+
 ## v1.0.0-rc.20 · 2026-12-18
 
 - 空闲编辑页转入后台后暂停查询；待处理的配音和图片继续低频接收。制作现场保留连接，切回时只刷新一次。

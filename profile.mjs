@@ -64,6 +64,11 @@ export const DESK_RIG=Object.freeze({
 });
 export const MANUSCRIPT_PROFILE=Object.freeze({id:'avatar-manuscript@1.0.0',maxChars:3600,maxScenes:30,
   targetSeconds:11,estimatedMaxSeconds:13.5,maxSceneChars:240});
+// Editing targets for AI proposals only. Never change approved audio, hand-authored
+// storyboards or the H3 performance profile to meet these estimates.
+export const DIRECTOR_PROFILE=Object.freeze({id:'avatar-director@1.1.0',
+  durationTolerance:.10,minSlack:2,preferredPresenter:.55,boardRunSeconds:24,
+  rhythmMinSeconds:35,reviewOnlyMinRatio:.68,reviewOnlyMaxRatio:1.38});
 export const PRODUCTION_REVIEW=Object.freeze({seamLuma:0.095,backdropLuma:0.075,gainStep:11,speechFloor:-36,quietGap:.65,storageMiBPerSecond:6});
 export const VIDEO_QC=Object.freeze({id:'avatar-shot-qc@1.0.0',sampleAt:[.03,.12,.28,.5,.75,.91],
   minFaceSamples:4,minFailedSamples:2,minScale:.72,maxScale:1.32,maxX:.085,maxY:.105,autoRetries:1,maxAttempts:20});

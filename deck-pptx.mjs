@@ -66,17 +66,152 @@ const bgr=c=>c.slice(4)+c.slice(2,4)+c.slice(0,2);
 const txt=v=>String(v||'').replace(/[{}\r\n\\]/gu,' ').trim();
 const range=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const color=(node,def)=>hex(deep(node,'srgbClr')[0]?.a.val,def);
-function wrap(s,budget){
+function wrap(s,budget,keepNumbers=false){
   const out=[];let line='',used=0;
-  for(const c of txt(s)){
-    const n=/[\u2e80-\uffef]/u.test(c)?2:1;
+  const tokens=keepNumbers?(txt(s).match(/[+\-−]?\d+(?:[.,]\d+)*[%‰]?|./gu)||[]):txt(s);
+  for(const c of tokens){
+    const n=/[\u2e80-\uffef]/u.test(c)?2:c.length;
+    if(keepNumbers&&n>budget)return null;
     if(used+n>budget){out.push(line.trim());line='';used=0;}
     line+=c;used+=n;
   }if(line.trim())out.push(line.trim());return out;
 }
-export async function basicPptx(file,dir){
-  const get=zipParts(await readFile(file)),presentation='ppt/presentation.xml',root=tree(get(presentation)),rel=links(get,presentation);
+function presentationParts(bytes){
+  const get=zipParts(bytes),presentation='ppt/presentation.xml',root=tree(get(presentation)),rel=links(get,presentation);
   const list=deep(root,'sldId').map(n=>rel.get(n.a['r:id'])).filter(n=>typeof n==='string'&&/^ppt\/slides\/[^/]+\.xml$/u.test(n));
+  return {get,root,list};
+}
+const texts=node=>kids(child(node,'txBody'),'p').map(p=>deep(p,'t').map(n=>n.text).join('').trim()).filter(Boolean);
+// Notes are private. Return a separate local field, never append it to page
+// evidence. Only the body placeholder counts, not dates, footers or page numbers.
+function noteBody(get,refs){
+  const key=[...refs.values()].find(n=>/^ppt\/notesSlides\/[^/]+\.xml$/u.test(n));
+  if(!key)return {};
+  const shapes=deep(tree(get(key)),'sp');
+  const body=shapes.filter(s=>deep(child(s,'nvSpPr'),'ph')[0]?.a.type==='body')
+    .flatMap(texts).join(' ').replace(/[\s\x00-\x1f\x7f]+/gu,' ').trim();
+  if(!body)return {};
+  const speakerNotes=body.slice(0,P_LIMIT.pageText).replace(/[\ud800-\udbff]$/u,'');
+  return {speakerNotes,...(speakerNotes.length<body.length?{speakerNotesTruncated:true}:{})};
+}
+// Some Office converters omit hidden slides. Do not associate a private note
+// with the wrong page, or let optional metadata break a successful native export.
+export async function officeNotes(file,deck){
+  const {get,list}=presentationParts(await readFile(file));
+  if(list.length!==deck.total||deck.pages.some((p,i)=>p.n!==i+1))return;
+  const notes=deck.pages.map(({n})=>noteBody(get,links(get,list[n-1])));
+  notes.forEach((body,i)=>Object.assign(deck.pages[i],body));
+}
+
+// Read cached points only. Never dereference spreadsheets, formulae or external
+// links. Join by OOXML point index (sparse caches must not shift a series).
+function chartEvidence(get,part){
+  if(!/^ppt\/charts\/[^/]+\.xml$/u.test(part||''))return '';
+  const chart=deep(tree(get(part)),'chart')[0];
+  const points=node=>new Map(deep(node,'pt').map(p=>[p.a.idx,child(p,'v')?.text.trim()])
+    .filter(([idx,v])=>/^\d+$/u.test(idx)&&v));
+  const rows=[deep(child(chart,'title'),'t').map(t=>t.text).join('')];
+  for(const series of deep(child(chart,'plotArea'),'ser')){
+    const title=deep(child(series,'tx'),'v')[0]?.text?.trim();
+    const labels=points(child(series,'cat')||child(series,'xVal'));
+    const data=child(series,'val')||child(series,'yVal');
+    const format=deep(data,'formatCode')[0]?.text;
+    const values=[];
+    for(const [id,value] of points(data)){
+      const label=labels.get(id);
+      // Preserve the stored numbers (not guessed/scaled percentages).
+      if(label&&values.length<100)values.push(label.slice(0,120)+': '+value.slice(0,80));
+    }
+    if(values.length)rows.push([title,format&&format.includes('%')?'% (raw)':'',values.join(' | ')].filter(Boolean).join(' · '));
+  }
+  return rows.filter(Boolean).join(' ; ');
+}
+const enabled=v=>v==='1'||v==='true';
+function dark(fill){
+  const [r,g,b]=fill.match(/../gu).map(v=>parseInt(v,16));
+  return r*.30+g*.59+b*.11<140;
+}
+function rectangle(x,y,w,h,fill){
+  return '{\\an7\\pos('+x+','+y+')\\p1\\1c&H'+bgr(fill)+'&}m 0 0 l '+w+' 0 l '+w+' '+h+' l 0 '+h+'{\\p0}';
+}
+// DrawingML uses relative column/row sizes; align every edge to the frame,
+// including the final one. A span owner consumes its continuation cells.
+function edges(sizes,start,length){
+  const sum=sizes.reduce((a,b)=>a+b,0);
+  let offset=0;
+  return [start,...sizes.map(n=>start+Math.round((offset+=n)/sum*length))];
+}
+function tableSlide(table,b,fit,add,issues){
+  const rows=kids(table,'tr'),columns=kids(child(table,'tblGrid'),'gridCol');
+  const cells=rows.map(row=>kids(row,'tc'));
+  const paragraphs=cells.map(row=>row.map(texts));
+  const text=paragraphs.some(row=>row.some(lines=>lines.length))
+    ?paragraphs.map(row=>row.map(lines=>lines.join(' ')).join(' | ')).join(' ; '):'';
+  const cols=columns.length||cells[0]?.length;
+  // Prevent malformed spans or giant tables from inflating the ASS/FFmpeg job.
+  if(!rows.length||!cols||rows.length*cols>640||cells.some(row=>row.length!==cols)){
+    issues.add('table');return text;
+  }
+  const weight=n=>Number(n)>0&&Number(n)<1e10?Number(n):1;
+  const x=edges(cells[0].map((_,j)=>weight(columns[j]?.a.w)),b.x,b.sx);
+  const y=edges(rows.map(row=>weight(row.a.h)),b.y,b.sy);
+  const occupied=cells.map(()=>Array(cols).fill(false));
+  add(1,rectangle(b.x,b.y,b.sx,b.sy,'8492A1'));
+  for(const [i,row] of cells.entries())for(const [j,cell] of row.entries()){
+    const content=paragraphs[i][j],continuation=enabled(cell.a.hMerge)||enabled(cell.a.vMerge);
+    if(occupied[i][j]){
+      if(!continuation||content.length)issues.add('table');
+      continue;
+    }
+    if(continuation)issues.add('table');
+    const span=(raw,max)=>{
+      if(!raw)return 1;
+      const n=Number(raw);
+      if(!Number.isInteger(n)||n<1||n>max){issues.add('table');return 1;}
+      return n;
+    };
+    const endRow=i+span(cell.a.rowSpan,rows.length-i),endCol=j+span(cell.a.gridSpan,cols-j);
+    for(let r=i;r<endRow;r++){
+      if(occupied[r].slice(j,endCol).some(Boolean))issues.add('table');
+      occupied[r].fill(true,j,endCol);
+    }
+    const width=x[endCol]-x[j],height=y[endRow]-y[i];
+    if(width<3||height<3){issues.add('table');continue;}
+    const p=child(child(cell,'txBody'),'p'),pr=child(p,'pPr');
+    const style=deep(p,'rPr')[0]||child(pr,'defRPr');
+    const ink=color(child(style,'solidFill'),'');
+    // Theme fills may be absent. Keep an explicit ink color readable instead
+    // of blindly putting e.g. dark header text on a dark fallback background.
+    const darkBackground=ink?!dark(ink):i===0;
+    const fill=color(child(child(cell,'tcPr'),'solidFill'),darkBackground?'20354B':i%2?'FFFFFF':'ECF2F7');
+    add(1,rectangle(x[j]+1,y[i]+1,width-2,height-2,fill));
+    if(!content.length)continue;
+    const fg=bgr(ink||(dark(fill)?'FFFFFF':'142031')),bold=enabled(style?.a.b)||(!style?.a.b&&i===0);
+    const pad=Math.max(3,Math.min(10,Math.floor(width*.05)));
+    const usable=width-2*pad,alignment=pr?.a.algn;
+    const anchor=alignment==='ctr'?5:alignment==='r'?6:4;
+    const left=x[j]+(anchor===5?Math.round(width/2):anchor===6?width-pad:pad);
+    let fs=range(Math.round((Number(style?.a.sz)||1650)/100*12700*fit),13,60);
+    let lines,step;
+    if(content.join('').length>1024){issues.add('table');continue;}
+    for(;fs>=12;fs--){
+      const budget=Math.floor(usable/(fs*(bold?0.67:0.62)));
+      if(budget<2)continue;
+      // A number split across lines can be misread as two separate values.
+      // Shrink the text before wrapping, and never split a numeric token.
+      lines=content.flatMap(str=>wrap(str,budget,true));
+      if(lines.includes(null))continue;
+      step=Math.ceil(fs*1.22);
+      if(lines.length*step<=height-4)break;
+    }
+    if(fs<12||!lines?.length){issues.add('table');continue;}
+    const mid=y[i]+(height-(lines.length-1)*step)/2;
+    lines.forEach((str,k)=>add(2,'{\\an'+anchor+'\\pos('+left+','+Math.round(mid+k*step)+')\\fs'+fs+'\\b'+Number(bold)+'\\1c&H'+fg+'&}'+str));
+  }
+  return text;
+}
+export async function basicPptx(file,dir){
+  const {get,list,root}=presentationParts(await readFile(file));
   if(!list.length)throw Error('PPTX 没有可读取的幻灯片；请从 PowerPoint 导出 PDF');
   const extent=deep(root,'sldSz')[0]?.a||{},cx=Number(extent.cx)||12192000,cy=Number(extent.cy)||6858000;
   if(cx<=0||cy<=0||cx/cy>6||cy/cx>6)throw Error('PPTX 页面比例超出支持范围');
@@ -85,11 +220,12 @@ export async function basicPptx(file,dir){
   for(const [i,part] of list.slice(0,P_LIMIT.pages).entries()){
     const id=i+1,slide=tree(get(part)),body=deep(slide,'spTree')[0];
     if(!body)throw Error('读取不到第 '+id+' 页');
-    const rows=[],images=[],plain=[],refs=links(get,part);let title='',fallbackY=44;
+    const rows=[],images=[],plain=[],refs=links(get,part),issues=new Set();let title='',fallbackY=44,tableCount=0;
     const add=(layer,str)=>rows.push('Dialogue: '+layer+',0:00:00.00,0:00:01.00,Slide,,0,0,0,,'+str);
     function box(shape){
-      const f=deep(child(shape,'spPr'),'xfrm')[0],off=child(f,'off')?.a,ext=child(f,'ext')?.a;
+      const f=child(shape,'xfrm')||deep(child(shape,'spPr'),'xfrm')[0],off=child(f,'off')?.a,ext=child(f,'ext')?.a;
       const bounded=off&&ext&&[off.x,off.y,ext.cx,ext.cy].every(v=>Number.isFinite(Number(v)));
+      if(shape.n==='graphicFrame'&&(!bounded||Number(f.a.rot)||Number(ext.cx)<=0||Number(ext.cy)<=0))issues.add('table');
       if(!bounded){const y=fallbackY;fallbackY+=Math.max(68,h*.17);return {x:43,y,sx:w-86,sy:Math.max(62,h-y-24)};}
       const x=range(Math.round(Number(off.x)*fit),0,w-2),y=range(Math.round(Number(off.y)*fit),0,h-2);
       return {x,y,sx:range(Math.round(Number(ext.cx)*fit),2,w-x),sy:range(Math.round(Number(ext.cy)*fit),2,h-y)};
@@ -97,18 +233,30 @@ export async function basicPptx(file,dir){
     for(const shape of body.c){
       if(shape.n==='pic'){
         const src=refs.get(deep(shape,'blip')[0]?.a['r:embed']),media=src&&/^ppt\/media\/[^/]+\.(png|jpe?g)$/iu.test(src)?get(src):null;
-        if(!media||images.length>=20){limited=true;continue;}
+        if(!media||images.length>=20){issues.add('object');continue;}
         const ext=src.toLowerCase().endsWith('.png')?'png':'jpg',name='page-'+id+'-image-'+images.length+'.'+ext;
         await writeFile(join(dir,name),media,{flag:'wx'});images.push({...box(shape),name});continue;
       }
+      if(shape.n==='graphicFrame'){
+        const data=child(child(shape,'graphic'),'graphicData'),table=child(data,'tbl'),chart=child(data,'chart');
+        if(table){
+          tableCount++;
+          plain.push(tableSlide(table,box(shape),fit,add,issues));continue;
+        }
+        if(chart){
+          issues.add('chart');
+          try{plain.push(chartEvidence(get,refs.get(chart.a['r:id'])));}catch{/* Keep unrelated content available. */}
+          continue;
+        }
+      }
       if(shape.n!=='sp'){
         if(['graphicFrame','grpSp','cxnSp'].includes(shape.n)){
-          limited=true;plain.push(...deep(shape,'t').map(n=>n.text.trim()).filter(Boolean));
+          issues.add('object');plain.push(...deep(shape,'t').map(n=>n.text.trim()).filter(Boolean));
         }
         continue;
       }
       const sp=child(shape,'spPr'),shapeColor=color(child(sp,'solidFill'),''),b=box(shape);
-      if(shapeColor)add(1,'{\\an7\\pos('+b.x+','+b.y+')\\p1\\1c&H'+bgr(shapeColor)+'&}m 0 0 l '+b.sx+' 0 l '+b.sx+' '+b.sy+' l 0 '+b.sy+'{\\p0}');
+      if(shapeColor)add(1,rectangle(b.x,b.y,b.sx,b.sy,shapeColor));
       const role=deep(shape,'ph')[0]?.a.type,paragraphs=kids(child(shape,'txBody'),'p');
       let y=b.y+7;
       for(const p of paragraphs){
@@ -120,7 +268,7 @@ export async function basicPptx(file,dir){
         const fs=range(Math.round((Number(style?.a.sz)||(['title','ctrTitle'].includes(role)?3000:1800))/100*12700*fit),15,82);
         const fg=bgr(color(child(style,'solidFill'),'172235'));
         for(const row of wrap(content,Math.max(8,Math.floor((b.sx-15)/fs*1.9)))){
-          if(y+fs>b.y+b.sy||y+fs>h)break;
+          if(y+fs>b.y+b.sy||y+fs>h){issues.add('text');break;}
           add(2,'{\\an7\\pos('+(b.x+7)+','+y+')\\fs'+fs+'\\1c&H'+fg+'&}'+row);y+=Math.ceil(fs*1.18);
         }
       }
@@ -135,7 +283,13 @@ export async function basicPptx(file,dir){
     });
     filters.push((images.length?'[bg'+(images.length-1)+']':'[0:v]')+'subtitles='+ass+'[out]');
     await ff(dir,[...args,'-filter_complex_threads','2','-filter_complex',filters.join(';'),'-map','[out]','-frames:v','1','-threads','1',out]);
-    pages.push({n:id,title,text:plain.join(' ')});
+    let notes={};
+    try{notes=noteBody(get,refs);}catch{/* Optional notes are not slide evidence. */}
+    const text=plain.join(' ');
+    if(text.length>P_LIMIT.pageText)issues.add('text');
+    if(issues.size)limited=true;
+    pages.push({n:id,title,text,...(tableCount?{tableCount}:{}),...notes,
+      ...(issues.size?{issues:[...issues]}:{})});
   }
   return {total:list.length,pages,approximation:true,limited};
 }

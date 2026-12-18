@@ -552,6 +552,23 @@ deck.aiWorking¦AI 正在写讲稿、拆分片段并校验引用；不会启动�
 deck.stalePlan¦导入或编排条件已改变，旧结果未采用¦Input or settings changed. The old result was not applied.
 deck.roundPosition¦圆形头像位置偏好¦Preferred corner for the circular inset
 deck.pageNote¦核对或补充文字¦Review or add page text
+deck.durationOffset¦与目标 {seconds} 秒有偏差，已保留通过来源校验且更接近目标的草稿。可手动调整。¦Outside the {seconds}s target range. Kept the closest source-checked draft for your review.
+deck.pageWithNotes¦核对正文与演讲者备注¦Review text and speaker notes
+deck.issuePages¦第 {pages} 页可能缺少部分内容。请展开「查看 / 选择页面」，对照原稿核对画面和正文。¦Content may be missing on page(s) {pages}. Open “View / select pages” and compare the previews and text with the original.
+deck.issueReview¦可能不完整：{items}¦Possibly incomplete: {items}
+deck.issueTable¦表格¦tables
+deck.issueChart¦图表¦charts
+deck.issueObject¦其他对象¦other objects
+deck.issueText¦文字¦text
+deck.tables¦检测到 {count} 个表格¦Tables detected: {count}
+deck.notePages¦第 {pages} 页有演讲者备注，可展开查看并选择加入正文。¦Speaker notes on page(s) {pages}. Expand to review and optionally add them to the text.
+deck.speakerNotes¦演讲者备注¦Speaker notes
+deck.notesAdd¦将备注追加到正文¦Append notes to page text
+deck.notesAlreadyAdded¦正文中已有此备注¦Notes already in page text
+deck.notesOptIn¦不会自动发送。请先检查隐私信息。加入后，选中此页并生成编排时，备注将随正文发送给 AI。¦Not sent automatically. Check for private details first. Once added, the notes are sent with the text when you plan this page with AI.
+deck.notesIncluded¦选中此页生成编排时会将正文发送给 AI。可在上方直接修改或删去备注。¦The page text goes to AI when planning this page. Edit or remove the notes above if needed.
+deck.notesTooLong¦加入全部备注会超出每页 {count} 字的限制，正文未变。请手动摘录需要的部分。¦Adding all notes would exceed the {count}-character limit. The text is unchanged. Copy only the parts you need.
+deck.notesTruncated¦备注过长，仅预览前 {count} 字，未自动加入。请核对原稿并手动摘录需要的部分。¦Only the first {count} characters of these notes are available. Nothing was added. Check the original and copy the parts you need.
 deck.pageLimit¦一次最多选择 {count} 页。¦Select up to {count} pages at a time.
 deck.pageTitle¦第 {number} 页 · {name}¦Page {number} · {name}
 deck.selected¦已选 {count} 页¦{count} page(s) selected

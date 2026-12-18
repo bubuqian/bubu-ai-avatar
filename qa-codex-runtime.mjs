@@ -7,11 +7,11 @@ const app='C:\\Program Files\\WindowsApps\\OpenAI.Codex_1_x64__id';
 const bin='\\app\\resources\\codex.exe';
 const prefix='C:\\含 空格\\npm';
 const cfg={Path:';"'+prefix+'";.;;relative;\\\\REMOTE\\share'};
-function machine(arch='x64'){
+function machine(arch='x64',lookupDesktop){
   const files=new Set(),probes=[];
-  return {files,probes,locate:windowsCodexResolver({arch,exists:async name=>{probes.push(name);return files.has(name);}})};
+  return {files,probes,locate:windowsCodexResolver({arch,lookupDesktop,exists:async name=>{probes.push(name);return files.has(name);}})};
 }
-test('missing CLI does not try a Store or registry fallback, even after a removed installation',async()=>{
+test('resolver without an installed desktop lookup only checks configured CLI, PATH and npm',async()=>{
   const pc=machine();
   const pin=app+bin;
   pc.files.add(pin);
@@ -22,6 +22,52 @@ test('missing CLI does not try a Store or registry fallback, even after a remove
   assert.equal(await pc.locate({AVATAR_CODEX_BIN:pin}),'');
   pc.files.add(pin);
   assert.equal(await pc.locate({PATH:app+'\\app'}),pin);
+});
+const installed='C:\\Program Files\\WindowsApps\\OpenAI.Codex_1.2.3.4_x64__2p2nqsd0c76g0';
+test('desktop lookup is lazy and last: configured CLI, PATH and npm take priority',async()=>{
+  let calls=0;
+  const pc=machine('x64',async()=>{calls++;return installed;});
+  const cli=prefix+'\\codex.exe',npm=prefix+'\\node_modules\\@openai\\codex';
+  const native=npm+'\\vendor\\x86_64-pc-windows-msvc\\bin\\codex.exe';
+  for(const name of [cli,npm+'\\package.json',native,installed+bin])pc.files.add(name);
+  assert.equal(await pc.locate({AVATAR_CODEX_BIN:cli}),cli);
+  assert.equal(await pc.locate(cfg),cli);
+  pc.files.delete(cli);
+  assert.equal(await pc.locate(cfg),native);
+  assert.equal(calls,0);
+  pc.files.delete(native);
+  assert.equal(await pc.locate(cfg),installed+bin);
+  pc.files.add(cli);
+  assert.equal(await pc.locate(cfg),cli);
+  assert.equal(calls,1);
+});
+test('a GUI-started server with no CLI on PATH picks only the bundled CLI and rediscovers it after update',async()=>{
+  let calls=0,root=installed;
+  const pc=machine('x64',async()=>{calls++;return root;});
+  pc.files.add(root+bin);
+  const both=await Promise.all([pc.locate({}),pc.locate({})]);
+  assert.deepEqual(both,[root+bin,root+bin]);
+  assert.equal(await pc.locate({}),root+bin);
+  assert.equal(calls,1);
+  pc.files.clear();
+  root='D:\\WindowsApps\\OpenAI.Codex_2.3.4.5_arm64__2p2nqsd0c76g0';
+  pc.files.add(root+bin);
+  assert.equal(await pc.locate({}),root+bin);
+  assert.equal(calls,2);
+  pc.files.clear();
+  pc.files.add(root+'\\app\\Codex.exe');
+  assert.equal(await pc.locate({}),'');
+  assert(pc.probes.every(p=>p.endsWith(bin)));
+});
+test('desktop lookup ignores unavailable Appx, unrelated publishers, malformed roots and script paths',async()=>{
+  for(const root of ['',null,installed.replace('2p2nqsd0c76g0','other'),installed.replace('C:\\','\\\\server\\'),
+    installed.replace('Program Files','Downloads'),installed+'\\..',installed+'\n'+installed,installed+'\\fake.cmd']){
+    const pc=machine('x64',async()=>root);
+    assert.equal(await pc.locate({}),'');
+    assert.deepEqual(pc.probes,[]);
+  }
+  const pc=machine('x64',async()=>{throw Error('unavailable');});
+  assert.equal(await pc.locate({}),'');
 });
 test('prefer pinned CLI over PATH, never launch GUI, script or current directory',async()=>{
   const pc=machine(),exe=prefix+'\\codex.exe',pin='D:\\pin\\codex.exe';

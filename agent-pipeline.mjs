@@ -499,9 +499,12 @@ async function attachDeck(ctx,p,input){
       requireInput(ctx,!input.deck,'此项目已绑定课件。要更换课件，请另建项目。','A deck is already attached. Use a new project for a different file.');
       deck=await ctx.api('presentation/'+p.id+'/deck?id='+encodeURIComponent(w.deckId));
     }
-    const pages=deck.pages.map(({n,title,text})=>({n,title,text}));
+    // Do not leak private presenter notes or local paths to a connected agent.
+    const pages=deck.pages.map(({n,title,text,issues,tableCount})=>({n,title,text,
+      ...(tableCount?{tableCount}:{}),...(issues?.length?{issues}:{})}));
     // The blank editor row is not a real take before the agent plans this deck.
     if(!input.scenes)return {...ref(p),...styleOf(p),pages,next:'apply',fallback:deck.fallback,
+      ...(deck.approximation?{approximation:true,limited:!!deck.limited}:{}),
       production:productionSummary({...p.draft,scenes:[]},ctx.lang)};
     await bindScenes(ctx,p.type,p.draft,input,deck);
     return projectState(await store(ctx,p),ctx.lang);

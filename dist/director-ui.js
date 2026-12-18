@@ -2,6 +2,7 @@ import {bindAttr,setText,t,uiLanguage} from './ui-language.js';
 import {directorRequest} from './ai-settings.js';
 import {hasApprovedAudio} from './audio-review.js';
 import {studioAnimationRole} from './presentation-options.js';
+import {previousBeats,directorTiming} from './explainer-options.js';
 
 const $=id=>document.getElementById(id);
 const tr=(zh,en)=>uiLanguage()==='en'?en:zh;
@@ -141,7 +142,20 @@ export function makeDirectorPlanner({request,provider,controls,script,draftButto
     setText(draftButton,()=>enabled?tr('AI 创作分镜','Plan with AI'):t('explainer.plan'));
     if(enabled)modelBar.sync();
     concept.hidden=!board?.concept;
-    if(!concept.hidden)setText(concept,()=>tr('创作思路 · ','Creative direction · ')+board.concept);
+    if(!concept.hidden)setText(concept,()=>{
+      // Edits made after planning change duration and the number of full boards.
+      // Keep the readout tied to the editable draft rather than the first response.
+      const {presenterPercent:pct,seconds:time,longestBoard:longest,custom}=directorTiming(board.scenes);
+      const sec=Math.round(time),full=Math.round(longest);
+      const goal=board.input?.director?.seconds;
+      return [tr('创作思路 · ','Creative direction · ')+board.concept,
+        tr('预计 '+sec+' 秒','Est. '+sec+'s'),
+        board.input?.text?.trim()?tr('按原稿时长','Length follows the script'):goal?tr('目标 '+goal+' 秒','Target '+goal+'s'):'',
+        tr('人物出镜约 '+pct+'%','Presenter ~'+pct+'%'),
+        full?tr('最长连续全屏图解 '+full+' 秒','Longest full-screen graphic run: '+full+'s'):'',
+        custom?tr(custom+' 段为动画构想，需在采用配音后预演或添加素材',custom+' animation ideas need rehearsal after narration approval or supplied media'):''
+      ].filter(Boolean).join(' · ');
+    });
   }
   async function plan({director,language,text,resources}){
     const cfg=provider(),{topic,style,audience,seconds}=director;
@@ -187,7 +201,7 @@ export const rehearsalReady=(data,s)=>{
 export const rehearsalStamp=(data,s)=>JSON.stringify([data.anchor,data.anchorApproved,data.consent,data.explainer,data.captions,data.aiLabel,data.tailAnchor,
   data.presentation,data.deckWork?.pageNotes,s.graphic,s.pages,s.evidence,data.scenes.indexOf(s),data.scenes.length,
   s.explainerKind,s.layout,s.text,s.language,s.visual,s.explainerSource,s.directorBrief,s.audio,s.audioApproval,
-  s.captionTrack,s.broll,s.animationHtml,s.animation]);
+  s.captionTrack,s.broll,s.animationHtml,s.animation,previousBeats(data.scenes,data.scenes.indexOf(s))]);
 function concern(s,candidate){
   const report=candidate.checks;
   if(candidate.reviewed!==true||!report||!(report.sampled>0))
@@ -253,7 +267,9 @@ export function makeDirectorPreview({request,provider,getData,getProject,getInde
   const reason=make('p','quiet'),progress=make('progress'),note=make('p','quiet');
   progress.removeAttribute('value');bindAttr(progress,'aria-label',()=>tr('动画预演进度','Rehearsal progress'));
   note.setAttribute('role','status');actions.append(one,batch,stop);
-  tools.append(prompt,feedback.label,sourceLabel,settings.row,hint,slideHint,visionLabel,automaticLabel,automaticHint,actions,reason,progress,note);
+  const continuity=make('p','quiet','为衔接画面，创作和复核还会参考前两段的台词、图解要点与导演说明，不附带前段图片、录音或代码。',
+    'Creation and review use narration, diagram details and directions from up to two preceding segments, without their images, audio or code.');
+  tools.append(prompt,feedback.label,sourceLabel,settings.row,hint,slideHint,continuity,visionLabel,automaticLabel,automaticHint,actions,reason,progress,note);
   const monitor=make('div','ad-monitor'),player=make('video'),review=make('p','quiet'),adoptActions=make('div','row');
   player.controls=true;player.playsInline=true;player.preload='metadata';
   bindAttr(player,'aria-label',()=>tr('本段定妆预演','Rehearsal for selected segment'));

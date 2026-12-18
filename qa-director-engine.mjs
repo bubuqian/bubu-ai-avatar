@@ -6,6 +6,7 @@ import {mkdtemp,mkdir,readFile,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,basename} from 'node:path';
 import {directPlan} from './director-plan.mjs';
+import {previousBeats,directorTiming} from './dist/explainer-options.js';
 import {createArt,directorService} from './director.mjs';
 import {EXPLAINER_VERSION} from './dist/explainer-options.js';
 import {ff,probe} from './render.mjs';
@@ -25,6 +26,38 @@ const testHtml=(color='red')=>'<!doctype html><style>body{background:#202040;mar
 const design=html=>answer({html,changes:'Show the diagram.'});
 const accept=answer({verdict:'accept',notes:'Readable.',html:''});
 const review=html=>answer({verdict:'revise',notes:'Improve contrast.',html});
+test('director binds preceding comparisons without sending private assets, source notes or later reveals',()=>{
+  const before={text:'Book: +200, coffee: -360',directorBrief:'Coffee left, book right',voiceRef:'private-voice.wav',
+    audio:'private-voice.wav',directorConcept:'private-folder',animationHtml:'secret.html',source:'private-origin',
+    graphic:{title:'Sales',items:[{label:'Book',value:'+200',secret:'private-image'}]}};
+  const d=[{text:'too old'},before,{text:'current setup'},{text:'now'},{text:'future answer'}];
+  const beats=previousBeats(d,3);
+  assertPublic(beats);
+  assert.deepEqual(beats.map(b=>b.scene),[2,3]);
+  assert.equal(beats[0].direction,before.directorBrief);
+  assert.equal(beats[0].items[0].value,'+200');
+  assert.doesNotMatch(JSON.stringify(beats),/future answer|too old|secret.html/);
+  assert.deepEqual(previousBeats(d,0),[]);
+  assert.deepEqual(directorTiming([{kind:'board',estimateSeconds:8},{kind:'board',estimateSeconds:4},
+    {kind:'overlay',estimateSeconds:10,graphic:{}},{kind:'board',estimateSeconds:3}]),
+    {seconds:25,presenterPercent:40,longestBoard:12,custom:3});
+});
+
+test('duration retry uses the last validated copy; retain the closer draft only when within review limits',async()=>{
+  let calls=0;
+  const text='书'.repeat(38);
+  const d=await directPlan({topic:'bookshop',language:'zh',seconds:16},async(_,data)=>{
+    if(++calls===1)return plan({text},{text});
+    assert.deepEqual(data.previousDraft.lines,[text,text]);
+    assert(data.narrationBudget.approximateLength<76);
+    return plan({text:'书'.repeat(30)},{text:'书'.repeat(31)});
+  });
+  assert.equal(calls,2);assert.equal(d.timing.seconds,15.6);
+  const retained=await directPlan({topic:'books',language:'zh',seconds:16},async(_,data)=>
+    data.retry?plan({motion:'walk'}):plan({text},{text}));
+  assert.equal(retained.durationOffTarget,true);
+  assert.equal(retained.scenes.length,2);
+});
 const brief={seconds:2,language:'zh',layout:'overlay',narration:direction.text};
 
 test('director plan keeps the supplied script, including punctuation, and limits invalid retries',async()=>{
