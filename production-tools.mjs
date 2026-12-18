@@ -6,6 +6,7 @@ import {graphNeeds,workBudget} from './dist/work-check.js';
 import {verticalAnchorIssue} from './dist/presentation-options.js';
 import {overlayWindow} from './animation-clip.mjs';
 import {validateStudioEvidence} from './presentation-plan.mjs';
+import {hasGraphicRuntime} from './animation-html.mjs';
 export {analyzeSeams} from './seam-tools.mjs';
 export {createPresenterShelf} from './presenter-shelf.mjs';
 
@@ -39,6 +40,7 @@ export async function productionReport({plan,owner,root,probe,decks,requireAsset
     try{deck=await decks.read(plan.presentation.deckId,owner.id);}catch{problems.push('deck');}
   }
   const infos=new Map();
+  let graphicsReady;
   async function info(name,pattern){
     const file=await requireAsset(name,pattern,'media');
     if(!infos.has(file))infos.set(file,await probe(root,file));
@@ -73,10 +75,14 @@ export async function productionReport({plan,owner,root,probe,decks,requireAsset
     }
     if(deck&&(!Array.isArray(scene.pages)||!scene.pages.length||scene.pages.some(n=>!deck.pages.find(p=>p.n===n))||
       !scene.graphic&&deck.pages.find(p=>p.n===scene.pages[0])?.asset!==scene.broll))errors.push('slide');
-    else if(deck&&scene.animationHtml&&plan.presentation?.mode==='studio'){
+    else if(deck&&(scene.animationHtml||scene.graphic?.chartVersion===1)&&plan.presentation?.mode==='studio'){
       const work=owner.draft?.deckWork;
       try{validateStudioEvidence(scene,deck,work?.deckId===deck.id?work?.pageNotes:null);}
       catch{errors.push('slide');}
+    }
+    if(normalized?.graphic?.chartVersion===1&&!scene.animationHtml&&!scene.broll){
+      graphicsReady??=await hasGraphicRuntime();
+      if(!graphicsReady)errors.push('graphicRuntime');
     }
     try{
       if(normalized?.animation&&row.seconds)overlayWindow(normalized.animation,row.seconds);

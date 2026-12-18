@@ -46,7 +46,7 @@
     <form id="project-create" class="project-create" hidden>
       <label><!--i18n:project.name-->项目名称<input id="project-new-title" maxlength="60" placeholder="例如：静摩擦力与动摩擦力" data-i18n-placeholder="project.nameExample"></label>
       <fieldset><legend><!--i18n:project.type-->选择制作类型</legend><div id="project-type-options" class="project-type-options"></div></fieldset>
-      <label id="project-talk-format-field" hidden><!--i18n:output.frame-->口播画幅<select id="project-talk-format"><option value="wide"><!--i18n:output.wide-->宽屏 16:9 · 1280 × 720（推荐）</option><option value="landscape"><!--i18n:output.landscape-->原幅 4:3 · 1024 × 768</option><option value="portrait"><!--i18n:output.portrait-->竖屏全屏 · 720 × 1280（9:16）</option></select></label>
+      <label id="project-talk-format-field" hidden><!--i18n:output.frame-->口播画幅<select id="project-talk-format"><option value="wide"><!--i18n:output.wide-->16:9 宽屏 · 1280 × 720（推荐）</option><option value="landscape"><!--i18n:output.landscape-->4:3 横屏 · 1024 × 768</option><option value="portrait"><!--i18n:output.portrait-->9:16 竖屏 · 720 × 1280</option></select></label>
       <div id="project-graphics" hidden>
         <div class="graphic-fields">
           <div class="graphic-heading">
@@ -194,7 +194,7 @@
       <div class="fields project-basics"><label><!--i18n:project.name-->项目名称<input id="title" value="我的数字人口播" maxlength="60"></label><label id="project-output-layout"><!--i18n:output.layout-->成片版式<select id="mode"><option value="talk"><!--i18n:output.talk-->纯口播</option><option value="lecture"><!--i18n:output.lecture-->知识讲解 · 1280 × 720</option></select></label></div>
       <section id="talk-output-panel" class="reference-box talk-output" aria-labelledby="talk-output-title" hidden>
         <h3 id="talk-output-title"><!--i18n:output.orientation-->成片方向</h3>
-        <label><!--i18n:output.direction-->方向<select id="talk-format"><option value="wide"><!--i18n:output.wide-->宽屏 16:9 · 1280 × 720（推荐）</option><option value="landscape"><!--i18n:output.landscape-->原幅 4:3 · 1024 × 768</option><option value="portrait"><!--i18n:output.portrait-->竖屏全屏 · 720 × 1280（9:16）</option></select></label>
+        <label><!--i18n:output.direction-->方向<select id="talk-format"><option value="wide"><!--i18n:output.wide-->16:9 宽屏 · 1280 × 720（推荐）</option><option value="landscape"><!--i18n:output.landscape-->4:3 横屏 · 1024 × 768</option><option value="portrait"><!--i18n:output.portrait-->9:16 竖屏 · 720 × 1280</option></select></label>
         <div id="talk-wide-settings" hidden>
           <div>
             <label><!--i18n:output.wideFit-->宽屏构图<select id="talk-wide-fit"><option value="contain"><!--i18n:output.wideSafe-->保留全高 · 两侧虚化延展</option><option value="crop"><!--i18n:output.wideFill-->铺满画面 · 裁切上下</option></select></label>
@@ -238,7 +238,7 @@
             <p id="anchor-photo-style-hint" class="quiet"></p>
           </div>
           <div class="anchor-inputs">
-            <div><h4><!--i18n:anchor.photo-->人物原照</h4><p class="quiet"><!--i18n:anchor.photoHint-->短边至少 600 像素，正脸清晰。需要半身构图，请用露出头顶、双肩和上身的照片；只有头像时，优先换照片或改用近景。</p><label class="file"><!--i18n:anchor.choosePhoto-->选择原照<input type="file" id="photo" accept="image/png,image/jpeg,image/webp"></label><span class="asset-state input-thumb" id="photo-state"></span></div>
+            <div><h4><!--i18n:anchor.photo-->人物原照</h4><p class="quiet"><!--i18n:anchor.photoHint-->清晰正面照，短边至少 600 像素。推荐拍到腰部、露出双肩和手臂。胸像或头像也可用，抠图会保留近景，不补画身体。</p><label class="file"><!--i18n:anchor.choosePhoto-->选择原照<input type="file" id="photo" accept="image/png,image/jpeg,image/webp"></label><span class="asset-state input-thumb" id="photo-state"></span></div>
             <div class="backdrop-picker"><h4><!--i18n:background.title-->定妆背景</h4><p class="quiet"><!--i18n:background.hint-->只想换背景？用原照抠图搭配内置或上传的背景即可。</p>
               <label><!--i18n:background.source-->背景来源<select id="backgroundMode"><option value="library"><!--i18n:background.library-->内置背景</option><option value="upload"><!--i18n:background.upload-->上传背景图</option><option value="preset"><!--i18n:background.usePreset-->使用背景预设</option><option value="generated"><!--i18n:background.ai-->AI 生成背景图 · 本地 H3 Image</option></select></label>
               <div id="background-library" hidden>
@@ -269,7 +269,27 @@
               <label><!--i18n:anchor.shot-->人物景别<select id="anchorShot"></select></label>
               <label><!--i18n:anchor.position-->人物位置<select id="anchorPosition"></select></label>
             </div>
+            <label id="anchor-zoom-control" hidden><span><!--i18n:frame.zoom-->人物缩放 <output id="anchor-zoom-value" for="anchorZoom">100%</output></span>
+              <input type="range" id="anchorZoom" min="85" max="115" value="100" step="1"></label>
             <p id="anchor-framing-hint" class="quiet"></p>
+            <details id="body-options" hidden>
+              <summary><!--i18n:body.options-->想把近景补成半身？</summary>
+              <p class="quiet"><!--i18n:body.keep-->可以直接保留近景。若需要手势空间，优先换一张露出双肩、手臂和腰部的原照。</p>
+              <label><!--i18n:body.agent-->给当前 Agent 的提示词<textarea id="body-prompt" rows="5" readonly></textarea></label>
+              <p class="quiet"><!--i18n:body.privacy-->仅复制文字，不会发送照片或路径。先确认肖像授权和是否同意云端处理，再自行向 Agent 提供原照。</p>
+              <div class="row"><button type="button" class="secondary" id="body-copy"><!--i18n:body.copy-->复制提示词</button><span role="status" id="body-copy-status"></span></div>
+              <p class="quiet"><!--i18n:body.import-->核对成品后，在「复用已有定妆照」中导入并验收。</p>
+              <label class="check"><input id="body-needed" type="checkbox" autocomplete="off"><!--i18n:body.needed-->我无法使用 Agent，仍需要补成半身。</label>
+              <div id="body-local" hidden>
+                <p class="quiet"><!--i18n:body.warning-->本机 H3 Image 会重绘人物，脸或衣着可能变化。切换不会安装模型或生成图片。</p>
+                <button id="body-enable" type="button" class="secondary"><!--i18n:body.enable-->改用本机 H3 Image 尝试补全</button>
+                <p id="body-upgrade" class="quiet" hidden><!--i18n:body.upgrade-->当前工作室不支持补全，请在空闲时重启新版工作室并刷新页面。</p>
+              </div>
+            </details>
+            <div id="body-active" class="still-preview" hidden>
+              <p role="status"><!--i18n:body.active-->已启用本机 H3 Image 半身补全。点击「生成定妆照草稿」才会检查模型并尝试重绘，请仔细核对面容和衣着。</p>
+              <button id="body-cancel" type="button" class="secondary"><!--i18n:body.cancel-->取消补全，恢复原照抠图</button>
+            </div>
             <p class="quiet"><!--i18n:anchor.reviewHint-->使用上方原照和所选背景。验收前不会替换当前定妆照。</p>
             <button class="primary" id="new-anchor" type="button"><!--i18n:anchor.generate-->生成定妆照草稿</button>
             <div id="anchor-wait-slot"></div>
@@ -281,6 +301,11 @@
           <div><h4><!--i18n:anchor.review-->待验收定妆照</h4><p class="quiet" id="anchor-candidate-status"><!--i18n:anchor.verify-->确认面相、头身比例和背景后再采用。</p>
             <p id="candidate-stage-fixed" class="quiet" hidden></p>
             <p id="candidate-framing" class="quiet" hidden></p>
+            <figure id="anchor-delivery" hidden>
+              <strong id="anchor-delivery-title"></strong>
+              <img alt="" id="anchor-delivery-image" hidden>
+              <figcaption class="quiet" role="status" id="anchor-delivery-note"></figcaption>
+            </figure>
             <p id="candidate-matte" class="quiet" hidden></p>
             <label id="candidate-stage-choice"><!--i18n:background.kind-->这张图的背景类型<select id="candidateStage"><option value="studio"><!--i18n:background.real-->实景背景</option><option value="green"><!--i18n:background.green-->均匀绿幕</option><option value="plain"><!--i18n:background.solid-->素色背景</option></select></label>
             <div class="row"><button type="button" class="primary" id="use-anchor"><!--i18n:anchor.approve-->验收并设为当前</button><button type="button" class="secondary retry-anchor" id="retry-candidate" hidden><!--i18n:common.retake-->重新生成</button><a id="candidate-original" target="_blank" rel="noopener"><!--i18n:anchor.openCandidate-->查看候选原图</a><a id="candidate-foreground" hidden target="_blank" rel="noopener"><!--i18n:anchor.openCutout-->查看原分辨率透明人像</a></div>

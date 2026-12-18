@@ -1,6 +1,8 @@
 export const ANCHOR_FRAMING=Object.freeze({
+  // Legacy jobs without framing must keep their original H3 prompt.
   defaultShot:'medium',defaultPosition:'center',
   shots:Object.freeze({
+    half:Object.freeze({label:'半身 · 默认',hint:'保留到腰部和两侧的手势空间。',prompt:'Frame the presenter waist-up. Keep the head modest in size, both arms visible and room for hand gestures on both sides.'}),
     wide:Object.freeze({label:'偏远 · 留更多环境',hint:'人物目标约占画高 55–65%，适合留出更多环境。',prompt:'Use a wider waist-up view; aim for the visible person to occupy about 55–65% of the frame height.'}),
     medium:Object.freeze({label:'中景 · 常规口播',hint:'人物目标约占画高 65–75%，兼顾五官和动作。',prompt:'Use a medium waist-up view; aim for the visible person to occupy about 65–75% of the frame height.'}),
     close:Object.freeze({label:'偏近 · 突出五官',hint:'人物目标约占画高 80–88%，更突出五官，手势空间较少。',prompt:'Use a tighter chest-up view; aim for the visible person to occupy about 80–88% of the frame height.'})
@@ -29,15 +31,28 @@ export function normalizeAnchorStyle(id=DEFAULT_ANCHOR_STYLE){
   return id;
 }
 
+export const framingTargets=Object.freeze(['lecture','native','wide','portrait','stack','split','pip','16:9','4:3','9:16']);
 export function normalizeAnchorFraming(raw={}){
   if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('定妆构图设置无效');
   const {shot=ANCHOR_FRAMING.defaultShot,position=ANCHOR_FRAMING.defaultPosition}=raw;
   if(typeof shot!=='string'||!Object.hasOwn(ANCHOR_FRAMING.shots,shot))throw Error('请选择支持的人物景别');
   if(typeof position!=='string'||!Object.hasOwn(ANCHOR_FRAMING.positions,position))throw Error('请选择支持的人物位置');
-  return {shot,position};
+  if(raw.target===undefined&&shot!=='half'&&raw.zoom===undefined&&raw.wideCropTop===undefined)return {shot,position};
+  const {zoom=100,wideCropTop}=raw;
+  if(!framingTargets.includes(raw.target??'lecture')||!Number.isInteger(zoom)||zoom<85||zoom>115)
+    throw Error('请确认成片画幅和缩放范围 / Check framing target and scale (85–115%).');
+  const target=({'16:9':'lecture','4:3':'native','9:16':'portrait'})[raw.target]||raw.target||'lecture';
+  if(wideCropTop!==undefined&&(target!=='wide'||!Number.isInteger(wideCropTop)||wideCropTop<0||wideCropTop>192||wideCropTop%2))
+    throw Error('宽屏裁切位置无效 / Invalid widescreen crop offset');
+  const crop=target==='portrait'?{
+    align:Object.hasOwn(ANCHOR_FRAMING.positions,raw.align)?raw.align:position,
+    portraitSize:raw.portraitSize==='compact'||(!raw.portraitSize&&shot==='wide')?'compact':'full'}:{};
+  return {shot,position:target==='stack'?'center':position,target,zoom,...crop,...(target==='split'&&raw.right===true?{right:true}:{}),...(wideCropTop!==undefined?{wideCropTop}:{})};
 }
 
 export function anchorFramingPrompt(raw){
-  const {shot,position}=normalizeAnchorFraming(raw);
-  return `${ANCHOR_FRAMING.shots[shot].prompt} ${ANCHOR_FRAMING.positions[position].prompt} Keep the entire head and both shoulders visible in a landscape 4:3 photograph.`;
+  const {shot,position,target,wideCropTop}=normalizeAnchorFraming(raw);
+  const safe=shot!=='half'?'':target==='lecture'||wideCropTop!==undefined?' Allow the waist and head to fit inside the final horizontal 16:9 crop. Leave extra space above the hair.':
+    target==='portrait'||target==='stack'?' Keep the arms close to the torso for a narrow vertical crop.':'';
+  return `${ANCHOR_FRAMING.shots[shot].prompt} ${ANCHOR_FRAMING.positions[position].prompt} Keep the entire head and both shoulders visible in a landscape 4:3 photograph.${safe}`;
 }

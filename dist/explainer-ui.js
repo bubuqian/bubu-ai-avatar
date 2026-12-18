@@ -1,7 +1,8 @@
 import {bindAttr,setText,t} from './ui-language.js';
 import {makeSceneTimeline} from './scene-timeline.js';
 import {estimateSpeechSeconds} from './audio-review.js';
-import {makeDirectorPlanner,addDirectionFields} from './director-ui.js';
+import {makeDirectorPlanner,addDirectionFields,keepsStoryboardMedia} from './director-ui.js';
+import {graphicEditor} from './graphic-editor.js';
 
 const VERSION='avatar-explainer@0.1.0';
 const KINDS=['host','overlay','board'];
@@ -120,21 +121,36 @@ export function makeExplainerUI({request,getData,isActive,canApply,save,onApply,
       for(const value of KINDS){const option=el('option','explainer.'+value);option.value=value;kind.append(option);}
       kind.value=scene.kind;kindLabel.append(kind);
       const titleLabel=el('label','explainer.visualTitle'),title=el('input');
-      title.id=prefix+'-visual-title';title.maxLength=48;title.value=scene.title||'';
+      title.id=prefix+'-visual-title';title.maxLength=scene.graphic?38:48;title.value=scene.title||scene.graphic?.title||'';
       bindAttr(title,'placeholder',()=>t('explainer.visualTitlePlaceholder'));titleLabel.append(title);
       const body=textarea(prefix+'-body','explainer.visualBody','explainer.visualBodyPlaceholder',scene.body,2,130);
       const evidence=textarea(prefix+'-source','explainer.source','explainer.sourcePlaceholder',scene.source,2,240);
       const evidenceNote=el('p','explainer.sourceNeeded');evidenceNote.className='quiet';
       details.append(titleLabel,body.label);visual.append(kindLabel,details);
       fields.append(dialogue.label,visual);item.append(head,fields,evidence.label,evidenceNote);list.append(item);
+      const graph=graphicEditor(item,{
+        read:()=>({scene,graphic:scene.graphic,title:scene.title,body:scene.body,style:owner.graphicStyle,
+          external:applied()&&keepsStoryboardMedia(owner.scenes[index],scene),
+          seconds:scene.estimateSeconds,overlay:scene.kind==='overlay'}),
+        canSave:()=>current()&&editing()&&!operation&&getStoryboard()===board&&scene.kind!=='host',
+        onSave:g=>{
+          if(g){scene.graphic=g;scene.title=title.value=g.title;}
+          else delete scene.graphic;
+          title.maxLength=g?38:48;
+          message=null;reflect();save();sync();
+        },
+      });
       if(board.input?.director||scene.directorBrief)addDirectionFields(item,scene,prefix,()=>{if(current()&&editing()&&!operation)save();});
       const reflect=()=>{
-        details.hidden=kind.value==='host';
+        details.hidden=graph.root.hidden=kind.value==='host';
+        body.label.hidden=Boolean(scene.graphic);
         evidenceNote.hidden=Boolean(evidence.control.value.trim())||(kind.value==='host'&&!/\p{N}/u.test(dialogue.control.value));
       };
       const edit=(name,control)=>{control.oninput=()=>{
         if(!current()||!editing()||operation)return;
         scene[name]=control.value;
+        if(name==='kind'||name==='text')graph.refresh();
+        if(name==='title'&&scene.graphic)scene.graphic.title=scene.title;
         if(name==='text'){
           scene.estimateSeconds=hasSpeech(scene.text)?Math.round(estimateSpeechSeconds(scene.text)*10)/10:null;
           showTiming();
@@ -181,7 +197,9 @@ export function makeExplainerUI({request,getData,isActive,canApply,save,onApply,
     let accepted=false;
     operation='apply';show('explainer.applying');
     try{
-      const changed=await onApply({version,scenes:structuredClone(scenes),director:board.input?.director,concept},index);
+      const proposed=structuredClone(scenes);
+      for(const scene of proposed)if(scene.kind==='host')delete scene.graphic;
+      const changed=await onApply({version,scenes:proposed,director:board.input?.director,concept},index);
       if(changed===false){message=null;return;}
       if(current()&&owner===data){reopened=false;accepted=true;show('explainer.applied',{count:scenes.length});}
     }catch(e){if(current()&&owner===data){reopened=applied();show('explainer.failed',{detail:e.message},true);}}

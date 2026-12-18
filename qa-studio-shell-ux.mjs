@@ -53,6 +53,7 @@ test('real editor: navigation, cancel/apply AI, undo, batch routing and language
     if(body)requests.push({p,body});
     if(p==='/api/config')return reply({profile:PROFILE,actionPlanner:{providers:{codex:'Codex CLI',api:'API'},defaultModel:'fixture'}});
     if(p==='/api/health')return reply({online:true,idle:true});
+    if(p==='/api/ai/models')return reply({models:[{id:'fixture',efforts:[]}],source:'cli'});
     if(p==='/api/projects/'+pid){
       if(body?.draft){project.draft=body.draft;project.rev++;}
       return reply(project);
@@ -73,6 +74,14 @@ test('real editor: navigation, cancel/apply AI, undo, batch routing and language
   assert.equal(await page.$eval(line,x=>x.value),'One');
   await click('#ux-redo');assert.match(await page.$eval(line,x=>x.value),/Test/);
   await click('#ux-undo');await tab('performance');
+  // Fresh installations keep web AI off until the user explicitly opts in.
+  assert.equal(await page.$eval('.optimize-performance',el=>el.disabled),true);
+  assert(!requests.some(x=>x.p==='/api/ai/models'));
+  await click('#open-settings');
+  assert.equal(await page.$eval('#director-mode',el=>el.value),'rules');
+  await page.select('#director-mode','codex');
+  await page.waitForSelector('#director-codex-model option[value="fixture"]');
+  await page.keyboard.press('Escape');
   await page.type('.performance-brief','gentle');
   const optimize='.optimize-performance:not(:disabled)';
   await click(optimize);await page.waitForSelector('.ux-confirm[open]');

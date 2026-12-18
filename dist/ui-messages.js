@@ -89,7 +89,7 @@ ai.invalidReply¦接口没有返回可用的 JSON 数据，请确认协议。¦T
 ai.incomplete¦模型未完成输出，请重试或降低推理强度。¦The model did not finish. Try again or reduce reasoning effort.
 ai.refused¦模型拒绝了请求，请检查输入内容。¦The model refused the request. Check the input.
 ai.noModels¦没有发现可选的文字模型，可手动填写模型 ID。¦No text models found. You can enter a model ID manually.
-ai.cliMissing¦找不到 Codex CLI。请安装 Codex 桌面版或独立 CLI，然后刷新模型。¦Codex CLI not found. Install the Codex desktop app or standalone CLI, then refresh models.
+ai.cliMissing¦未找到 Codex CLI。使用网页 AI 时，请在 PATH 或 AVATAR_CODEX_BIN 指定 CLI 后重启应用。也可改用 API 或本地规则。¦Codex CLI not found. For in-app AI, add the CLI to PATH or set AVATAR_CODEX_BIN and restart. Alternatively, choose API or local rules.
 ai.cliTimeout¦读取 Codex CLI 模型超时，请稍后重试。¦Listing Codex CLI models timed out. Try again shortly.
 ai.cliUnavailable¦未能读取 Codex CLI 模型列表，请检查 CLI 版本和登录状态。¦Could not list CLI models. Check your CLI version and sign-in.
 ai.invalidTest¦模型已回复，但结果未通过片段表演校验。请尝试其他模型或协议。¦The model replied, but failed the performance check. Try another model or protocol.
@@ -209,8 +209,8 @@ output.talk¦纯口播¦Presenter only
 output.lecture¦知识讲解 · 1280 × 720¦Explainer · 1280 × 720
 output.orientation¦成片方向¦Output orientation
 output.direction¦方向¦Orientation
-output.landscape¦原幅 4:3 · 1024 × 768¦Original 4:3 · 1024 × 768
-output.wide¦宽屏 16:9 · 1280 × 720（推荐）¦Widescreen 16:9 · 1280 × 720 (recommended)
+output.landscape¦4:3 横屏 · 1024 × 768¦4:3 landscape · 1024 × 768
+output.wide¦16:9 宽屏 · 1280 × 720（推荐）¦16:9 widescreen · 1280 × 720 (recommended)
 output.frame¦口播画幅¦Presenter video format
 output.wideFit¦宽屏构图¦Widescreen framing
 output.wideSafe¦保留全高 · 两侧虚化延展¦Keep full height · soft side fill
@@ -220,7 +220,7 @@ output.widePreview¦宽屏构图预览¦Widescreen framing preview
 output.wideSafeHint¦保留原片的头顶和手势，用同一镜头的虚化背景填满两侧。¦Keeps the entire shot, including headroom and gestures. Blurred footage fills both sides.
 output.wideFillHint¦先检查头顶和肩部。画面按预览固定裁切，靠近底部的手势可能不入镜。¦Check the head and shoulders. The crop stays fixed; gestures near the bottom may be cut off.
 output.needsRestart¦当前服务不支持此画幅。请在任务空闲时重启 Bubu AI Avatar，再刷新页面。¦This service does not support this format. Restart Bubu AI Avatar when idle and refresh.
-output.portrait¦竖屏全屏 · 720 × 1280（9:16）¦Portrait · 720 × 1280 (9:16)
+output.portrait¦9:16 竖屏 · 720 × 1280¦9:16 portrait · 720 × 1280
 output.personPosition¦人物在原图的位置¦Presenter position in the source
 output.framing¦竖屏景别¦Portrait framing
 output.cropHint¦固定裁切，不拉伸或跟拍。标准中景先用「保留全高」；原照人物偏小、头顶留白较多时可用「紧凑中景」，并在右边确认头顶和肩部没有裁掉。¦Fixed crop, with no stretching or tracking. Start with Full height. If the source has excess headroom, try the tighter crop and check the head and shoulders in the preview.
@@ -244,8 +244,23 @@ background.setupUpgrade¦请先从工作室状态重启工作室，刷新页面�
 anchor.redraw¦H3 重绘人物与背景¦Redraw presenter and background with H3
 anchor.style¦拍摄风格¦Photography style
 anchor.photo¦人物原照¦Source photo
-anchor.photoHint¦短边至少 600 像素，正脸清晰。需要半身构图，请用露出头顶、双肩和上身的照片；只有头像时，优先换照片或改用近景。¦Use a clear, front-facing photo at least 600 px on its short edge. For a waist-up view, include the full head, both shoulders and torso. With a headshot, try a better photo or a closer framing first.
+anchor.photoHint¦清晰正面照，短边至少 600 像素。推荐拍到腰部、露出双肩和手臂。胸像或头像也可用，抠图会保留近景，不补画身体。¦Use a clear front-facing photo with a short side of at least 600 px. A waist-up photo with shoulders and arms works best. Bust portraits and headshots can stay close; cutouts never invent a body.
 anchor.choosePhoto¦选择原照¦Choose source photo
+body.options¦想把近景补成半身？¦Want a waist-up view from a close-up?
+body.keep¦可以直接保留近景。若需要手势空间，优先换一张露出双肩、手臂和腰部的原照。¦You can keep the close-up. For more gesture space, a source photo showing both shoulders, arms and waist works best.
+body.agent¦给当前 Agent 的提示词¦Prompt for your current Agent
+body.prompt¦请先向我确认肖像使用授权。如果需要云端处理，请说明照片将发送到哪里并征得我的明确同意。仅使用我提供的原照，一次性向外延展到腰部，不要用生成结果反复重绘。保持原有脸部、发型、服装和光线不变，完整保留头顶和双肩，两侧给手臂留出空间。输出一张原生高质量 4:3 横向定妆照（建议 1536×1152），不要放大低清图。请把成品交给我核对，再由我从「复用已有定妆照」导入。¦First confirm that I have permission to use the portrait. If cloud processing is needed, tell me where the photo will go and get my explicit consent first. Extend only the original photo I provide to a waist-up view in one pass. Do not use generated images as new references. Preserve the face, hair, clothing and lighting. Include the full head and both shoulders, with room for the arms. Return one high-quality native 4:3 landscape reference (ideally 1536×1152), not an upscaled low-resolution image. Let me review it and import it through “Use an existing reference”.
+body.privacy¦仅复制文字，不会发送照片或路径。先确认肖像授权和是否同意云端处理，再自行向 Agent 提供原照。¦Only text is copied. No photo or path is sent. Confirm portrait rights and whether you agree to cloud processing before sharing the original with your Agent yourself.
+body.copy¦复制提示词¦Copy prompt
+body.copied¦提示词已复制，未发送照片。¦Prompt copied. No photo was sent.
+body.manual¦请手动复制选中的提示词。¦Copy the selected prompt manually.
+body.import¦核对成品后，在「复用已有定妆照」中导入并验收。¦Review the result, then import and approve it under “Use an existing reference”.
+body.needed¦我无法使用 Agent，仍需要补成半身。¦I can’t use an Agent and still need a waist-up extension.
+body.warning¦本机 H3 Image 会重绘人物，脸或衣着可能变化。切换不会安装模型或生成图片。¦Local H3 Image redraws the person and may change facial features or clothing. Switching does not install a model or generate an image.
+body.enable¦改用本机 H3 Image 尝试补全¦Try extending with local H3 Image
+body.upgrade¦当前工作室不支持补全，请在空闲时重启新版工作室并刷新页面。¦This Studio does not support extensions. Restart the updated Studio when idle and reload the page.
+body.active¦已启用本机 H3 Image 半身补全。点击「生成定妆照草稿」才会检查模型并尝试重绘，请仔细核对面容和衣着。¦Local H3 Image waist-up extension enabled. Select “Create reference draft” to check the model and attempt a redraw. Review the face and clothing carefully.
+body.cancel¦取消补全，恢复原照抠图¦Cancel extension and restore the original cutout
 anchor.shot¦人物景别¦Shot size
 anchor.position¦人物位置¦Presenter position
 anchor.reviewHint¦使用上方原照和所选背景。验收前不会替换当前定妆照。¦Uses the source photo and selected background above. Approval is required before replacing the active reference.
@@ -593,6 +608,32 @@ portrait.left¦人物偏左¦Presenter left of center
 portrait.right¦人物偏右¦Presenter right of center
 portrait.full¦保留全高（稳妥）¦Full height (safer)
 portrait.compact¦紧凑中景（减少头顶留白）¦Tighter medium shot (less headroom)
+frame.half¦半身 · 默认¦Waist-up · default
+frame.halfHint¦保留到腰部和两侧的手势空间。¦Include the waist with room for gestures on both sides.
+anchor.deskShot.half¦优先半身，胸像或头像保留近景。请确认桌面或话筒不遮挡人物。¦Aim for waist-up; keep closer photos close. Check that the desk or microphone leaves the speaker visible.
+frame.autoHalf¦照片拍到哪里就保留到哪里。胸像、大头照可以按近景使用。¦Use what the photo shows. Bust portraits and headshots can stay close.
+frame.zoom¦人物缩放¦Presenter scale
+frame.estimate¦人脸位置由轮廓估算，请核对取景。¦Face position estimated from the silhouette. Check the crop.
+frame.target.native¦4:3 横屏¦4:3 landscape
+frame.target.wide¦16:9 宽屏口播¦16:9 widescreen talk
+frame.target.portrait¦9:16 竖屏¦9:16 portrait
+frame.target.stack¦9:16 上下分屏¦9:16 stacked
+frame.target.split¦16:9 左右分屏¦16:9 split
+frame.target.lecture¦16:9 主讲镜头¦16:9 presenter shot
+frame.target.pip¦16:9 圆形头像¦16:9 circular inset
+frame.preview¦成片取景预览 · {target}¦Delivery preview · {target}
+frame.adjust¦确认头顶和手势空间。调整景别、位置或缩放后请重新合成。¦Check headroom and gesture space. Recompose after changing the framing, position or scale.
+frame.review¦请核对头顶和手势空间。预览仅用于验收，生成仍用 4:3 原片。¦Check headroom and gesture space. This is a preview only; generation uses the 4:3 original.
+frame.tight¦请核对头顶和下缘。近景合适可直接采用；需要更多手势空间时，再换拍到腰部的原照。¦Check the top and bottom edges. Keep this close-up if it works, or choose a waist-up photo for more gesture space.
+frame.bust¦原照看起来是胸像，可以按胸像继续。检查双肩和下缘，想展示手势再换半身照。¦This looks like a bust portrait. Keep this framing after checking the shoulders and bottom edge, or use a waist-up photo for gestures.
+frame.head¦原照看起来是大头照，可按近景使用，也适合圆形头像。请核对额头和下巴，不会补画身体。¦This looks like a headshot. A close-up or circular inset can work. Check the forehead and chin. No body is generated.
+frame.shotHead¦近景（按原照）¦Close-up from source
+frame.shotBust¦胸像（按原照）¦Bust from source
+frame.noMic¦为避免挡脸，本次未叠加麦克风。¦The microphone was omitted to keep the face clear.
+frame.noDesk¦为避免遮挡，本次未叠加桌面前景。¦The desk foreground was omitted to avoid occlusion.
+frame.approx¦取景示意，实际人脸定位、页面或落位可能有差异。¦Framing estimate only. Face detection, slides and placement may vary.
+frame.loading¦正在预览成片取景…¦Preparing the delivery preview…
+frame.unavailable¦无法预览取景，请打开 4:3 候选原图核对。¦Preview unavailable. Check the 4:3 candidate image instead.
 frame.wide¦偏远 · 留更多环境¦Wider · more of the setting
 frame.medium¦中景 · 常规口播¦Medium · standard presenter framing
 frame.close¦偏近 · 突出五官¦Closer · emphasize the face
@@ -746,7 +787,7 @@ asset.saved¦素材已保存在本机¦Asset saved locally
 anchor.styleBackground¦AI 背景图风格¦AI background style
 anchor.bgOnlyHint¦只影响新生成的背景图，不会调整人物的肤质、色调或光线。¦Applies only to new backgrounds. The presenter's skin texture, color, and lighting are not changed.
 anchor.bothStyles¦同时用于新背景图和新定妆照。¦Applies to both new backgrounds and reference portraits.
-anchor.placementHint¦程序按画面比例放置人物，不放大原图或补画缺失部位；原照或画布放不下时会缩小或限位。¦The presenter is placed proportionally without upscaling or drawing missing parts. The image is reduced or repositioned if needed.
+anchor.placementHint¦缩放是目标值，不会放大原片或补画身体。人物下缘需要贴合画面，实际缩放可能受限。¦Scale is a target. The original is not enlarged or extended; keeping the torso grounded can limit the adjustment.
 anchor.deskShot.wide¦取景稍远，留出更多环境和手势空间。¦A wider shot leaves more room for the surroundings and gestures.
 anchor.deskShot.medium¦按所选场景取景，兼顾面部和上身。¦The scene’s default framing balances the face and upper body.
 anchor.deskShot.close¦取景更近，突出面部，手势空间较少。¦A tighter shot emphasizes the face and leaves less room for gestures.

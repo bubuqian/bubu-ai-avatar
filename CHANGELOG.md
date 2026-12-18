@@ -1,5 +1,21 @@
 # Bubu AI Avatar · 更新日志 / Changelog
 
+## v1.0.0-rc.15 · 2026-12-18
+
+- 胸像、头像可以保留近景。确需补全时可交给有原图编辑能力的 Agent，或单独确认本机 H3 Image 补全。抠图不触发补画和安装。
+- Keep bust portraits or headshots as close-ups. If a wider source is essential, hand off to a reference-capable Agent or explicitly opt into local H3 Image extension. Cutouts never trigger installation or redrawing.
+
+- **先看成片构图。** 原照合成默认半身，支持调整位置和缩放，对照原始定妆与目标取景，近景照片有明确提示。既有项目保留原选择。
+- **风格和图解分开选。** 知识讲解、演示讲解的智能自由编排可按镜头选 14 种表达（含要点卡），沿用 22 套风格。可编辑、预演或让外部 Agent 自制动画，演示图解核对来源。
+- **Frame before approving.** Start with a waist-up composition, adjust position and scale, compare reference and target framing, and catch tight crops. Existing selections are preserved.
+- **Style and structure are independent.** Combine 22 styles with 14 visual formats including simple cards in Explainers and Studio presentations. Edit or rehearse diagrams, check slide sources and mix in original Agent animation.
+
+## v1.0.0-rc.14 · 2026-12-18
+
+- 安装与接入不再检查 Codex CLI，不查商店注册表。新用户可直接使用自己的助手或网页本地规则。/ Setup and agent connection no longer look for Codex CLI or query the Store registry. Start with your agent or local rules.
+- 完成接入后，提供手动入口和一句启动词。助手按需询问主题、时长和素材。/ Get a manual entry point and a one-line request after connection. The assistant asks about topic, duration and media as needed.
+- CLI 和 MCP 可直接使用 16:9、4:3、9:16，兼容旧参数。可只读核对指定素材，在本机从自拍视频截取音色。/ CLI and MCP accept aspect ratios and legacy options. Inspect authorized media and extract a local voice reference from a selfie video.
+
 ## v1.0.0-rc.13 · 2026-12-17
 
 - 新口播默认 16:9，可改原幅或竖屏；保留旧项目画幅。宽屏支持完整人物或预览后裁切。/ New presenter videos default to 16:9 with full height or a previewable crop. Keep 4:3, 9:16 and existing projects.

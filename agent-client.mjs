@@ -10,6 +10,10 @@ import {HTML_ANIMATION_MAX_BYTES} from './animation-html.mjs';
 const home=fileURLToPath(new URL('.',import.meta.url));
 const root=resolve(process.env.AVATAR_STUDIO_DATA||join(home,'local-data'));
 const port=Number(process.env.AVATAR_STUDIO_PORT||8193);
+export function localMediaPath(path){
+  return typeof path==='string'&&isAbsolute(path)&&!/^[/\\]{2}/.test(path)&&!path.slice(2).includes(':')&&
+    !path.includes('\0')&&(process.platform!=='win32'||/^[a-z]:[/\\]/iu.test(path));
+}
 export function client(lang='en'){
  const tr=(zh,en)=>lang==='zh'?zh:en;
  if(!Number.isInteger(port)||port<1||port>65535)throw Error(tr('端口无效','Invalid port'));
@@ -30,7 +34,7 @@ export function client(lang='en'){
    return result;
  }
  const api=(route,...args)=>['director/preview','director/submit'].includes(route)?request('/api/'+route,args[0],{},1200000):request('/api/'+route,...args);
- let nativeVersion=0,serverVersion=null,visualTemplates=0,themePackaging=0,backdrops=0,deskRig=0,talkFormats=0,portraitDraft=0;
+ let nativeVersion=0,serverVersion=null,visualTemplates=0,themePackaging=0,backdrops=0,deskRig=0,talkFormats=0,portraitDraft=0,graphics=0,portraitFraming=0,bodyExtension=0;
  async function identity(){
    nativeVersion=0;
    visualTemplates=0;
@@ -39,6 +43,7 @@ export function client(lang='en'){
    deskRig=0;
    talkFormats=0;
    portraitDraft=0;
+   graphics=portraitFraming=bodyExtension=0;
    serverVersion=null;
    let info;
    try{info=await api('agent/identity',undefined,{},2400)}
@@ -54,6 +59,9 @@ export function client(lang='en'){
    deskRig=backdrops===1&&info.deskRig===1?1:0;
    talkFormats=info.talkFormats===1?1:0;
    portraitDraft=info.portraitDraft===1?1:0;
+   graphics=info.graphics===1?1:0;
+   portraitFraming=info.portraitFraming===1?1:0;
+   bodyExtension=info.bodyExtension===1?1:0;
    serverVersion=typeof info.releaseVersion==='string'?info.releaseVersion:null;
    return true;
  }
@@ -71,8 +79,7 @@ export function client(lang='en'){
    throw Error(tr('启动失败，请检查首次配置与服务端口。','Startup failed. Check first-run setup and port availability.'));
  }
  async function upload(path,deck,html=false,sourceOnly=false){
-   if(typeof path!=='string'||!isAbsolute(path)||/^[/\\]{2}/.test(path)||path.slice(2).includes(':')||
-     process.platform==='win32'&&!/^[a-z]:[/\\]/iu.test(path))throw Error(tr('请用本地绝对路径','Use an absolute local file path.'));
+   if(!localMediaPath(path))throw Error(tr('请用本地绝对路径','Use an absolute local file path.'));
    const ext=extname(path).toLowerCase().replace(/^\.jpeg$/,'.jpg');
    const max=deck?48:['.mp4','.webm','.mov'].includes(ext)?512:192;
    const allowed=html?['.html','.htm']:deck?['.ppt','.pptx','.pdf','.html','.htm']:['.jpg','.png','.webp','.wav','.mp3','.m4a','.mp4','.mov','.webm'];
@@ -108,6 +115,7 @@ export function client(lang='en'){
  return {api,lang,base,root,identity,start,asset:async p=>(await upload(p)).asset,deck:(id,p)=>upload(p,id),
    html:p=>upload(p,null,true),readArt:p=>upload(p,null,true,true),nativeVersion:()=>nativeVersion,serverVersion:()=>serverVersion,
    visualTemplates:()=>visualTemplates,themePackaging:()=>themePackaging,backdrops:()=>backdrops,deskRig:()=>deskRig,saveSrt,
+   graphics:()=>graphics,portraitFraming:()=>portraitFraming,bodyExtension:()=>bodyExtension,
    talkFormats:()=>talkFormats,portraitDraft:()=>portraitDraft,
    snapshot:id=>request('/media/'+id+'/project.json')};
 }

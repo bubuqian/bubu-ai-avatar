@@ -8,6 +8,7 @@ import {PRESENTATION_VERSION,PRESENTATION_COMPOSITION,PRESENTATION_MODES,PRESENT
 import {studioDesign} from './dist/studio-design.js';
 import {MOBILE_OUTPUT,NATIVE_AVATAR,WIDE_OUTPUT,validWideTop,portraitAlignFor,portraitFramingFor} from './dist/output-options.js';
 import {EXPLAINER_LAYOUTS,EXPLAINER_VERSION} from './dist/explainer-options.js';
+import {normalizeGraphic} from './dist/graphic-options.js';
 import {parseAnimationClip} from './animation-clip.mjs';
 
 import {AUTO_CAPTION_VERSION,normalizeCaptions} from './caption-tools.mjs';
@@ -47,6 +48,13 @@ export const ANCHOR_COMPOSITE_PROFILE='avatar-anchor-composite@1.1.0';
 // Versioned framing for the three seated plates only. Values are fractions
 // of the 4:3 output; zoom is relative to the approved medium camera.
 export const DESK_COMPOSITE_PROFILE='avatar-desk-composite@2.1.0';
+// Ratios refer to the unmodified 4:3 H3 plate. Frame for the delivery crop;
+// reserve several extra rows of background above the head in wide lectures.
+export const FINAL_FRAMING=Object.freeze({
+  id:'avatar-final-framing@1.0.0',headWidth:{lecture:.162,wide:.181,native:.181,portrait:.153,stack:.177,split:.185,pip:.211},
+  headroom:.082,lectureRoom:.225,maxHeadroom:.174,maxLectureRoom:.277,
+  maxHeadFraction:.425,scaleTolerance:1.055
+});
 const seated=(headWidth,headroom,edge=null)=>Object.freeze({
   headWidth,headroom,edge,zoom:{wide:.83,medium:1,close:1.12},
   minHeadroom:.043,maxHeadroom:.18,micGap:.53,micDrop:.36,
@@ -94,11 +102,36 @@ function buildVideoPrompt(scene,{motionReference=false,version=VIDEO_PROMPT}={})
 export function videoPrompt(scene,options) {
   return buildVideoPrompt(scene,options).prompt;
 }
-export function imagePrompt(stage,{background=false,backgroundDetails='',framing,photoStyle}={}){
+// The caller must opt in for this submission. Neither a saved project preference
+// nor the absence of a full torso implies permission to reconstruct a person.
+export function bodyExtensionRequested(body,draft,generatedPortraits){
+  const {kind,anchorMethod,extendBody,framing,photo,plan,background}=body;
+  if(extendBody===undefined||extendBody===false)return false;
+  if(extendBody!==true||kind!=='anchor'||anchorMethod!=='h3'||framing?.shot!=='half')
+    throw Error('补全上身只能明确选择 H3 半身定妆 / Body extension requires an explicit H3 waist-up portrait request.');
+  const portraits=[plan?.anchor,plan?.anchorCandidate,draft?.anchor,draft?.anchorCandidate];
+  const fromPortrait=id=>portraits.includes(id)||generatedPortraits?.has(id);
+  if(!photo||background===photo||fromPortrait(photo)||(background&&fromPortrait(background))||
+     (draft?.photo&&draft.photo!==photo)||(plan?.photo&&plan.photo!==photo))
+    throw Error('补全上身请直接使用人物原照，不要沿用定妆照 / Extend directly from the original photo, not a portrait draft.');
+  return true;
+}
+
+export function imagePrompt(stage,{background=false,backgroundDetails='',framing,photoStyle,extendBody=false}={}){
   if(!Object.hasOwn(STAGE,stage)) throw Error('未知定妆场景');
   if(background&&stage!=='studio')throw Error('自定义背景与绿幕、浅色底预设不能同时使用');
+  if(typeof extendBody!=='boolean'||(extendBody&&framing?.shot!=='half'))
+    throw Error('补全上身仅可使用半身景别 / Body extension requires waist-up framing.');
   const composition=anchorFramingPrompt(framing);
   const lighting=ANCHOR_STYLES[normalizeAnchorStyle(photoStyle)].portrait;
+  if(extendBody){
+    const room=background?
+      'Use <Picture 2> for the environment only. Do not copy people, faces, clothing or body shapes from it.':
+      `Background: ${STAGE[stage]}.`;
+    const details=background?clean(backgroundDetails,ANCHOR_RULES.briefMax):'';
+    const notes=details?` Background-only notes, secondary to the portrait: ${details.replace(/[。.!?！？]+$/u,'')}.`:'';
+    return `Use the original <Picture 1> as the only identity and clothing reference. Create one realistic eye-level photograph of this person facing the camera. Extend the composition downward to the waist in a single pass. Preserve the visible face, facial geometry, apparent age, skin texture, hair and all visible clothing. Continue the existing garment naturally in the same fabric and color. Complete only the missing shoulders, torso and arms in natural proportions. Keep arms relaxed, elbows in frame and space for gestures. ${room}${notes} ${composition} ${lighting} No additional people, text, logo or watermark.`;
+  }
   if(background){
     const details=clean(backgroundDetails,ANCHOR_RULES.briefMax);
     const notes=details?` Background-only notes, secondary to the portrait: ${details.replace(/[。.!?！？]+$/u,'')}.`:'';
@@ -176,7 +209,9 @@ export function normalizePlan(raw){
     if(animation?.layer&&(!animationHtml||!overlay))throw Object.assign(Error('透明 HTML 需要知识讲解或智能自由编排的人物叠层。'),{uiId:'animation.layerInvalid'});
     if(!overlay&&(animation?.at||animation?.until!=null))throw Object.assign(Error('显示区间仅支持人物叠层'),{uiId:'animation.windowInvalid'});
     if(explainer){
+      if(role!=='host'&&!v.title&&s.graphic?.title)v.title=clean(s.graphic.title,48);
       if(role!=='host'&&!v.title)throw Error(`知识讲解片段 ${i+1} 需要图解标题`);
+      if(role==='host'&&s.graphic)throw Error('图解请用叠层或全屏图解。 / Choose overlay or board for graphics.');
       if(broll&&role!=='board'&&!(role==='overlay'&&animation))throw Error(`知识讲解片段 ${i+1}：叠层视频需要先设置取用区间`);
     }else if(source){
       const fixed=PRESENTATION_MODES[source.mode].layout;
@@ -201,12 +236,17 @@ export function normalizePlan(raw){
     if(animationHtml||animation)scene.animation=animation||{start:0,end:null,fit:'hold'};
     if(source){scene.pages=Array.isArray(s.pages)?s.pages.filter(Number.isInteger).slice(0,4):[];scene.graphic=s.graphic||null;
       if(raw.themeScope==='show'&&layout==='split'&&s.pageHeading)scene.pageHeading=clean(s.pageHeading,72);
-      if(animationHtml&&Array.isArray(s.evidence))
+      if((animationHtml||s.graphic?.chartVersion===1)&&Array.isArray(s.evidence))
         scene.evidence=s.evidence.slice(0,8).map(e=>({page:e?.page,quote:e?.quote}));
       scene.corner=Object.hasOwn(CORNERS,s.corner)?s.corner:'auto';}
     if(explainer){
       scene.explainerKind=role;scene.explainerSource=clean(s.explainerSource,240);
-      if(role!=='host'&&!broll&&!animationHtml){
+      // The draft keeps the structured fallback under custom media. Only the
+      // selected visual enters the render recipe; old implicit cards replay as-is.
+      if(s.graphic&&!broll&&!animationHtml&&(!s.id||s.graphic.kind!=='card'||s.graphic.explicit)){
+        scene.graphic=normalizeGraphic({...s.graphic,title:v.title},s.language);
+        if(scene.graphic.kind==='card')scene.graphic.explicit=true;
+      }else if(role!=='host'&&!broll&&!animationHtml){
         const split=v.body.split(/[|｜]/u).map(p=>clean(p,34)).filter(Boolean).slice(0,3);
         scene.graphic={kind:'card',title:v.title,summary:role==='board'&&split.length<2?v.body:'',unit:'',
           items:(role==='overlay'?[v.title,...split.slice(0,2)]:split.length>1?split:[]).map(label=>({label,value:''})),animation:'reveal'};

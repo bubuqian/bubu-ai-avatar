@@ -110,7 +110,7 @@ async function main(){
   if(!independentNode())return;
   state.mode=approved?'connect':'check';
   verifySource();
-  const {checkCli,checkMcp,currentAgent,inspectSkill,provisionSkill}=await import('./connect-agent.mjs');
+  const {checkCli,checkMcp,currentAgent,inspectSkill,provisionSkill,firstVideo}=await import('./connect-agent.mjs');
   state.stage='config';
   const config=join(root,'avatar-studio.local.json');
   const installed=existsSync(config);
@@ -189,7 +189,7 @@ async function main(){
     const actions=[...(!installed&&!before.running?['save-config']:[]),...(!before.running?['start']:[]),
       ...(state.agent.skillStatus==='missing'?['write-skill']:[])];
     if(portable&&state.location.status!=='unchanged')actions.push(state.location.status==='missing'?'remember-location':'replace-location');
-    return write({ok:true,...state,stage:'checked',actions,note:tr('只读检查完毕。actions 是待批准的操作，未执行。尚未验证助手加载和出片。','Read-only check complete. No proposed actions performed. Skill loading and generation are untested.')});
+    return write({ok:true,...state,stage:'checked',actions,note:tr('仅完成检查，没有改动。请先确认需要的操作。','Check complete. Nothing changed. Confirm any needed actions before continuing.')});
   }
   if(!installed&&!before.running){
     state.stage='save-config';
@@ -204,18 +204,19 @@ async function main(){
   if(portable){
     state.stage='remember-location';
     state.location=await locationTools.rememberLocation({dir:root,expected:state.location,approved,replace,language});
-    state.next=tr('在新对话中用通用 Skill 只读核对目录并调用 doctor。未安装或修改任何客户端 Skill。','In a new chat use the portable Skill to verify the folder and run doctor. No client Skill was installed or modified.');
+    state.next=tr('已记住应用目录。在已导入助手技能的新对话中开始。','App folder remembered. Start a new chat with the imported Skill.');
   }else if(clients.includes(target)){
     state.stage='write-skill';
     state.skill=await provisionSkill({target,approved,language});
     state.agent.skillStatus=state.skill;
-    state.next=tr('请在当前助手新对话中要求用 Bubu AI Avatar Skill 只读核实应用目录和连接，不生成。','In a fresh client chat, ask the Bubu AI Avatar Skill to check the app folder and connection without rendering.');
+    state.next=tr('新建对话即可试用。若未识别，请重新打开助手。','Try a new chat. If the agent does not recognize the Skill, reopen the agent.');
   }else if(target==='mcp'){
     state.stage='client-config';
     state.clientConfig=run('connect-agent.mjs',['--config']);
     state.next=tr('请手动合并 clientConfig，未改写客户端。','Merge clientConfig manually. No client settings changed.');
-  }else state.next=tr('使用随包 skills/avatar-studio/SKILL.md 和 node agent.mjs，无需注册 MCP。','Use the bundled skills/avatar-studio/SKILL.md and node agent.mjs. No MCP registration required.');
-  write({ok:true,...state,stage:'connected',note:tr('已连接本机应用，尚未验证客户端加载或模型出片。','Connected to Bubu AI Avatar locally. Client loading and generation not tested.')});
+  }else state.next=tr('未接入助手时，请先让它读取安装目录的 skills/avatar-studio/SKILL.md。','If your agent is not connected, ask it to read skills/avatar-studio/SKILL.md from the app folder first.');
+  write({ok:true,...state,stage:'connected',firstVideo:firstVideo(language),
+    note:tr('本机应用已连接。助手能否识别、视频能否生成，还需实际试用。','Connected to the local app. Agent recognition and video generation have not been tested yet.')});
 }
 try{await main();}catch(error){
   write({ok:false,...state,error:error.message,errorId:error.errorId});process.exitCode=error.exit||1;

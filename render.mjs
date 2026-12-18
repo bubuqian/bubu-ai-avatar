@@ -11,6 +11,7 @@ import {PRESENTATION_COMPOSITION,PREVIOUS_PRESENTATION_COMPOSITION,presenterSide
 import {MOBILE_OUTPUT,VERTICAL_DECK,NATIVE_AVATAR,WIDE_OUTPUT,WIDE_CROP_HEIGHT,validWideTop,portraitCrop} from './dist/output-options.js';
 import {renderMotionLayer} from './studio-motion.mjs';
 import {editorialLayer} from './editorial-render.mjs';
+import {chartBeats} from './editorial-layer.mjs';
 import {EXPLAINER_VERSION} from './dist/explainer-options.js';
 import {contentLanguage,wrapText} from './render-text.mjs';
 import {renderedCaptions} from './caption-tools.mjs';
@@ -115,7 +116,8 @@ export async function renderScene(cwd,scene,project,timing,{output,anchorFrame,l
   if(!/^take-\d\d(?:-a\d\d)?\.mp4$/u.test(out))throw Error('片段输出名无效');
   const {camera,explainer,cornerOnly,v2,animationOverlay,alpha,layered,compositionLayout}=compositionPlan(scene,project);
   const visualFile=scene.broll||((project.presentation||explainer)&&scene.graphic&&!layered?
-    await graphicTake(cwd,{...scene.graphic,graphicStyle:project.graphicStyle,language:contentLanguage(scene.language,scene.text)},frames,out.slice(0,-4)):'');
+    await graphicTake(cwd,{...scene.graphic,chartBeats:chartBeats(scene,seconds),graphicStyle:project.graphicStyle,
+      language:contentLanguage(scene.language,scene.text)},frames,out.slice(0,-4)):'');
   const hasAux=Boolean(visualFile)&&project.mode==='lecture';
   if(camera){
     const p=(await probe(cwd,scene.avatar)).streams.find(s=>s.codec_type==='video');
@@ -140,7 +142,8 @@ export async function renderScene(cwd,scene,project,timing,{output,anchorFrame,l
   if(camera)arg.push('-i',scene.avatar);
   arg.push('-i',aligned);
   const styled=layered&&scene.graphic&&design;
-  const motion=styled?await renderMotionLayer(cwd,{graphic:scene.graphic,layout,seconds,design,spoken:scene.text,stem:scene.id})
+  const motion=layered&&scene.graphic?.chartVersion===1?await editorialLayer(scene,layout,seconds,project.graphicStyle,design)
+    :styled?await renderMotionLayer(cwd,{graphic:scene.graphic,layout,seconds,design,spoken:scene.text,stem:scene.id})
     :layered&&editorial?await editorialLayer(scene,layout,seconds,project.graphicStyle):null;
   if(motion)arg.push('-i',motion.path);
   let chrome;

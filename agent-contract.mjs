@@ -1,7 +1,10 @@
 import {guideOptions} from './dist/guide.js';
+import {framingTargets} from './dist/anchor-options.js';
+import {orientations,projectOrientation} from './agent-aspect.mjs';
 import {BACKDROPS,backdropById} from './dist/backdrops.js';
 import {PROJECT_TYPES} from './dist/project-types.js';
 import {WIDE_MAX_TOP} from './dist/output-options.js';
+import {GRAPHIC_KINDS} from './dist/graphic-options.js';
 import {FOLIO_STYLE,PRESENTATION_MODES,VISUAL_TEMPLATES,visualTemplate} from './dist/presentation-options.js';
 const txt={type:'string'},bool={type:'boolean'},positive={type:'integer',minimum:1},choice=values=>({...txt,enum:values});
 const object=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false});
@@ -10,6 +13,9 @@ const project={projectId:{...txt,pattern:'^p-[a-f0-9]{24}$'}},jobId={...txt,patt
 const taskId={...txt,pattern:'^(?:[jvr]-[a-f0-9]{16}|q-[a-f0-9]{24})$'};
 const write={...project,rev:{type:'integer',minimum:0}},lang=choice(['zh','en']);
 const template=choice(Object.keys(PROJECT_TYPES)),direction=choice(['left','right']);
+const editorFallback=choice(['unavailable','local-only']);
+const orientation={...choice(orientations),
+ description:'传成片比例，不是定妆照比例：16:9 宽屏（默认）、4:3 横屏（仅口播）、9:16 竖屏（口播或上下分屏演示）。英文枚举仅供旧版兼容。 / Use the final video ratio, not the portrait image: 16:9 widescreen (default), 4:3 landscape (talk only), 9:16 portrait (talk or stacked slides). Non-ratio values are legacy aliases.'};
 const graphicStyle=choice(VISUAL_TEMPLATES.map(t=>t.id));
 const backdropId=choice(BACKDROPS.map(b=>b.id));
 export function portraitStage(input,ui){
@@ -38,12 +44,13 @@ export function projectTheme(type,{graphicStyle:id,themeScope},lang){
  return supported?{graphicStyle:id??FOLIO_STYLE,themeScope:themeScope??'show'}:{};
 }
 const seconds={type:'number'},layer=choice(['auto','transparent']);
+const voiceClip=object({start:{type:'number',minimum:0},seconds:{type:'number',minimum:4,maximum:15}},['start','seconds']);
 const animation=object({start:seconds,end:seconds,fit:choice(['hold','loop']),at:seconds,until:seconds,layer});
 const cueText=object({start:{type:'integer',minimum:0},end:positive,text:txt,translation:txt},['start','end','text']);
 const captionTrack=object({align:bool,reset:bool,durationMs:positive,style:choice(['classic','warm','contrast']),
  cues:{...list(cueText),maxItems:64}});
-const graphic=object({kind:choice(['original','card','number','compare','bars','flow','diagram']),title:txt,summary:txt,
- unit:txt,animation:choice(['still','reveal']),items:{type:'array',maxItems:4,items:object({label:txt,value:txt},['label'])}},['kind']);
+const graphic=object({kind:choice(['original',...GRAPHIC_KINDS]),title:txt,summary:txt,
+ unit:txt,animation:choice(['still','reveal']),items:{type:'array',maxItems:6,items:object({label:txt,value:txt},['label'])}},['kind']);
 const fields={
  text:txt,kind:choice(['host','overlay','board']),title:txt,body:txt,source:txt,audio:txt,directorBrief:txt,
  motion:choice(['steady','question','emphasis','count']),cues:{...list(object({
@@ -70,6 +77,9 @@ const catalog={
  next_step:['读取制作进度、下一步和需要确认的事项，不提交任务。','Read the next action and review gates for this project without submitting work.',{...write},['projectId']],
  scene_brief:['读取已采用声音的实际时间轴、画面安全区、图解出处与交付规范。','Get the approved voice timeline, safe areas, source evidence and artwork requirements.',
    shot,shotKeys],
+ preview_graphic:['用已验收的配音与静态人物预演当前内置图解，不调用模型、不改项目。获准后传 frames:true 可另存本机四帧对照图。',
+   'Preview this native graphic with approved narration and a still presenter. No inference or project edits. With permission use frames:true for a local contact sheet.',
+   {...shot,frames:bool},shotKeys],
  submit_art:['提交自创的完整 HTML 或本机文件，按任务书预演；不调用 AI，不替换现有画面。','Rehearse your own complete HTML or local file with the current brief. No AI or replacements.',
    {...shot,briefId:txt,html:txt,animationHtml:txt},[...shotKeys,'briefId']],
  review_art:['查看指定预演与检查结果。frames:true 仅在获准后生成本机四帧图。','Inspect a candidate and local checks. Only request a local contact sheet via frames:true with permission.',
@@ -81,10 +91,20 @@ const catalog={
  {...write,scene:positive,previous:txt,replaceVisual:bool,reviewed:bool},['projectId','rev','scene','previous','reviewed']],
  direct:['可选委托 Codex CLI 设计知识讲解分镜；自行编排请用 creative_guide。','Optional delegation to Codex CLI for an explainer storyboard. Prefer creative_guide to plan directly.',
  {language:lang,topic:txt,script:txt,resources:txt,style:txt,audience:txt,seconds,codexEffort:txt,codexModel:txt},['language','seconds']],
+ portrait_route:['仅建议如何处理近景。本人确认非补身体不可才传 needsBody:true。editor 指当前助手的原图编辑能力。仅缺可用编辑工具时按需检查本机，不传照片、不安装、不生成。',
+   'Choose portrait handling without reading photos, installing or rendering. Set needsBody only for a confirmed need. editor is the current agent’s reference-editing ability. Check local readiness only when no usable editor exists.',
+   {needsBody:bool,editor:choice(['unknown','local','cloud','unavailable','local-only']),withBackground:bool}],
+ extend_portrait:['仅在确认需要补身体、当前助手无可用原图编辑能力、本人同意本机重绘后，用原照提交一次本机 H3 Image 半身定妆草稿。先查 portrait_route，不自动安装或采用。',
+   'Only after portrait_route, confirmed need, no usable Agent photo editor and explicit permission for local redraw. Create a single H3 Image waist-up draft from the original. Never installs or approves.',
+   {title:txt,photo:txt,background:txt,backdropId,stage:choice(['plain','studio','green']),position:choice(['center','left','right']),
+     target:choice(framingTargets),wideCropTop:{type:'integer',minimum:0,maximum:WIDE_MAX_TOP},consent:bool,
+     needsBody:bool,editor:editorFallback,redrawApproved:bool},['photo','consent','needsBody','editor','redrawApproved']],
  doctor:['检查当前安装和队列，不启动服务','Inspect this installation and queue, without starting a service'],
+ media_info:['经授权只读检查一份本机图片、音频或视频。用实测时长，不自行计算。未导入项目。','With consent, measure one local image, audio or video file without importing. Use the reported durations.',
+   {file:txt,consent:bool},['file','consent']],
  start:['在本机启动布布 AI 数字人，不打开网页','Start Bubu AI Avatar on loopback without a browser'],
- guide:['按材料、目的、画幅推荐模板','Recommend a template and return missing inputs; no rendering',
- {material:choice(guideOptions.material),goal:choice(guideOptions.goal),orientation:choice(guideOptions.orientation),presenter:bool,topic:txt,graphicStyle,themeScope}],
+ guide:['按材料、目的和成片比例推荐模板。向用户展示 aspectLabel。','Recommend a template by material, goal and output ratio. Show aspectLabel to the user; no rendering.',
+ {material:choice(guideOptions.material),goal:choice(guideOptions.goal),orientation,presenter:bool,topic:txt,graphicStyle,themeScope}],
  presenters:['列出可用数字人，不发送素材','List usable local presenter profiles without opening media'],
  projects:['经用户同意后列出进行中的项目摘要（每页 12 个），不含台词和路径。选定后用 inspect 接续。','With consent list active project summaries (12 per page), excluding scripts and paths. Use inspect on the selected project to resume.',
    {page:{type:'integer',minimum:1,maximum:10000},approved:bool},['approved']],
@@ -94,15 +114,16 @@ const catalog={
  shows:['只读列出栏目；传 showId 和 showRev 读取该版本的创作偏好。用相同编号和版本 create 新一期，仍需确认授权。',
    'List series. Pass showId and showRev to read preferences for one revision. Supply both to create a new episode. Consent still required.',
    {showId:{...txt,pattern:'^show-[a-f0-9]{24}$'},showRev:positive}],
- portrait:['优先复用已验收的定妆照。制作新定妆照首选本地抠图，换背景不重绘人像。用 backdropId（见 backdrops）或 background 本机图片路径，二选一。仅生成待验收草稿。',
-   'Reuse an approved look first. For a new look prefer local cutout from an authorized photo; never redraw just to change backgrounds. Use backdropId (see backdrops) OR a local background path. Review before use.',
- {title:txt,photo:txt,background:txt,backdropId,stage:choice(['plain','studio','green']),shot:choice(['wide','medium','close']),position:choice(['center','left','right']),consent:bool},['photo','consent']],
- create:['新建项目。验收本次定妆后从 inspect 原样传入 portraitDraft、anchorAsset 和 stage，继续同一项目。口播默认 wide 16:9，landscape 4:3，portrait 9:16。知识讲解和所有演示版式可从 templates 选择 graphicStyle。themeScope 可选 show（整片主题，需 themePackaging:1）或 graphics（仅图解）。',
- 'Create from an approved look and a script, scenes or deck; use absolute paths. For a new portrait pass portraitDraft, anchorAsset and stage from inspect to continue in place. Talk: wide 16:9 (default), landscape 4:3, portrait 9:16. Explainers and all presentation modes accept graphicStyle from templates and themeScope: show (whole video, requires themePackaging:1) or graphics (graphics only).',
- {type:template,title:txt,language:lang,consent:bool,anchorApproved:bool,presenterId:txt,anchor:txt,anchorAsset:txt,voiceRef:txt,graphicStyle,themeScope,
+ portrait:['复用合适的定妆照；新建推荐正面到腰，胸像与头像也可用近景。确需补身体先查 portrait_route，本地抠图不重绘。backdropId 或 background 二选一。默认半身；target 选 lecture（16:9 讲解）、wide（16:9 口播）、portrait、native、stack、split、pip。用 inspect 展示 framingPreview 和原图后才验收。',
+   'Reuse a suitable look. Bust portraits and headshots can stay close. Use portrait_route only for missing body detail. Otherwise request a front-facing waist-up photo including shoulders and arms. Local cutout, backdropId OR background. Defaults to waist-up. Choose target lecture (16:9), wide (16:9 talk), portrait, native, stack, split or pip. Review inspect.framingPreview and the original before use.',
+ {title:txt,photo:txt,background:txt,backdropId,stage:choice(['plain','studio','green']),shot:choice(['half','wide','medium','close']),position:choice(['center','left','right']),
+   target:choice(framingTargets),zoom:{type:'integer',minimum:85,maximum:115},wideCropTop:{type:'integer',minimum:0,maximum:WIDE_MAX_TOP},consent:bool},['photo','consent']],
+ create:['新建项目。验收本次定妆后从 inspect 原样传入 portraitDraft、anchorAsset 和 stage，继续同一项目。orientation 传成片比例；知识讲解用 16:9。知识讲解和所有演示版式可从 templates 选择 graphicStyle。themeScope 可选 show（整片主题，需 themePackaging:1）或 graphics（仅图解）。',
+ 'Create from an approved look and a script, scenes or deck; use absolute paths. For a new portrait pass portraitDraft, anchorAsset and stage from inspect to continue in place. Pass the video ratio in orientation; use 16:9 for explainers. Explainers and all presentation modes accept graphicStyle from templates and themeScope: show (whole video, requires themePackaging:1) or graphics (graphics only).',
+ {type:template,title:txt,language:lang,consent:bool,anchorApproved:bool,presenterId:txt,anchor:txt,anchorAsset:txt,voiceRef:txt,voiceClip,graphicStyle,themeScope,
  portraitDraft:object({...project,jobId,rev:positive},['projectId','jobId','rev']),
  showId:{...txt,pattern:'^show-[a-f0-9]{24}$'},showRev:positive,
- stage:txt,centered:bool,captions:bool,orientation:choice(guideOptions.orientation),
+ stage:txt,centered:bool,captions:bool,orientation,
  wideCropTop:{type:'integer',minimum:0,maximum:WIDE_MAX_TOP,multipleOf:2,
    description:'仅宽屏口播：不传保留全高，传偶数像素则满幅裁切。 / Wide talk only. Omit for full height, or set the even-pixel top of a full-bleed crop.'},script:txt,scenes,
  mode:choice([...Object.keys(PRESENTATION_MODES),'lecture','talk']),deck:txt,...options},['type','title','consent','anchorApproved']],
@@ -119,7 +140,7 @@ const catalog={
  'Read active and recent tasks, optionally filtered by projectId and/or jobId. A null etaSeconds means no reliable estimate.',
  {...project,jobId:taskId}],
  inspect:['查看项目、候选和成片，指定 jobId 时包含任务进度','Inspect the project, candidates and output. Include jobId for progress.',{...project,jobId},['projectId']],
- voices:['用已确认音色生成候选','Generate voice candidates using a local reference',{...write,voiceRef:txt,scene:positive,regenerate:bool},['projectId','rev']],
+ voices:['用已确认音色生成候选。音色参考可用录音或自拍视频。长视频用 voiceClip 指定起点和长度（秒）。','Generate candidates from an approved recording or selfie video. Select a range in longer videos with voiceClip (start and seconds).',{...write,voiceRef:txt,voiceClip,scene:positive,regenerate:bool},['projectId','rev']],
  approve:['仅采用已试听的指定音轨','Approve explicitly reviewed tracks, never guessed assets',
  {...write,jobId,listened:bool,tracks:list(object({scene:positive,asset:txt},['scene','asset']))},['projectId','rev','listened','tracks']],
  report:['核对 production 中的画幅、定妆、动作、音轨和首尾帧，再检查生成条件和可复用项。','Review production format, portrait, gestures, narration and frame locks; check readiness, cost and reuse.',{...write,scene:positive,regenerate:bool},['projectId']],
@@ -129,14 +150,26 @@ const catalog={
 export function toolsFor(language){
  return Object.entries(catalog).map(([cmd,[zh,en,fields,required]])=>({
    name:'avatar_'+cmd,description:language==='zh'?zh:language==='en'?en:en+' / '+zh,
-   inputSchema:object({ui:lang,...fields},required),annotations:{readOnlyHint:['doctor','guide','templates','backdrops','projects','presenters','shows','progress','inspect','report','capabilities','creative_guide','next_step','scene_brief','last_art'].includes(cmd),destructiveHint:false,openWorldHint:['direct','rehearse'].includes(cmd)}
+   inputSchema:object({ui:lang,...fields},required),annotations:{readOnlyHint:['portrait_route','doctor','media_info','guide','templates','backdrops','projects','presenters','shows','progress','inspect','report','capabilities','creative_guide','next_step','scene_brief','last_art'].includes(cmd),destructiveHint:false,openWorldHint:['direct','rehearse'].includes(cmd)}
  }));
+}
+// The planner can keep renderer metadata; callers must receive a recipe that
+// can go directly back through the strict CLI/MCP create schema.
+export function publicDirectorScene({language,estimateSeconds,graphic:g,...scene}){
+  if(g)scene.graphic=Object.fromEntries(Object.keys(graphic.properties)
+    .filter(k=>g[k]!==undefined).map(k=>[k,g[k]]));
+  return scene;
 }
 export function validate(cmd,input){
  const spec=toolsFor().find(t=>t.name==='avatar_'+cmd);
  if(!spec)throw Error('未知命令 / Unknown command: '+cmd);
  const walk=(v,s,path)=>{
-   const err=()=>{throw Error('请核对参数 / Check field '+path+(s.enum?' ('+s.enum.join('|')+')':''))};
+   const err=()=>{
+     if(s===orientation)throw Error((input.ui??input.language)==='zh'?
+       '成片比例无效，请选 16:9 宽屏、4:3 横屏或 9:16 竖屏。':
+       'Invalid orientation. Choose 16:9 widescreen, 4:3 landscape or 9:16 portrait.');
+     throw Error('请核对参数 / Check field '+path+(s.enum?' ('+s.enum.join('|')+')':''));
+   };
    if(s.type==='object'){
      if(!v||typeof v!=='object'||Array.isArray(v))err();
      if(s.properties){
@@ -150,11 +183,15 @@ export function validate(cmd,input){
      if(!Array.isArray(v)||v.length<s.minItems||v.length>s.maxItems)err();
      v.forEach((x,i)=>walk(x,s.items,path+'['+i+']'));
    }else if(s.type==='integer'){if(!Number.isSafeInteger(v)||v<s.minimum||v>s.maximum||s.multipleOf&&v%s.multipleOf!==0)err()}
-   else if(typeof v!==s.type||s.type==='number'&&!Number.isFinite(v)||s.enum&&!s.enum.includes(v)||s.pattern&&!new RegExp(s.pattern).test(v))err();
+   else if(typeof v!==s.type||s.type==='number'&&(!Number.isFinite(v)||v<s.minimum||v>s.maximum)||s.enum&&!s.enum.includes(v)||s.pattern&&!new RegExp(s.pattern).test(v))err();
  };
  walk(input,spec.inputSchema,cmd);
- if(cmd==='portrait')portraitStage(input,input.ui);
+ if(input.voiceClip&&!/\.(mp4|mov|webm)$/iu.test(input.voiceRef||''))throw Error(input.ui==='zh'?'请为音色片段选择一段自拍视频。':'Select a selfie video for the voice clip.');
+ if(cmd==='portrait'||cmd==='extend_portrait')portraitStage(input,input.ui);
+ if(cmd==='extend_portrait'&&(!input.needsBody||!input.consent||!input.redrawApproved))
+   throw Error(input.ui==='zh'?'请先确认确需补身体、原照使用权和本机重绘授权。':'Confirm the need, photo rights and permission to redraw locally first.');
  if(cmd==='create')projectTheme(input.type,input,input.ui||input.language);
+ if(cmd==='create'&&!input.showId)projectOrientation(input,input.ui||input.language);
  if(cmd==='templates'&&(input.source||input.variant!==undefined)&&!input.id)
    throw Error(input.ui==='zh'?'请先从 templates 列表中选择 id。':'Choose an id from templates first.');
  if(['shows','create'].includes(cmd)&&((input.showId===undefined)!==(input.showRev===undefined)))

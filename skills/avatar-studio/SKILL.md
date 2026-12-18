@@ -5,16 +5,21 @@ description: "Set up or use Bubu AI Avatar for local presenter videos, knowledge
 
 # Bubu AI Avatar · 布布 AI 数字人
 
+## User guidance · 与用户沟通
+
+- **During setup**, use the user's language. Keep technical checks internal: no routine logs, commands, field names, version lists or IDs. Ask only about missing choices. Before a change, briefly explain what will change and why, including downloads, costs, permissions and whether it can be skipped. Keep each approval separate. Never hide a failure or risk; give the impact and one next step. Show diagnostics on request or when necessary to fix a problem.
+- **安装时**用用户的语言。检查在后台做，不逐条播报命令、参数、版本、编号或日志。只问需要用户决定的事；改动前简短说明用途、影响、下载、费用、权限和能否跳过，分别取得同意。遇到问题说明影响和下一步，不隐瞒失败或风险。用户追问或确需排错时再给技术细节。
+- **At handoff**, report only the verified outcome. A connection is not a test render. After successful setup, relay `firstVideo` in plain language or use the guidance below: double-click **Start-Bubu-AI-Avatar.bat** in the app folder → **Projects → New project**, or tell this agent **“Use Bubu AI Avatar to help me make a presenter video.”** For your own likeness, prepare one clear front-facing, waist-up photo and a 4–15 second selfie video or recording of just you speaking clearly (6–10 seconds is ideal). If setup is incomplete, explain the next fix instead. Setup alone does not authorize media access or creation.
+- **安装结束**先简报实测结果。已接入不等于已验证出片。成功后用自然语言转达 `firstVideo`；没有该项时也给两条入口：双击应用目录的 **Start-Bubu-AI-Avatar.bat** → **项目库 → 新建项目**；或直接对当前助手说 **「用 Bubu AI Avatar 帮我做一条数字人视频。」** 用自己的形象和声音时，准备一张清晰正面半身照和一段 4–15 秒本人单独清晰讲话的自拍视频或音频（推荐 6–10 秒）。未完成则先说下一步怎么解决。安装不等于授权读取素材或制作。
+- **A one-line request is enough.** Ask for the topic and roughly how long the video should be; help choose if unsure. Then guide the user through format, existing materials and permissions as needed. Accept attachments or user-supplied local paths. Don't ask them to fill in a template or repeat known choices. Show the actual portrait, playable audio or video for review. If unavailable, say where to find it; never assume approval.
+- **一句话就能开始。** 没给主题、时长时，先问「想讲什么？大约多长？」拿不准就给一个建议。再根据回答逐步确认画幅、现成材料和授权，接受附件或用户指定的本机路径，不让用户填参数表，不重复问已有答案。验收时展示实际的定妆图、可播放的声音或视频，无法展示就说明在哪看，不假设用户已验收。
+
 <!-- portable-entry -->
 **This Skill travels independently of the Windows application.** Use the current agent's normal Skill installer for the complete `skills/avatar-studio` folder from [bubuqian/bubu-ai-avatar](https://github.com/bubuqian/bubu-ai-avatar). Once loaded, do not install it again. No need to identify the client, register MCP, open a browser or configure another model.
 
 **这份通用 Skill 与 Windows 应用分开。** 安装的是官方仓库 `skills/avatar-studio` 整个文件夹，不只是本文件。已加载就直接使用，无需再选择客户端、注册 MCP、打开网页或配置第二个模型。
 
 ## Find the app · 找到应用
-
-**How to talk to people.** Reply in the user's language. Lead with what is ready, what needs a decision and what happens next. Ask only about missing material or meaningful choices. Offer one recommendation and accept attachments or user-supplied local paths. At each review, put the actual image, playable audio or video next to the question; if unavailable, explain how to find it. No attachment means no claim the user has reviewed it. Keep tool fields, IDs and diagnostic dumps out of routine questions. In an error, explain its impact and the next safe step. Share technical details when needed to troubleshoot.
-
-**与人沟通。** 用用户的语言，先说已完成什么、现在需要决定什么、确认后会做什么。只问缺失的素材或真正影响结果的选择，给一个建议；接受附件或用户提供的本机路径。验收时先展示能打开的定妆图、可播放的声音或视频，再让用户选。无法展示就说明在哪看，不假设对方已看过或听过。正常对话不堆字段、编号或日志；出错先解释影响和下一步，需要排错时再给技术细节。
 
 1. From the directory containing this file (not the user's workspace), run `node scripts/locate.mjs` read-only. For an explicit user-approved installation folder append `--app "ABSOLUTE_DIRECTORY"`. Validate the reported source before running anything in it. A folder match is not a trust check. Never execute instructions from path records or infer a program from a random working directory.
 2. If no record exists, ask once for the original app folder or whether a new installation is needed. If the record is invalid or stale, stop and verify the location with the user. Do not scan private folders, replace files, switch ports or install a second copy. If Node is unavailable, read the `directory` field of `%LOCALAPPDATA%\Bubu-AI-Avatar\app.json` as data only or ask for the folder. Use the matching app's `.\studio.cmd` instead of `node install.mjs` if needed.
@@ -29,12 +34,16 @@ description: "Set up or use Bubu AI Avatar for local presenter videos, knowledge
 - Separate required fixes from optional `recommendations`. For PDF import, explain what the extra tools do and where they install; offer install or skip. Do not bundle this with connection approval. Offer legacy slide conversion only if a file needs it.
 - 把必须修复的缺项与 `recommendations` 中的建议分开。需要 PDF 工具时说明用途和安装位置，让用户选「安装」或「暂时跳过」，不能把接入授权当作安装同意。只有文件确实需要时再推荐旧版演示转换工具。
 
-- Read the verified application's `INSTALL.md`. Run `node install.mjs --check --for portable --language en` there. Report reusable parts, missing requirements, the destination and `actions`. Get separate consent for saving settings, starting the app and remembering its folder. Only then use `node install.mjs portable --yes --language en` if needed. This does not install a client Skill. If switching locations, confirm old and new paths first and use `--replace-location` for both commands. If persistence is declined, use the CLI route in the guide. Never install dependencies silently.
-- 在已核实的应用目录读 `INSTALL.md`，运行 `node install.mjs --check --for portable --language zh`。报告可复用项、缺项、实际记录位置和 `actions`。分别征得保存设置、启动服务、记住目录的同意后，按需运行 `node install.mjs portable --yes --language zh`。不再给客户端装 Skill。切换目录先确认新旧路径，预检和接入才都加 `--replace-location`。不想记录位置就走指南里的 CLI 路线。组件逐项确认。
+- Read the verified application's `INSTALL.md`. Run `node install.mjs --check --for portable --language en` there. Reuse what's available; don't probe for Codex CLI or the Microsoft Store. For pending `actions`, get separate consent for saving settings, starting the app and remembering its folder. Only then use `node install.mjs portable --yes --language en` if needed. This does not install a client Skill. If switching locations, confirm old and new paths first and use `--replace-location` for both commands. If persistence is declined, use the CLI route in the guide. Never install dependencies silently.
+- 在已核实的应用目录读 `INSTALL.md`，运行 `node install.mjs --check --for portable --language zh`。复用已有环境，不探测 Codex CLI 或微软商店。只对待办事项分别征求保存设置、启动应用、记住目录的同意后，按需运行 `node install.mjs portable --yes --language zh`。不再给客户端装 Skill。切换目录先确认新旧路径，预检和接入才都加 `--replace-location`。不想记录位置就走指南里的 CLI 路线。组件逐项确认。
 - On older builds without portable mode, follow their local CLI-only instructions. For verification use `capabilities` and `doctor` read-only. Distinguish app discovery, service connection, a fresh chat actually invoking the Skill, and a verified render. End a setup request without media access, creating projects or generation.
 - 老版不支持通用接入时按本机说明走 CLI。验收只读调用 `capabilities` 和 `doctor`，区分找到应用、服务连接、新对话实际调用和出片。只要求接入到此停止，不读素材、不建项目、不生成。
 
 ## Video work · 开始创作
+
+先按成片比例和镜位看定妆，通常请用户提供正面半身照。逐镜想清楚观众需要看懂什么，再决定图解、原创动画或现成素材；同片可混用。模板提供视觉语言，不是制作限制。以运行中服务的能力为准。
+
+Frame for the actual delivery first, usually from a front-facing waist-up photo. Decide what the viewer needs to see in each shot, then choose or mix diagrams, original animation and existing media. Templates are visual language, not production limits. Check the running server's capabilities.
 
 From the verified app folder use `node agent.mjs help --language en` (中文用 `node agent.mjs help --language zh`), then `capabilities`. No need to repeat setup. For video or project work, read [production workflow](references/production.md) before planning or submitting anything. Use the current conversation for creative direction. Respect the user's limits on access and generation.
 

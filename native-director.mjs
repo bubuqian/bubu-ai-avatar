@@ -1,5 +1,6 @@
 // No model, provider discovery or filesystem access. Shared between CLI, MCP and the server.
 import {studioAnimationRole} from './dist/presentation-options.js';
+import {GRAPHIC_KINDS,graphicLabel,graphicRule} from './dist/graphic-options.js';
 export function artRole(draft,scene){
   if(!scene)return null;
   if(draft.presentation)return studioAnimationRole(draft,scene)||null;
@@ -27,7 +28,14 @@ export function creativeGuide(lang,type='explainer'){
     text:text('如果把这张纸对折，再对折，你觉得会有几层？','If we fold this sheet in half and then fold it again, how many layers will there be?'),
     directorBrief:text('两次折叠对应两次动作，先不揭晓层数。','Fold twice on cue. Do not reveal the count yet.')};
   return {type,...(deck?{mode:'studio'}:{}),author:'agent',requiresExtraLLM:false,
+    graphics:{requires:'graphics:1',kinds:GRAPHIC_KINDS.map(kind=>({kind,label:graphicLabel(kind,lang),...graphicRule(kind)})),
+      format:text('每段 graphic 可传 kind、title、summary、unit、items:[{label,value}]、animation:reveal 或 still。数字值用字符串，单位另填。进度为百分数，百分比饼图须合计100。org 的标题是上级，branch 用标题提问、条目分支、summary 可写汇合结论。复杂结构直接原创。',
+        'Use scene.graphic {kind,title,summary,unit,items:[{label,value}],animation:reveal|still}. Values are strings; keep the unit separate. Progress is a percentage. Percent pies sum to 100. org: title is parent. branch: title is decision, items are options, summary is optional shared outcome. Author richer structures directly.'),
+      example:{kind:'flow',title:text('处理顺序','Sequence'),items:[{label:text('提出假设','Hypothesize')},{label:text('验证','Test')},{label:text('修正','Refine')}]}},
     workflow:['create',...(deck?['apply']:[]),'voices','inspect','approve','next_step','scene_brief','submit_art','review_art','adopt_art','report','render','inspect'],
+    visualPaths:{perScene:true,original:['scene_brief','submit_art','review_art','adopt_art'],
+      diagram:['inspect','preview_graphic'],existingMedia:['inspect'],
+      note:text('上面的完整流程以原创镜头举例。可逐镜选择，所有路径都要检查实际效果。','The full workflow illustrates original art. Choose per shot and check the actual result for each path.')},
     planning:[
       text('用实际事件和变化解释原理。保留指定原稿；没有稿件就自行撰写，先核对事实。台词与设计分开。每段一个版式，建议 6–11 秒。',
         'Demonstrate a change. Keep any supplied script verbatim; otherwise write accurate narration. Separate dialogue from direction, one layout per 6–11 s beat.'),
@@ -35,10 +43,30 @@ export function creativeGuide(lang,type='explainer'){
         'Create presentation + studio, read the returned pages, then apply. Reorder, split or group 1–4 pages. Include a 4–110 character exact quote per page, preserving data and units. Design at least one graphic. Original images use a single page and no custom art.'):
         text('选择 host（人物）、overlay（人物叠层）或 board（全屏图解）。后两者提供 title 和 directorBrief。保持前后视觉一致，别在提问段泄题。',
           'Use host, overlay or board. Give each overlay/board a title and directorBrief. Use consistent visual motifs. Do not spoil a later answer.'),
-      text('试听并确认配音后，按 scene_brief 返回的时间和空间创作。submit_art 传 briefId 和 html 源码或 animationHtml 绝对路径。预演验收后才 adopt_art。内置图解足够时可直接 report。',
-        'After explicit voice review, follow scene_brief. Pass briefId and either html source or an absolute animationHtml path to submit_art. Review before adopt_art. Skip custom art and use report for built-in graphics.'),
+      text('先确定观众要看见什么，再决定使用结构化图解、原创动画或已有素材。主题是视觉参考，不是内容限制。导演描述不会自动成图，不要用标题代替演示。按旁白核对可见的数量、关系和变化，不匹配就修改或自创。',
+        'Start with what the viewer needs to see. Choose structured graphics, original artwork or existing media by fit. Themes are inspiration. A brief is not an animation. Verify visible counts, relationships and changes against narration, not just headings. Revise or author the visual when needed.'),
+      text('配音确认后可用 preview_graphic 看实际内置效果。原创按 scene_brief 的时间与空间创作，submit_art 传 briefId 和 html 源码或 animationHtml 本机绝对路径。review_art 后再 adopt_art。不要把用户选主题误解为只准套模板。',
+        'After voice approval preview_graphic rehearses a native shot. For original art follow scene_brief timing/space; submit_art takes briefId and html or a local animationHtml path. Review with review_art before adopt_art. A style selection does not restrict authorship.'),
       text('不要擅自确认权限、采用音轨、发送图像或消耗算力。每次写操作使用最新 rev。仅改后期须由 report 确认 postOnly 或已有结果。','Never infer approvals, share media or incur costs without authorization. Use the latest rev. For post-only edits require report to confirm postOnly or an existing result.')
     ],sceneExample:example,spec:artSpec(lang)};
+}
+
+// This describes actual visual inputs, not a verdict on their creative quality.
+export function visualReview(d,lang,indices=d.scenes.map((_,i)=>i)){
+  const zh=lang==='zh',rows=[];
+  for(const i of indices){
+    const s=d.scenes[i],role=artRole(d,s);
+    if(!role)continue;
+    const source=s.animationHtml?'html':s.broll?'media':s.graphic?'graphic':'text-card';
+    const row={scene:i+1,role,source};
+    if(source==='graphic')Object.assign(row,{kind:s.graphic.kind,labels:s.graphic.items?.map(v=>v.label)});
+    if(source==='text-card')row.notice=zh?'只会显示文字卡片，不会自动绘制关系或动作。':'Text card only. No relationship or action will be drawn automatically.';
+    if(!s.animationHtml&&!s.broll&&s.directorBrief)row.directionOnly=true;
+    rows.push(row);
+  }
+  if(!rows.length)return {};
+  return {visualReview:{rows,note:zh?'制作条件通过不等于画面符合分镜。核对实际内容、顺序和数量；可用 preview_graphic 预演内置图解，或按 scene_brief 原创。':
+    'Technical readiness does not verify the storyboard. Check content, order and counts. Rehearse graphics with preview_graphic or author artwork from scene_brief.'}};
 }
 
 // Advisory only. Never auto-approve, enqueue work, or request a model.
@@ -69,9 +97,9 @@ export async function nextDirection(ctx,p,state){
       {scene,previous:candidate.media.animationHtml,alternative:'report'});
     if(!s.animationHtml&&!s.broll&&!s.timelineTake)available.push(scene);
   }
-  if(available.length)return step('scene_brief','可任选片段自创动画，或保留内置图解并预检。',
-    'Choose any listed shot for original artwork, or keep built-in graphics and preflight.',
-    {scene:available[0],available,alternative:'report'});
+  if(available.length)return step(ctx.graphics?.()===1&&d.scenes[available[0]-1].graphic?'preview_graphic':'scene_brief','逐段对照分镜，确认画面真的讲清楚了。可原创、借鉴主题、预演或修改图解，再预检。',
+    'Verify each scene shows the intended idea. Author original art, borrow a motif, preview or adjust graphics, then preflight.',
+    {scene:available[0],available,afterVisualReview:'report',...visualReview(d,ctx.lang)});
   return step('report','检查制作条件和可复用素材，再决定是否生成。','Check readiness and reusable takes before any render.');
 }
 

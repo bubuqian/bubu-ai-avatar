@@ -121,6 +121,8 @@ try{
   await page.waitForSelector('.final-prompt');
   await click('#open-settings');
   assert.equal(await text('#settings-title'),'通用设置');
+  assert.equal(await value('#director-mode'),'rules');
+  assert.equal(requests(modelRoute).length,0,'opening settings on a new device must not probe a provider');
   await choose('#director-mode','codex');
   await choose(cliModel,'alpha');
   await expectOptions(cliEffort,['low','high']);

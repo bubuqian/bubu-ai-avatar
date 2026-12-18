@@ -44,26 +44,40 @@ function settingsBar(id,provider){
   return {row,sync};
 }
 
+// Mirror the media retained by the explainer's apply step. A still image on
+// a board, unlike a trimmed video, cannot carry over to a presenter overlay.
+export function keepsStoryboardMedia(previous,next){
+  if(!previous||!next||previous.text!==next.text?.trim()||previous.language!==next.language)return false;
+  return Boolean((next.kind==='board'||next.kind==='overlay'&&(previous.animation||previous.animationHtml))&&
+    (previous.broll||previous.animationHtml));
+}
+
 // Compare normalized proposals against the live timeline, not an older outline.
 // Only an unchanged line in the same position can keep its approved sound.
 export function confirmDirectorReplacement(data,proposed){
-  if(!data.explainer||!data.scenes.some(s=>s.audio||s.captionTrack||s.broll||s.animationHtml||
+  if(!data.explainer||!data.scenes.some(s=>s.graphic||s.audio||s.captionTrack||s.broll||s.animationHtml||
     s.avatar||s.timelineTake||s.voiceDrafts?.length))return true;
-  const narration=[],layout=[],linked=[];
+  const narration=[],layout=[],linked=[],replaced=[],fallback=[];
   data.scenes.forEach((s,i)=>{
     const next=proposed[i],changed=!next||s.text!==next.text||s.language!==next.language;
     const moved=next&&next.kind!==s.explainerKind;
     if(changed)narration.push(i+1);
     if(moved)layout.push(i+1);
+    if(JSON.stringify(s.graphic)!==JSON.stringify(next?.graphic)){
+      if(s.graphic)replaced.push(i+1);
+      if(next?.graphic&&keepsStoryboardMedia(s,next))fallback.push(i+1);
+    }
     if(changed&&(s.audio||s.captionTrack||s.voiceDrafts?.length||s.timelineTake||s.avatar||s.animationHtml||s.broll)||
       moved&&(s.avatar||s.animationHtml||s.broll||s.timelineTake))linked.push(i+1);
   });
-  if(!narration.length&&!layout.length&&proposed.length===data.scenes.length)return true;
+  if(!narration.length&&!layout.length&&!replaced.length&&!fallback.length&&proposed.length===data.scenes.length)return true;
   const details=[
     tr('应用 AI 分镜？','Apply the AI storyboard?'),
     tr('片段数：','Segments: ')+data.scenes.length+' → '+proposed.length,
     narration.length&&tr('台词、语言、顺序改变或移除：','Narration, language, order or removal: ')+narration.join(', '),
     layout.length&&tr('版式改变：','Layout changes: ')+layout.join(', '),
+    replaced.length&&tr('以下片段的原图解将被替换或移除：','Built-in graphics will be replaced or removed in segments: ')+replaced.join(', '),
+    fallback.length&&tr('以下片段仍播放已有素材，移除素材后才显示新图解：','Existing media will still play. Remove it to show the new graphic in segments: ')+fallback.join(', '),
     linked.length&&tr('受影响的现有素材：第 '+linked.join('、')+' 段。','Segments with affected assets: '+linked.join(', ')+'.'),
     tr('换词或换序会解除原音轨、字幕和画面的关联；改版式可能移除不兼容的画面。原文件不删除。取消保留当前制作区。',
       'Changing lines or order detaches linked audio, captions and visuals. Layout changes can remove incompatible visuals. Files are retained. Cancel to keep the current timeline.')
@@ -216,7 +230,7 @@ export function makeDirectorPreview({request,provider,getData,getProject,getInde
   summary.append(title,counter);
   const prompt=make('p','ad-current'),settings=settingsBar('preview',provider);
   const feedback=field('feedback','本段创作或修改要求（选填）','Direction or revisions for this segment (optional)',500,2);
-  const hint=make('p','quiet','本地预演使用已采用的配音和静态定妆照。默认发送制作文字和布局信息；批量从零绘制，跳过纯口播和未就绪片段。不调用 H3。','Local rehearsals use approved narration and a still portrait. Text and layout information go to the model by default. Batch mode draws from scratch, skipping presenter-only and unready segments. No H3 run.');
+  const hint=make('p','quiet','本地预演使用已采用的配音和静态定妆照，不调用 H3。默认向模型发送制作文字、图解和布局。批量创作保留已选的图解；要改为原创动画，可在该段单独预演。','Local rehearsals use approved narration and a still portrait, not H3. Text, graphic data and layout go to the model by default. Batch creation preserves selected diagrams. Rehearse a specific segment to try original animation instead.');
   const slideHint=make('p','quiet','仅改绘图解支持预演。创作时会发送本段台词、图解、引用文字、风格和布局。跳过原始幻灯片；采用后可在「画面素材」恢复原图解。不调用 H3。',
     'Rehearse redesigned graphics only. Creation sends narration, graphic, citations, style and layout. Original slides are skipped. Restore the graphic in Visuals at any time. No H3 run.');
   const sourceLabel=make('label','ad-source','本段动效起点','Starting point for this segment');
@@ -272,7 +286,7 @@ export function makeDirectorPreview({request,provider,getData,getProject,getInde
       prior.value==='preview'&&fresh(d,s)?directorAsset(candidates.get(s)?.media):'';
   }
   function todo(d){
-    return d.scenes.filter(s=>eligibility(d,s)&&!fresh(d,s));
+    return d.scenes.filter(s=>eligibility(d,s)&&!fresh(d,s)&&(d.presentation||!s.graphic));
   }
   function unapplied(d){
     return d.scenes.filter(s=>fresh(d,s)&&!candidates.get(s).applied);

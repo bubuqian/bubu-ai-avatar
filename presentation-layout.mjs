@@ -34,10 +34,13 @@ async function presenterFaces(dir,video,anchor,frames){
     const input=[...resolved,String(frames),JSON.stringify([.02,.21,.45,.70,.90,.98])];
     const result=JSON.parse((await exec(bin,input,{windowsHide:true,timeout:16000,maxBuffer:18000})).stdout.trim().split(/\r?\n/u).at(-1));
     const seen=result.samples.map(v=>v.face).filter(valid);
-    return {face:valid(result.anchor)?result.anchor:seen.length?[0,1,2].map(i=>median(seen.map(f=>f[i]))):defaultFace,
+    return {anchorDetected:valid(result.anchor),face:valid(result.anchor)?result.anchor:seen.length?[0,1,2].map(i=>median(seen.map(f=>f[i]))):defaultFace,
       samples:seen,confidence:seen.length>=3?'sampled':'fallback'};
   }catch{return {face:defaultFace,samples:[],confidence:'fallback'};}
 }
+
+// Use the production anchor detector at its 1024×768 inference scale.
+export function previewFace(dir,anchor){return presenterFaces(dir,anchor,anchor,1);}
 
 const QW=320,QH=180;
 export function paperRegions(rgb){

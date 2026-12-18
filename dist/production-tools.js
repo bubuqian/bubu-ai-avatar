@@ -122,6 +122,7 @@ const tips={
   audio:['音轨不可读','Audio unreadable'],duration:['音轨不在 2–14.8 秒内','Audio must be 2–14.8 s'],
   source:['核对复用视频的分辨率、帧率或时长','Check reused clip size, FPS or length'],slide:['幻灯片与素材不匹配','Slide mismatch'],
   visual:['缺少画面素材','Missing visual'],anchor:['需要可用且已验收的 4:3 定妆照','Approve a valid 4:3 portrait'],
+  graphicRuntime:['图解需要可用的本机浏览器和动效组件，请检查环境','Check the local browser and motion runtime required for charts'],
   center:['确认竖屏人物居中','Confirm portrait framing'],motion:['动作参考缺失','Missing motion clip'],space:['建议先腾出空间','Low disk space'],
   pose:['人物区域变化较大','Large central change'],background:['背景两侧变化较大','Background change'],
   cut:['图解切换，仅检查音频','Cutaway · audio only'],noVideo:['原片不可用，未比对画面','Video unavailable'],noAudio:['未测到音频','Audio unavailable'],

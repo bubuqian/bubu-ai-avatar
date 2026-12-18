@@ -201,6 +201,13 @@ body[data-phase=production] #manuscript-panel:has(#manuscript-production[hidden]
 .presentation-plan-item>img,.presentation-shot-source>img{
   background-color:var(--card);border-color:var(--line)
 }
+#anchor-zoom-control:not([hidden]){display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:.7rem 0}
+#anchor-zoom-control input{flex:1 1 9rem;max-width:20rem;accent-color:var(--accent);padding:0}
+#anchor-zoom-value{font-variant-numeric:tabular-nums;margin-inline-start:.45rem}
+.anchor-review>div{min-width:0;flex:1}
+#anchor-delivery{margin:.8rem 0}
+#anchor-delivery img:not([hidden]){display:block;width:auto;height:auto;max-width:100%;max-height:19rem;border-radius:.35rem;margin:.5rem 0}
+#anchor-delivery-note.warn{color:var(--bad)}
 .prompt-zh,.final-prompt,.anchor-current,.anchor-review,.anchor-inputs>div,
 .action-cue,.track-card,.presentation-review .explainer-segment,.presentation-plan-item{
   background:white;border-color:var(--line)
@@ -403,4 +410,47 @@ body[data-phase=production] #manuscript-panel:has(#manuscript-production[hidden]
   .ad-inputs label:nth-child(n){grid-column:auto;grid-row:auto}
   #director-topic{min-height:5rem}
   .ad-rehearsal>summary .quiet{margin-left:0;display:block}
+}
+
+/* Native graphic editor. Inputs are isolated from the saved storyboard until Apply. */
+.chart-tools{
+  display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;padding:.72rem .9rem;
+  border-radius:10px;background:var(--ux-mint);margin:.8rem 0;
+}
+.chart-tools>div{flex:1 1 14rem;min-width:0}
+.chart-tools strong,.chart-tools small{display:block}
+.chart-tools strong{font-size:.9rem;color:var(--accent)}
+.chart-tools small{font-size:.83rem;color:var(--sub)}
+.chart-tools .chart-open{color:var(--accent);border-color:#c1ded2}
+dialog.chart-dialog{
+  max-width:96vw;width:62rem;max-height:92dvh;padding:clamp(14px,2vw,24px);
+  background:var(--panel);color:var(--text);border-radius:18px;border:1px solid var(--line);
+  box-shadow:0 20px 64px #122e4830;overflow:auto;overscroll-behavior:contain;
+}
+.chart-dialog::backdrop{background:#10243577}
+.chart-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:1.1rem}
+.chart-inputs,.chart-list,.chart-monitor{display:grid;gap:.55rem;min-width:0;overflow-wrap:anywhere}
+.chart-type,.chart-item{display:grid;align-items:end;gap:.45rem;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+.chart-item{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto}
+.chart-dialog :is(input,select){font-size:.88rem}
+.chart-dialog .chart-delete{font-size:1.2rem;width:2rem;height:2.45rem;padding:0}
+.chart-hint,.chart-monitor small,.chart-monitor blockquote{color:var(--sub);font-size:.82rem;line-height:1.6}
+.chart-dialog .chart-row-tools{align-items:end;justify-content:space-between}
+.chart-row-tools label{max-width:12rem;flex:1}
+.chart-add{margin-left:auto}
+.chart-monitor{position:sticky;top:0;background:var(--card);border-radius:12px;padding:1rem}
+.chart-preview-label{font-size:.9rem;font-weight:650}
+.chart-monitor canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:8px}
+.chart-monitor input[type=range]{padding:0;margin:.1rem 0;cursor:pointer}
+.chart-monitor blockquote{border-inline-start:3px solid var(--line);padding-left:.6rem;margin:0;white-space:pre-wrap}
+.chart-monitor .chart-caution{color:var(--warm)}
+.chart-summary{display:grid;align-content:center;gap:.45rem;min-height:9rem;background:var(--panel);padding:1rem;border-radius:8px}
+.chart-dialog .error{font-size:.88rem;margin:.7rem 0 0}
+.chart-dialog .error:empty{display:none}
+.chart-footer{justify-content:flex-end;padding-top:.85rem;border-top:1px solid var(--line);margin-top:.8rem}
+.chart-footer .chart-clear{margin-right:auto}
+@media(max-width:740px){
+  .chart-workspace{grid-template-columns:minmax(0,1fr)}
+  .chart-monitor{position:static;padding:.75rem}
+  .chart-dialog .chart-item{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
 }

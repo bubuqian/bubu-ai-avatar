@@ -134,6 +134,7 @@ for(const language of ['zh','en']){
     assert(json.cli.commands.includes('guide'));assert(!json.mcp);
     assert.deepEqual(json.agent,{target:'cli',reason:'unknown'});
     assert.equal(json.mode,'check');assert.equal(json.gpuTest,'not-run');
+    assert.ok(!json.firstVideo);
     assert.equal(/\p{Script=Han}/u.test(json.note),language==='zh');
     assert.deepEqual(json.comfy,{selected:null,reachable:[],ambiguous:false});
     assert.deepEqual(calls,['help','doctor','-CheckOnly']);
@@ -143,6 +144,19 @@ for(const language of ['zh','en']){
     assert.deepEqual(pdf.missing,['pdftotext']);assert.equal(/\p{Script=Han}/u.test(pdf.message),language==='zh');
     assert(!json.actions.includes('pdf'));
     await unchanged();
+  });
+  test(language+' successful connection includes a simple manual and agent handoff',async t=>{
+    const {run}=await fixture(t);
+    const {json}=await run(0,'portable','--yes','--language',language);
+    const {manual,materials,prompt}=json.firstVideo;
+    assert.match(manual,/Start-Bubu-AI-Avatar\.bat/u);
+    assert.match(manual,language==='zh'?/项目库.*新建项目/u:/Projects.*New project/u);
+    assert.match(materials,/4–15/u);
+    assert.match(materials,language==='zh'?/正面半身照.*自拍视频或录音/u:/front-facing.*selfie video or audio clip/u);
+    assert.equal(prompt,language==='zh'?'用 Bubu AI Avatar 帮我做一条数字人视频。':'Use Bubu AI Avatar to help me make a presenter video.');
+    assert.doesNotMatch([manual,materials,prompt,json.note,json.next].join('\n'),/MCP|CLI|PowerShell|doctor|reg\.exe|Codex/u);
+    assert.equal(json.gpuTest,'not-run');
+    assert.equal(json.clientLoad,'not-tested');
   });
   test(language+' installation without --yes cannot write or start',async t=>{
     const {run,unchanged}=await fixture(t);

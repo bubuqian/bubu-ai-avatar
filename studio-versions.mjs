@@ -1,6 +1,7 @@
 import {copyFile,link,mkdir,readFile,readdir,rename,stat,unlink,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
 import {ff,probe,renderScene} from './render.mjs';
 import {studioStyle,studioText} from './dist/studio-design.js';
 import {PRESENTATION_COMPOSITION,PREVIOUS_PRESENTATION_COMPOSITION} from './dist/presentation-options.js';
@@ -17,7 +18,17 @@ const has=path=>stat(path).then(s=>s.isFile(),()=>false);
 async function write(path,value){
   const temp=path+'.'+randomBytes(8).toString('hex')+'.tmp';
   await writeFile(temp,JSON.stringify(value,null,2)+'\n',{flag:'wx'});
-  try{await rename(temp,path);}
+  // A concurrent Windows status reader may very briefly hold revision.json.
+  // Preserve atomic replacement and fail normally for persistent errors.
+  try{
+    for(let attempt=0;;attempt++){
+      try{await rename(temp,path);break;}
+      catch(e){
+        if(process.platform!=='win32'||!['EPERM','EBUSY'].includes(e.code)||attempt>=4)throw e;
+        await delay(25*(attempt+1));
+      }
+    }
+  }
   catch(e){await unlink(temp).catch(()=>{});throw e;}
 }
 const isReady=(job,pid)=>job?.projectId===pid&&!job.partial&&job.kind==='full'&&job.status==='done'&&job.presentationMode==='studio';

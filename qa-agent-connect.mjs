@@ -18,6 +18,15 @@ const responder=[
   "console.log(JSON.stringify({jsonrpc:'2.0',id:m.id,result}));}",
 ].join('\n');
 
+function assertFirstVideo(output,language){
+  assert.match(output,/Start-Bubu-AI-Avatar\.bat/u);
+  assert.match(output,language==='zh'?/项目库.*新建项目/u:/Projects.*New project/u);
+  assert.match(output,/4–15/u);
+  assert.match(output,language==='zh'?/正面半身照.*自拍视频或录音/u:/front-facing.*selfie video or audio clip/u);
+  assert.ok(output.includes(language==='zh'?'用 Bubu AI Avatar 帮我做一条数字人视频。':'Use Bubu AI Avatar to help me make a presenter video.'));
+  assert.doesNotMatch(output,/PowerShell:|on PATH|profile found|未检测到，可稍后安装客户端/u);
+}
+
 async function fixture(){
   const dir=await mkdtemp(join(tmpdir(),"studio 测试 $& it's-"));
   const profile=join(dir,'visitor');
@@ -49,10 +58,10 @@ for(const language of ['zh','en']){
     const record=join(profile,'Bubu-AI-Avatar','app.json');
     assert((await run(language,'7','')).includes(record));
     assert.deepEqual(await readdir(profile),[]);
-    await run(language,'7','yes');
+    assertFirstVideo(await run(language,'7','yes'),language);
     assert.equal(JSON.parse(await readFile(record,'utf8')).directory,dir);
     const before=(await stat(record,{bigint:true})).mtimeNs;
-    await run(language,'7');
+    assertFirstVideo(await run(language,'7'),language);
     assert.equal((await stat(record,{bigint:true})).mtimeNs,before);
     assert.deepEqual(await readdir(profile),['Bubu-AI-Avatar']);
     const locator=join(import.meta.dirname,'skills','avatar-studio','scripts','locate.mjs');
@@ -65,8 +74,9 @@ for(const language of ['zh','en']){
   test(language+' default, instructions, local probe and declined installation never write the profile',async()=>{
     const {run,profile}=await fixture();
     assert.match(await run(language,''),language==='en'?/Skipped/u:/已跳过/u);
-    assert.match(await run(language,'1'),/Start-Bubu-AI-Avatar\.bat/u);
+    assertFirstVideo(await run(language,'1'),language);
     const instructions=await run(language,'4');
+    assertFirstVideo(instructions,language);
     assert.doesNotMatch(instructions,/mcpServers/u);
     assert.match(instructions,/SKILL\.md/u);
     assert(instructions.includes(language==='zh'?'布布 AI 数字人':'Bubu AI Avatar'));
@@ -87,6 +97,7 @@ for(const language of ['zh','en']){
     const declined=await run(language,'');
     assert(!declined.includes('1–7'));assert.deepEqual(await readdir(profile),[]);
     const result=await run(language,'y');
+    assertFirstVideo(result,language);
     assert(!result.includes('1–7')&&!result.includes('MCP'));
     assert.deepEqual(await readdir(profile),['.'+target]);
     const unchanged=await run(language);
@@ -108,6 +119,7 @@ for(const language of ['zh','en']){
     assert.deepEqual(await readdir(dest),['SKILL.md']);
     assert((await readFile(join(dest,'SKILL.md'),'utf8')).includes(join(dir,'agent.mjs').replaceAll("'","''")));
     assert.match(body,language==='zh'?/不代表客户端已加载/u:/do not confirm the client has loaded/u);
+    assertFirstVideo(body,language);
     assert.deepEqual(currentAgent(env),{target:'cli',reason:'unknown'});
     assert.match(await run(language,'6'),language==='zh'?/无需重复安装/u:/already installed/u);
   });
@@ -246,7 +258,8 @@ if(process.platform==='win32'){
     const {dir,profile}=await fixture();
     const local=edition==='local';
     const files=(source,...names)=>Promise.all(names.map(name=>copyFile(join(source,name),join(dir,name))));
-    await files(app,'codex-runtime.mjs','motion-check.mjs','browser-lifecycle.mjs','edge-owner.mjs','connect-agent.mjs','agent-client.mjs','setup-pdf.mjs');
+    // No Codex runtime module, Store package or configured CLI required.
+    await files(app,'motion-check.mjs','browser-lifecycle.mjs','edge-owner.mjs','connect-agent.mjs','agent-client.mjs','setup-pdf.mjs');
     await files(local||packaged?app:join(app,'release',edition),'setup-windows.mjs',
       ...local?[]:['motion-runtime-paths.mjs','setup-language.mjs']);
     await files(local||packaged?app:join(app,'release','windows'),'model-manifest.json','COMFYUI-HANDOFF.md',
@@ -260,7 +273,7 @@ if(process.platform==='win32'){
       "import readline from 'node:readline/promises';",
       "import {syncBuiltinESMExports} from 'node:module';",
       "Object.defineProperty(process.stdin,'isTTY',{value:true});",
-      "readline.createInterface=()=>({question:async q=>q.includes('1–7')?'5':'',close:()=>{}});",
+      "readline.createInterface=()=>({question:async q=>q.includes('Connect-Agent.bat')&&process.env.INSTANCE==='current'?'y':q.includes('1–7')?'5':'',close:()=>{}});",
       "syncBuiltinESMExports();",
       "globalThis.fetch=async url=>{",
       "if(url!=='http://127.0.0.1:8193/api/agent/identity')throw Error('offline fixture');",
@@ -282,15 +295,29 @@ if(process.platform==='win32'){
     }
     const check=run('en','another-copy','-CheckOnly');
     assert.equal(check.status,0,check.stderr);
-    assert.equal(JSON.parse(check.stdout).gpuTest,'not-run');
+    const result=JSON.parse(check.stdout);
+    assert.equal(result.gpuTest,'not-run');
+    assert(!('codexExe' in result));
+    assert.doesNotMatch(check.stdout,/Codex CLI|reg\.exe/u);
     assert(!(await readdir(dir)).some(name=>['avatar-studio.local.json','avatar-node.path','local-data'].includes(name)));
     for(const language of ['zh','en']){
       const testRun=run(language,language==='zh'?'offline':'current');
       assert.equal(testRun.status,0,testRun.stderr);
-      if(!local)assert.match(testRun.stdout,language==='en'?/Tools found: 1/u:/工具数量：1/u);
+      if(local||language==='zh'){
+        assertFirstVideo(testRun.stdout,language);
+        assert.doesNotMatch(testRun.stdout,/Codex|MCP|CLI|1–7/u);
+      }else assert.match(testRun.stdout,/Tools found: 1/u);
       assert.equal((await readdir(dir)).includes('avatar-studio.local.json'),false);
       assert.deepEqual(await readdir(profile),[]);
     }
+    const pin=join(dir,'custom','intentionally-unavailable.exe');
+    const config=join(dir,'avatar-studio.local.json');
+    await writeFile(config,JSON.stringify({version:1,variables:{AVATAR_CODEX_BIN:pin}}));
+    const save=run('en','offline','-SaveDetected');
+    assert.equal(save.status,0,save.stderr);
+    assertFirstVideo(save.stdout,'en');
+    assert.equal(JSON.parse(await readFile(config,'utf8')).variables.AVATAR_CODEX_BIN,pin);
+    assert.doesNotMatch(save.stdout,/Codex CLI|intentionally-unavailable|reg\.exe|Microsoft Store/u);
   });
   }
 }

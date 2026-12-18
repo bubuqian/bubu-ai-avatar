@@ -15,7 +15,7 @@ from PIL import Image, ImageOps
 SIZE = (1536, 1152)
 MATTE_SIZE = 2048
 STAGES = {"green": (6, 191, 8), "plain": (235, 234, 230)}
-SHOT = {"wide": .60, "medium": .70, "close": .84}
+SHOT = {"half": .82, "wide": .60, "medium": .70, "close": .84}
 POSITION = {"left": .38, "center": .50, "right": .62}
 
 
@@ -105,7 +105,7 @@ def comfy_matte(rgb, comfy, weights, device):
         return model.encode_image(image)[0].float().cpu().numpy()
 
 
-def compose(foreground, background, stage, shot, position, desk=None, rig=None, qc_python=None):
+def compose(foreground, background, stage, shot, position, desk=None, rig=None, qc_python=None, delivery=None):
     w, h = SIZE
     alpha = foreground.getchannel("A")
     box = alpha.point(lambda x: 255 if x >= 128 else 0).getbbox()
@@ -124,12 +124,15 @@ def compose(foreground, background, stage, shot, position, desk=None, rig=None, 
         min(extent[2], r + guard), min(extent[3], b + guard),
     )
     fg = foreground.crop(crop)
-    if desk:
+    if desk or (delivery and shot == "half"):
         from desk_foreground import composite
-        base = ImageOps.fit(load_rgba(background), SIZE, method=Image.Resampling.LANCZOS)
+        base = (ImageOps.fit(load_rgba(background), SIZE, method=Image.Resampling.LANCZOS)
+                if background else Image.new("RGBA", SIZE, STAGES[stage] + (255,)))
         bounds = (l-crop[0], t-crop[1], r-crop[0], b-crop[1])
-        return composite(base, fg, bounds, desk, rig, shot, POSITION[position], foreground, crop[:2], qc_python)
-    scale = min(1., SHOT[shot] * h / bh, (w - 32) / fg.width, (h - 24) / fg.height)
+        return composite(base, fg, bounds, desk, rig, shot, POSITION[position], foreground, crop[:2],
+                         qc_python, delivery, bool(background))
+    zoom = delivery["zoom"] / 100 if delivery else 1
+    scale = min(1., SHOT[shot] * h / bh * zoom, (w - 32) / fg.width, (h - 24) / fg.height)
     size = (max(1, round(fg.width * scale)), max(1, round(fg.height * scale)))
     extent = fg.size
     fg = fg.resize(size, Image.Resampling.LANCZOS)
@@ -164,6 +167,7 @@ def main():
     p.add_argument("--background", type=Path)
     p.add_argument("--desk", choices=("desk", "reading", "creator"))
     p.add_argument("--rig")
+    p.add_argument("--delivery")
     p.add_argument("--qc-python")
     p.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
     args = p.parse_args()
@@ -189,7 +193,8 @@ def main():
     if args.desk and (not args.background or not args.rig):
         raise ValueError("缺少桌面背景配置 / Missing desk backdrop configuration")
     rig = json.loads(base64.b64decode(args.rig, validate=True)) if args.desk else None
-    result, stats = compose(src, args.background, args.stage, args.shot, args.position, args.desk, rig, args.qc_python)
+    delivery = json.loads(base64.b64decode(args.delivery, validate=True)) if args.delivery else None
+    result, stats = compose(src, args.background, args.stage, args.shot, args.position, args.desk, rig, args.qc_python, delivery)
     phase("save")
     for path, im in [(args.cutout, src), (args.output, result)]:
         with path.open("xb") as file:

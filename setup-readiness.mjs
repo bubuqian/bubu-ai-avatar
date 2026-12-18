@@ -32,9 +32,6 @@ export function setupReadiness(report){
     (!motion.cli||!motion.gsap)&&'HyperFrames / GSAP',
     !motion.browser&&'Edge / Chrome',!motion.found&&motion.browser&&motion.cli&&motion.gsap&&t('无法启动浏览器','Browser launch failed')],
     t('浏览器检查通过，请试渲染','Browser checked; render a sample'));
-  add('ai',t('智能编排','AI planning'),[],report.codexExe?
-    t('检测到 Codex CLI，请在设置中验证登录和模型','Codex CLI found; check login and model in Settings'):
-    t('请在设置中验证 Codex CLI 或兼容 API','Test Codex CLI or a compatible API in Settings'));
   add('voice',t('VoxCPM2 配音','VoxCPM2 voice'),[mediaIssue,python(voice),model(voice),offline],
     t('共享队列空闲时再试音','Preview when the shared queue is idle'));
   add('matte',t('BiRefNet HR 抠图','BiRefNet HR matting'),[probeIssue,python(matte),model(matte)],
@@ -84,4 +81,21 @@ export function setupReadiness(report){
 export function formatReadiness({title,labels,counts,rows,note,next}){
   const summary=Object.keys(counts).map(k=>labels[k]+' '+counts[k]).join(' / ');
   return [title+' · '+summary,...rows.map(r=>'['+labels[r.status]+'] '+r.label+': '+r.detail),note,next].join('\n');
+}
+
+// The console should explain the next step for a first presenter video. The
+// complete setup report still distinguishes each mode, tool and optional extra.
+export function presenterChecklist(report){
+  const en=report.language==='en', t=(zh,english)=>en?english:zh;
+  const {ffmpeg,comfy,voice,matte}=report;
+  const todo=[];
+  if(!ffmpeg.ready)todo.push(t('补齐视频合成工具','finish setting up media tools'));
+  if(!comfy.chosen)todo.push(t('启动并连接 ComfyUI','start and connect ComfyUI'));
+  else if(['video','tailVideo'].some(id=>comfy.graphs?.[id]?.status!=='api-verified'))
+    todo.push(t('核对 ComfyUI 的口播模型和工作流','check the presenter models and workflows in ComfyUI'));
+  const needsSetup=item=>item.status!=='python-runtime-verified'||!item.filesFound||item.integrity==='mismatch';
+  if(needsSetup(voice))todo.push(t('配置配音或使用自己的录音','set up voice synthesis or use your own recording'));
+  if(needsSetup(matte))todo.push(t('配置抠图或使用现成定妆照','set up portrait cutout or use a finished presenter photo'));
+  if(todo.length)return t('可先编辑项目。首次制作前还需：','You can edit projects now. Before making your first video: ')+todo.join(t('；','; '))+t('。','.');
+  return t('基础检查通过。建议先试做一小段。','Basic checks passed. Try a short clip first.');
 }

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 from matte import SIZE, compose, load_rgba
-from desk_foreground import _detector, _face
+from desk_foreground import _detector, _face, _source_framing, composite
 
 
 def synthetic():
@@ -35,6 +35,46 @@ def rim_portrait():
 
 
 class MatteTests(unittest.TestCase):
+    def test_framing_is_a_hint_based_on_visible_source(self):
+        bounds = (0, 0, 660, 1000)
+        for method in ("face", "silhouette"):
+            self.assertEqual(_source_framing(bounds, 670, 580, method), "head")
+            self.assertEqual(_source_framing(bounds, 450, 395, method), "bust")
+            self.assertEqual(_source_framing(bounds, 310, 240, method), "waist")
+            self.assertEqual(_source_framing(bounds, 380, 321, method), "unknown")
+        self.assertEqual(_source_framing(bounds, 200, 230, "bounds"), "unknown")
+
+    def test_half_handles_close_and_tiny_crops_without_fabricating_torso(self):
+        opts = dict(zoom=115, target="lecture", lectureRoom=.225, maxLectureRoom=.277,
+                    headWidth={"lecture": .162}, scaleTolerance=1.055)
+        rgb = (112, 128, 144)
+        for width, side, detected, framing in [(1, 1, [], "unknown"), (136, 156, [], "unknown"),
+                (740, 760, [(120, 125, 500, 500)], "head"), (245, 180, [], "unknown")]:
+            fg = Image.new("RGBA", (width, side), rgb+(255,))
+            for desk in (None, "creator", "desk", "reading"):
+                with self.subTest(width=width, desk=desk), patch("desk_foreground._detector", return_value=(detected, "test")):
+                    rig = dict(edge=.948 if desk == "desk" else .897, micGap=.53, micDrop=.36)
+                    img, stats = composite(Image.new("RGBA", SIZE), fg, (0, 0, width, side),
+                        desk, rig, "half", .5, delivery=opts, blend_edges=False)
+                    self.assertEqual(stats["sourceFraming"], framing)
+                    self.assertLessEqual(stats["scale"], 1)
+                    self.assertEqual(img.getpixel((768, SIZE[1]-1)), rgb)
+                    self.assertNotIn("micTip", stats)
+                    if desk:
+                        self.assertEqual(stats["propOmitted"], "microphone" if desk == "creator" else "desk")
+
+    def test_bust_preserves_a_safe_mic_when_the_face_is_located(self):
+        opts = dict(zoom=100, target="lecture", lectureRoom=.225, maxLectureRoom=.277,
+                    headWidth={"lecture": .162}, scaleTolerance=1.055)
+        fg = Image.new("RGBA", (700, 990), (40, 90, 130, 255))
+        with patch("desk_foreground._detector", return_value=([(160, 120, 380, 380)], "test")):
+            img, stats = composite(Image.new("RGBA", SIZE), fg, (0, 0, *fg.size),
+                "creator", dict(micGap=.53, micDrop=.36), "half", .5, delivery=opts, blend_edges=False)
+        self.assertEqual(stats["sourceFraming"], "bust")
+        self.assertLess(stats["micTip"][0], stats["mouthEstimate"][0]-100)
+        self.assertEqual(img.getpixel(tuple(stats["mouthEstimate"])), (40, 90, 130))
+        self.assertEqual(img.getpixel((768, SIZE[1]-1)), (40, 90, 130))
+
     def test_face_falls_back_to_configured_qc_if_local_cascade_unavailable(self):
         fg = synthetic()
         gray = fg.convert("L")

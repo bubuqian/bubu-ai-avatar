@@ -2,6 +2,7 @@
 // production. Never treat an audition, an estimate or an old job as approval.
 import {PROFILE,previewVideoPrompt} from './profile.mjs';
 import {sizeFor} from './render.mjs';
+import {aspectLabel} from './agent-aspect.mjs';
 import {PRESENTER_GESTURES} from './prompt-language.mjs';
 import {hasApprovedAudio} from './dist/audio-review.js';
 import {pictureChoice} from './dist/edit-state.js';
@@ -55,7 +56,7 @@ export function productionSummary(plan,lang,{rows,indices}={}){
         alignedSeconds:approved&&Number.isFinite(row?.seconds)?row.seconds:null,
         label:approved?tr('已采用','Approved'):tr('尚未采用','Not approved')}};
   });
-  return {source:rows?'preflight':'draft',output:{width,height,aspect,fps:PROFILE.fps,
+  return {source:rows?'preflight':'draft',output:{width,height,aspect,label:aspectLabel(aspect,lang),fps:PROFILE.fps,
       ...(format==='wide'?{wideCropTop:plan.wideCropTop??null,
         framing:plan.wideCropTop==null?tr('保留全高，侧边柔化延展','Full height with softened sides'):tr('满幅裁切','Full-bleed crop')}:{})},
     portrait:{asset:plan.anchor||null,approved:Boolean(plan.anchor&&plan.anchorApproved),method,

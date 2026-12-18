@@ -137,12 +137,15 @@ test('help and creator: bilingual, local, actionable, no accidental media access
       assert.equal(await page.$eval(method,el=>el.checkVisibility()),false);
       const visible=await page.$eval(root,el=>el.innerText);
       assert.match(visible,/通用 Skill|portable Skill/u);
-      assert.match(visible,/复制 Skill 不代表已加载或能出片|Copying a Skill does not verify loading or rendering/u);
+      assert.match(visible,/4–15/u);
+      assert.match(visible,/自拍视频或录音|selfie video or audio/u);
+      assert.match(visible,/Start-Bubu-AI-Avatar\.bat/u);
+      assert.match(visible,/新建项目|New project/u);
       assert.doesNotMatch(visible,/MCP|\.mjs|Claude|Codex/iu);
       const current=agentPrompt(flow==='install','portable',lang);
       assert.equal(await page.$eval(primary+' p',el=>el.textContent),current);
       const creation=await page.$eval(example+' p',el=>el.textContent);
-      assert.match(creation,/Bubu AI Avatar.*60.*(?:不要生成|Don’t render)/u);
+      assert.equal(creation,lang==='zh'?'用 Bubu AI Avatar 帮我做一条数字人视频。':'Use Bubu AI Avatar to help me make a presenter video.');
       assert.doesNotMatch(creation,/MCP|CLI|\.mjs|INSTALL\.md|--yes/iu);
       assert(await fit());assert.equal(await drift(),lang==='zh');
       await page.$eval('.help-body',el=>el.scrollTop=0);

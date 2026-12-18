@@ -21,7 +21,9 @@ export async function makeVideoReference(cwd,source,target,{mode,start,duration}
   const available=mediaDuration(mode==='voice'?a:v,raw.format);
   if(available&&((mode==='photo'?start>=available:start+duration>available+.03)))
     throw Error(`所选时间超过${mode==='voice'?'音轨':'视频'}长度（${available.toFixed(2)} 秒），请调整开始时间或长度。`);
-  const inputs=['-ss',second(start),'-i',source];
+  // Seeking even to zero can skip one AAC packet, turning a 4s clip into
+  // 3.979s and discarding the first consonant. Decode from the actual start.
+  const inputs=mode==='voice'&&start===0?['-i',source]:['-ss',second(start),'-i',source];
   if(mode==='voice'){
     await ff(cwd,[...inputs,'-t',second(duration),'-map',`0:${a.index}`,'-vn','-sn','-dn','-map_metadata','-1',
       '-ac','1','-ar','48000','-c:a','pcm_s16le',target]);

@@ -1,6 +1,6 @@
 # Bubu AI Avatar · Local AI avatar video generator
 
-[中文](README.md) · [Agent setup](INSTALL.md#english) · [Manual setup](FIRST-RUN.en.md#manual-setup) · [System requirements](SYSTEM-REQUIREMENTS.md#english) · [User guide](START.md#english) · [v1.0.0-rc.13](CHANGELOG.md)
+[中文](README.md) · [Agent setup](INSTALL.md#english) · [Manual setup](FIRST-RUN.en.md#manual-setup) · [System requirements](SYSTEM-REQUIREMENTS.md#english) · [User guide](START.md#english) · [v1.0.0-rc.15](CHANGELOG.md)
 
 Turn a script, slide deck or idea into a video with your face and voice. **Generate avatar footage on your Windows PC without paying for a cloud video API or video credits.**
 
@@ -18,19 +18,19 @@ The [Skill](skills/avatar-studio/SKILL.md) guides setup and calls the local app.
 
 **No local shell access?** Stop and follow [manual setup](FIRST-RUN.en.md#manual-setup). Reuse your existing folder. For a first install, get the [official Windows Share release](https://github.com/bubuqian/bubu-ai-avatar/releases), or the [main ZIP](https://github.com/bubuqian/bubu-ai-avatar/archive/refs/heads/main.zip) if no release is available. Viewing the page doesn’t download the app. Extract a verified ZIP to a new folder. Don’t use mirrors or create an empty install folder.
 
-### First video: send this to your agent after setup
+### Make your first video
 
-**Check the connection first.** Open a **new chat** in the same agent and ask: “Use the Bubu AI Avatar Skill for a read-only check. Report the loaded Skill path, app folder and connection status. Don’t start services or render anything.” Copying the Skill alone doesn’t prove the agent loaded it. If another copy is running, return to its folder instead of changing ports.
-
-**Then ask for a plan.** Install only the components your project needs, with approval for each. A connected agent doesn’t mean video generation has been tested.
+**With your agent.** Start a new chat in the same assistant and send just this:
 
 ```text
-Use Bubu AI Avatar to make a 60-second explainer: why does large popcorn at the movies
-look like a deal? Use fictional prices and Folio’s magazine collage style.
-Show me the script and storyboard first. Don't generate media yet.
+Use Bubu AI Avatar to help me make a presenter video.
 ```
 
-**Skill + CLI is enough.** Local agents can also read the [bundled instructions](skills/avatar-studio/SKILL.md) from the app folder and use the CLI directly. No second model or MCP registration is required.
+Your agent will ask about your topic, duration and aspect ratio. To use your own face and voice, have a clear front-facing upper-body photo and a **4–15 second** selfie video or audio recording of just you speaking (6–10 seconds is ideal). No need to extract the audio or write a script first. Point the agent to the local files when asked.
+
+**On your own.** Double-click `Start-Bubu-AI-Avatar.bat` in the app folder, then choose **Projects → New project**. Presenter videos support **16:9 widescreen, 4:3 landscape and 9:16 portrait**. To explore first, open **Guided sample**.
+
+External agents don't need Codex CLI or MCP registration. In-app AI is optional under Settings. Connecting does not verify rendering. Approve any missing components before installation.
 
 **Manual setup:** After extraction, run `Setup-Bubu-AI-Avatar.bat`. To remember this folder for a portable Skill, choose **7** in `Connect-Agent.bat`. To install a client-specific copy instead, use the corresponding fallback (WorkBuddy: **6**). To try the editor without models, run `Start-Bubu-AI-Avatar.bat` and open **Projects → Guided sample**.
 
@@ -41,6 +41,8 @@ Show me the script and storyboard first. Don't generate media yet.
 **Looking for a self-hosted HeyGen alternative?** Edit the sample script and scenes without any model downloads. Generating a presenter requires local ComfyUI, FastH3 and a compatible GPU. Optional AI services or agents may use the internet and charge separately. See the [noncommercial license](LICENSE) and the [separate terms and territory restrictions for models](LICENSE-AUDIT.md).
 
 ## What are you starting with?
+
+**Frame first, then choose how to explain.** Start with a front-facing waist-up photo. Preview the delivery crop and adjust size and position. In Explainers and Studio presentations, mix 22 styles, 14 diagram and card formats, original Agent animation and your own footage shot by shot. [Explore diagrams and styles](VISUAL-TEMPLATES.md#english)
 
 | Your material | Choose | What you can do |
 | --- | --- | --- |
@@ -115,13 +117,7 @@ Six examples from the [22 built-in themes](VISUAL-TEMPLATES.md#english). When cr
 
 **For creative work**, choose **Explainer video** or **Presentation explainer → AI creative director**. Your agent can study template code or create HTML animation timed to approved narration. The app previews, renders and composites it. [Setup and permissions](INSTALL.md#english) · [Popcorn animation source](examples/popcorn-overlay.html)
 
-**Example follow-up in the same chat**
-
-```text
-Continue the popcorn plan in Bubu AI Avatar. Show ¥12 and ¥20 tickets first.
-As the narrator mentions the medium size, slide in the ¥19 ticket and circle the ¥1 gap.
-Use the app's preview and compositing tools. Don't render until I approve the preview.
-```
+**Need a revision?** Name the scene and describe the change in the same chat. For caption or graphic edits, keep the approved presenter footage, preview and recompose.
 
 ## Will this use GPU memory when I’m done?
 

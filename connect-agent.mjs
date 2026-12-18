@@ -3,7 +3,7 @@ import {spawn,spawnSync} from 'node:child_process';
 import {statSync} from 'node:fs';
 import {lstat,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
-import {delimiter,dirname,isAbsolute,join,resolve} from 'node:path';
+import {dirname,isAbsolute,join,resolve} from 'node:path';
 import {createInterface} from 'node:readline/promises';
 import {fileURLToPath} from 'node:url';
 
@@ -28,11 +28,22 @@ function profilePath(id,env){
   const base=custom||(home&&join(home,'.'+id));
   return localPath(base)?resolve(base):null;
 }
-function clientInfo(id,env){
-  const profile=profilePath(id,env);
-  const found=(env.PATH||'').split(delimiter).map(p=>p.replace(/^"|"$/gu,'')).filter(localPath)
-    .some(dir=>['.exe','.cmd','.bat',''].some(suffix=>usable(join(dir,id+suffix))));
-  return {id,name:clientNames[id],found,profile,configured:!!profile&&usable(profile,true)};
+// Share the same brief hand-off across the setup wizard, connector and JSON installer.
+export function firstVideo(language='zh'){
+  const t=copy(language);
+  return {
+    manual:t('双击安装目录里的 Start-Bubu-AI-Avatar.bat，在「项目库」点「新建项目」。',
+      'Double-click Start-Bubu-AI-Avatar.bat in the app folder. In Projects, choose New project.'),
+    materials:t('要用自己的形象和声音，准备一张正面半身照和一段 4–15 秒的自拍视频或录音，只录你本人清晰说话。',
+      'For your own likeness and voice, prepare a front-facing, waist-up photo and a 4–15 second selfie video or audio clip with only your clear speech.'),
+    prompt:t('用 Bubu AI Avatar 帮我做一条数字人视频。','Use Bubu AI Avatar to help me make a presenter video.')
+  };
+}
+export function showFirstVideo(language,log=console.log){
+  const t=copy(language),{manual,materials,prompt}=firstVideo(language);
+  log(manual);
+  log(t('已接入助手？在新对话中说：“','Using a connected agent? In a new chat, say: “')+prompt+'”');
+  log(materials);
 }
 function launchInfo(dir){
   const file=join(dir,'agent.mjs');
@@ -162,7 +173,7 @@ async function skillPlan({target,dir,env}){
     }
     if(!await regularParents(path))return invalid;
     const dest=await fileState(path);
-    if(!dest)return {path,status:'missing',files,cli};
+    if(!dest)return {path,status:'missing',files};
     if(dest.isSymbolicLink()||!dest.isDirectory())return invalid;
     const conflict={path,status:'conflict'};
     if(target!=='workbuddy'){
@@ -188,7 +199,7 @@ export async function inspectSkill({target,dir=root,env=process.env}){
 }
 
 async function installSkill({target,env,dir,t,ask,log}){
-  const {path:dest,status,files,cli}=await skillPlan({target,dir,env});
+  const {path:dest,status,files}=await skillPlan({target,dir,env});
   if(!dest)return void log(t('配置目录必须是本机绝对路径。未安装。','The profile must use an absolute local path. Nothing installed.'));
   if(status==='invalid')return void log(t('未安装。请检查程序包、路径权限和目录类型，不支持链接目录或文件。',
     'Not installed. Check the package, permissions and directory types. Linked folders or files are not supported.'));
@@ -198,7 +209,6 @@ async function installSkill({target,env,dir,t,ask,log}){
     log(t('目标已存在，未覆盖。如要更换，请先自行备份并移走该目录。','Destination already exists and was not overwritten. Back up and move it first to replace it.'));
     return;
   }
-  log('PowerShell: '+cli+' help');
   log(t('仅为当前用户写入本项目的 Skill。不会修改客户端配置、登录账户或提交任务。',
     'Write this project’s Skill for the current user only. No client configuration changes, sign-in, or jobs.'));
   const answer=await ask(t('确认安装？[是/y，默认否] ','Install? [y/N] '));
@@ -232,27 +242,30 @@ export async function connectAgent({language='zh',rl,log=console.log,dir=root,en
     log(t('可选接入方式（回车跳过，稍后可双击 Connect-Agent.bat）：',
       'Optional connections. Press Enter to skip or reopen Connect-Agent.bat later.'));
     log(t('  1  使用网页版（查看启动方法）','  1  Web interface (show launch instructions)'));
-    for(const [i,id] of ['codex','claude'].entries()){
-      const client=clientInfo(id,env);
-      const status=client.found?t('找到命令','on PATH'):client.configured?t('有配置目录','profile found'):t('未检测到，可稍后安装客户端','not detected; client can be installed later');
-      log('  '+(i+2)+'  '+client.name+' Skill + CLI · '+status);
-    }
+    // Only examine a client folder after the user actually chooses it.
+    log('  2  Codex Skill + CLI');
+    log('  3  Claude Code Skill + CLI');
     log(t('  4  其他 Agent · 随包 Skill + CLI，不修改客户端','  4  Other agent · bundled Skill + CLI, no client changes'));
     log(t('  5  高级选项 · MCP 自检和配置示例','  5  Advanced · MCP test and example configuration'));
     log('  6  WorkBuddy Skill + CLI');
     log(t('  7  通用 Skill · 仅记住应用目录（推荐已导入 Skill 的用户）','  7  Portable Skill · remember app folder only (recommended after import)'));
     pick=(await ask(t('选择 [1–7 / 回车跳过]：','Choose [1–7 / Enter to skip]: '))).trim();
   }
-  if(pick==='1')return log(t('双击 Start-Bubu-AI-Avatar.bat。点击左上角作者签名，可查看介绍和本地教程（如已提供）。',
-    'Double-click Start-Bubu-AI-Avatar.bat. Click the signature at top left for credits and the local tutorial, if available.'));
-  if(!/^[2-7]$/u.test(pick))return log(t('已跳过。','Skipped.'));
+  if(pick==='1')return showFirstVideo(language,log);
+  if(!/^[2-7]$/u.test(pick)){
+    log(t('已跳过助手接入。','Skipped agent connection.'));
+    return showFirstVideo(language,log);
+  }
   if(pick==='7'){
     const {inspectLocation,rememberLocation}=await import('./app-location.mjs');
     const expected=await inspectLocation(dir,env);
     if(expected.status==='invalid')return log(t('目录记录无法验证，未更改。','Location record cannot be verified. Nothing changed.'));
     log(t('本机应用目录：','App folder: ')+dir);
     log(t('当前用户的路径记录：','User location record: ')+expected.path);
-    if(expected.status==='unchanged')return log(t('已经记住该目录，无需更改。','Already remembered. Nothing to change.'));
+    if(expected.status==='unchanged'){
+      log(t('已经记住该目录，无需更改。','Already remembered. Nothing to change.'));
+      return showFirstVideo(language,log);
+    }
     const replace=expected.status!=='missing';
     if(replace)log(t('原目录：','Previous folder: ')+expected.directory);
     log(t('只保存应用目录，不安装 Skill、不启动服务。','Remember the folder only. No Skill installation or service start.'));
@@ -260,7 +273,8 @@ export async function connectAgent({language='zh',rl,log=console.log,dir=root,en
     if(!/^(是|yes|y)$/iu.test((await ask(question+' [y/N] ')).trim()))return log(t('已跳过。','Skipped.'));
     const result=await rememberLocation({dir,env,expected,approved:true,replace,language});
     if(result.backup)log(t('原记录备份：','Previous record backed up at: ')+result.backup);
-    return log(t('已记住应用目录。请在新对话中验证 Skill。','Folder remembered. Verify the Skill in a new chat.'));
+    log(t('已记住应用目录。','App folder remembered.'));
+    return showFirstVideo(language,log);
   }
   if(pick==='5'){
     const result=await checkMcp(dir);
@@ -275,22 +289,20 @@ export async function connectAgent({language='zh',rl,log=console.log,dir=root,en
   const result=checkCli(dir);
   if(!result.ok)return log(t('CLI 自检失败，请核对程序包和 Node.js。未安装 Skill。','CLI check failed. Check the package and Node.js. No Skill installed.')+' ['+result.error+']');
   if(pick==='4'){
-    log(t('把这条消息发给能执行本机命令的 Agent：','Send this to an agent that can run local commands:'));
+    const {manual,materials,prompt}=firstVideo(language);
+    log(manual);
+    log(t('也可把这条消息发给能操作本机的助手：','Or tell an agent with local access:'));
     const guide=join(dir,'skills',packageName,'SKILL.md');
-    log(t('请读 '+guide+'，用 Bubu AI Avatar 帮我规划一条数字人视频，先不生成。',
-      'Read '+guide+' and use Bubu AI Avatar to plan a presenter video. Do not render yet.'));
-    log(t('本机 PowerShell 示例：','Local PowerShell example:'));
-    return log(command(dir)+' help');
+    log(t('请先读「'+guide+'」。','First read “'+guide+'”. ')+prompt);
+    return log(materials);
   }
   const target={'2':'codex','3':'claude','6':'workbuddy'}[pick];
   const installed=await installSkill({target,env,dir,t,ask,log});
   if(!installed)return;
   if(installed==='unchanged')log(t('已安装相同的 Skill，无需重复安装。','The same Skill is already installed.'));
   else log(t('已写入 Skill。移动安装目录后需要重新连接。','Skill written. Reconnect if you move the installation folder.'));
-  log(t('文件存在不代表客户端已加载。请重新打开客户端或新建对话，确认它能读取这份 Skill。',
-    'Files on disk do not confirm the client has loaded the Skill. Reopen the client or start a new chat and verify it can read this Skill.'));
-  log(t('试试说：“用 Bubu AI Avatar 帮我做一条数字人视频，先给我看分镜。”',
-    'Try: “Use Bubu AI Avatar to make a presenter video. Show me the storyboard first.”'));
+  log(t('安装完成不代表客户端已加载。如未识别，请重新打开助手。','Installed files do not confirm the client has loaded the Skill. If needed, reopen your agent.'));
+  showFirstVideo(language,log);
 }
 
 async function main(){

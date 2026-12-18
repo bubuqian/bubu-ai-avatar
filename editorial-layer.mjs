@@ -21,6 +21,8 @@ function beatOf(label,cues,speech,duration){
   return idx<0?null:duration*idx/speech.length;
 }
 
+export {chartBeats} from './dist/chart-art.js';
+
 export function calloutModel(scene,layout,seconds){
   const slots=graphicSlots(layout).map(({x,y,w,h,side})=>({x,y,w,h,side}));
   if(!slots.length)return null;

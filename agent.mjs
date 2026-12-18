@@ -1,14 +1,17 @@
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
-import {projectTheme,THEME_SCOPES,toolsFor,validate} from './agent-contract.mjs';
+import {projectTheme,THEME_SCOPES,toolsFor,validate,publicDirectorScene} from './agent-contract.mjs';
 import {client} from './agent-client.mjs';
+import {mediaInfo} from './agent-media-info.mjs';
 import {pipeline} from './agent-pipeline.mjs';
-import {recommend,RELEASE_VERSION} from './dist/guide.js';
+import {RELEASE_VERSION} from './dist/guide.js';
+import {recommendFormat,ASPECTS} from './agent-aspect.mjs';
 import {BACKDROPS} from './dist/backdrops.js';
 import {PRESENTATION_MODES,VISUAL_TEMPLATES} from './dist/presentation-options.js';
 import {templateDirection,templateLibrary} from './template-library.mjs';
 import {directPlan} from './director-plan.mjs';
+import {portraitRoute} from './agent-portrait-route.mjs';
 import {creativeGuide,capabilities} from './native-director.mjs';
 
 function help(ui){
@@ -19,16 +22,18 @@ function help(ui){
 }
 function portraitGuide(ui){
  const zh=ui==='zh';
- return {command:'portrait',backgrounds:'backdrops',method:'cutout',requiresH3Image:false,
+ return {command:'portrait',backgrounds:'backdrops',method:'cutout',requiresH3Image:false,ifBodyMissing:'portrait_route',
    policy:zh?[
+     '原照短边至少 600 像素，不限比例；4:3、短边至少 768 像素是已完成定妆照的要求。经授权用 media_info 实测，仅代表技术条件；请人工检查下颌、肩线和发丝，不保证已经消除所有白边。',
      '先复用适合本次构图且已验收的定妆照。制作新定妆照首选原照本地抠图合成。只换背景，不重绘人像。',
-     '先检查原照是否覆盖目标构图。只有头像而需要上半身时，先请用户换照片，或经同意改用原片能支持的近景；抠图无法补身体。',
+     '胸像与头像可直接用近景。确需补身体且没有更合适原照时，先用 portrait_route 核实当前助手的原图编辑能力；本机 H3 Image 是最后的可选方案。',
      'desk、reading、creator 需要 capabilities.backdrops.deskRig:1。优先用露出双肩和上身的坐姿半身照。desk 和 reading（deskForeground:true）有桌沿前景，请检查电脑或书桌是否挡住重要手势。',
      '个人 Vlog 可选 creator（autoMic:true）。没有前景桌沿，合成定妆照时按估计嘴位放置独立悬臂麦克风。检查麦克风是否靠近嘴边且不遮脸；视频中不逐帧跟踪。',
      '选景只传 backdropId，不传目录标记；自备场景改传 background 本机图片路径。需要新场景时，优先只生成无人空景再合成。未单独获准，不得向云端发送素材。',
      '重绘可能改变长相，仅在必须换装、改姿势或原照无法满足构图时才建议。先告知风险并征得同意，再用原照一次生成，不要反复重绘。portrait 本身仅抠图合成。',
      '先确认肖像和素材授权，再传 consent:true。用 inspect 展示草稿，用户验收后才能把 anchorAsset 和 stage 传给 create。如有 portraitDraft，原样传回以接续同一项目。'
    ]:[
+     'Source photo: any aspect ratio, shortest edge at least 600 px. The 4:3 and 768 px minimum apply to the finished portrait only. With consent use media_info to check dimensions. Review hair, jaw and shoulders; edge blending cannot guarantee a clean outline.',
      'Reuse a suitable approved portrait. For a new one prefer a local cutout of the original. Never redraw the person just to change a background.',
      'Check the framing first. If only a head is visible but a torso is needed, ask for a better photo or agree on a supported tighter crop. Cutout cannot invent missing anatomy.',
      'The desk, reading and creator setups require capabilities.backdrops.deskRig:1. Use a seated waist-up photo showing both shoulders. With desk or reading (deskForeground:true), check that the laptop or desk edge does not hide important gestures.',
@@ -40,8 +45,8 @@ function portraitGuide(ui){
 }
 function themeGuide(ui){
  return {themeScopes:THEME_SCOPES,presentationModes:Object.keys(PRESENTATION_MODES),themeUsage:ui==='zh'?
-   '知识讲解和所有演示版式都支持主题。themeScope:show 在后期统一图解、头像环、课件边框、分屏背景、字幕和转场，不重绘原页或人物。graphics 仅用于图解。先查看 capabilities：themePackaging:1 时新项目默认 show，旧服务仅支持 graphics。栏目沿用已保存的选择。':
-   'For explainers and all presentation modes, themeScope:show styles graphics, PIP rings, slide frames, split backgrounds, captions and transitions in post without redrawing slides or presenters. Use graphics for graphics only. Check capabilities: themePackaging:1 defaults new projects to show; legacy servers only support graphics. Series use saved choices.'};
+   '知识讲解和所有演示版式都支持主题。themeScope:show 按实际版式在后期应用样式，不重绘原页或人物。头像环仅限画中画；分屏背景、课件边框、字幕和转场也取决于版式与设置。不要承诺本片未启用的效果。graphics 仅用于图解。先查看 capabilities：themePackaging:1 时新项目默认 show，旧服务仅支持 graphics。栏目沿用已保存的选择。':
+   'For explainers and all presentation modes, themeScope:show applies styling in post without redrawing slides or presenters. Rings are for picture-in-picture only. Slide frames, split backgrounds, captions and transitions depend on the layout and settings. Only describe effects used in this project. Use graphics for graphics only. Check capabilities: themePackaging:1 defaults new projects to show; legacy servers only support graphics. Series use saved choices.'};
 }
 function styleGuide(type,input,ui){
  const theme=projectTheme(type,input,ui),id=theme.graphicStyle;
@@ -52,6 +57,7 @@ async function execute(cmd,input){
  const lang=input?.ui||input?.language||'en';
  if(cmd==='help')return help(lang);
  validate(cmd,input);
+ if(cmd==='media_info')return mediaInfo(input,lang);
  if(cmd==='backdrops')return {backdrops:BACKDROPS.map(b=>({id:b.id,name:b[lang],hint:b[lang+'Hint'],
    deskForeground:Number.isFinite(b.deskY)&&b.deskY>0&&b.deskY<1,autoMic:b.mic===true})),
    portrait:portraitGuide(lang)};
@@ -65,7 +71,7 @@ async function execute(cmd,input){
    return {...guide,...styleGuide(guide.type,input,lang)};
  }
  if(cmd==='guide'){
-   const choice=recommend({...input,language:lang});
+   const choice=recommendFormat({...input,language:lang});
    if(choice.missing.includes('presenter'))choice.portrait=portraitGuide(lang);
    Object.assign(choice,styleGuide(choice.type,input,lang));
    if(choice.graphicStyle&&choice.createDefaults){
@@ -80,13 +86,19 @@ async function execute(cmd,input){
  }
  if(cmd==='direct'){
    const plan=await directPlan({...input,provider:'codex'});
-   return {...plan,scenes:plan.scenes.map(({language,estimateSeconds,...s})=>s),next:'create'};
+   return {...plan,scenes:plan.scenes.map(publicDirectorScene),next:'create'};
  }
  const ctx=client(lang);
+ if(cmd==='portrait_route'&&(!input.needsBody||!['unavailable','local-only'].includes(input.editor)))
+   return portraitRoute(input,{lang});
  if(cmd==='start')return ctx.start();
  const running=await ctx.identity();
+ if(cmd==='portrait_route')return portraitRoute(input,running?ctx:{lang});
  if(cmd==='capabilities')return {...capabilities(lang,running,ctx.nativeVersion()),
    talkFormats:ctx.talkFormats(),portraitDraft:ctx.portraitDraft(),
+   graphics:ctx.graphics(),portraitFraming:ctx.portraitFraming(),bodyExtension:ctx.bodyExtension(),
+   mediaInfo:{command:'media_info',offline:true,voiceVideo:true},
+   orientationRatios:ASPECTS,
    backdrops:{command:'backdrops',offline:true,count:BACKDROPS.length,serverReady:running&&ctx.backdrops()===1,deskRig:ctx.deskRig(),
      next:!running?'start':ctx.backdrops()?'backdrops':'restart-when-idle'},
    visualTemplates:ctx.visualTemplates(),themePackaging:ctx.themePackaging(),templates:{command:'templates',offline:true,count:VISUAL_TEMPLATES.length,
@@ -123,6 +135,9 @@ async function execute(cmd,input){
    }
  };
  local(result);
+ if(/^\/media\/j-[0-9a-f]{16}\/framing-preview\.png$/u.test(result.framingPreview)){
+   const view={output:result.framingPreview};local(view);result.framingPreviewFile=view.file;
+ }
  if(/^preview-[a-f0-9]{24}\.jpg$/u.test(result.sheet))result.sheetFile=join(ctx.root,'animation-previews',result.sheet);
  for(const t of result.tracks||[])local(t);
  return result;

@@ -6,6 +6,8 @@
 
 第一次用？推荐先让能访问本机的 Agent 阅读 [INSTALL.md](INSTALL.md)，检查环境后按需配置。不用助手时，参考[手动安装](FIRST-RUN.md)。
 
+**接入后**，对助手说「用 Bubu AI Avatar 帮我做一条数字人视频。」它会依次询问主题、时长和画幅。第一次用自己的形象和声音时，准备清晰正面半身照，以及 4–15 秒本人单独讲话的自拍视频或录音。自己操作可双击 `Start-Bubu-AI-Avatar.bat`，选择「项目库 → 新建项目」。
+
 **想先看效果？** 新建「演示讲解」时，在「视觉主题」下切换「风格样片」和「PPT 包装」，就能比较 [22 套内置模板](VISUAL-TEMPLATES.md)，不必先生成数字人。选「整片主题」统一版式与字幕，或只换图解。做知识讲解或演示的智能自由编排时，还能请自己的 Agent 参考示例源码，为这一段另做动效。
 
 1. 完成基本配置后，双击 Start-Bubu-AI-Avatar.bat。在项目库选「3 步试做」。点击不同片段，观察提问、比较、揭晓的安排；关闭不会写入草稿。
@@ -72,6 +74,8 @@ These screenshots use an offline sample. Editing does not require ComfyUI and is
 **Preview a look first.** Start a presentation and switch between the animated sample and the slide layout to compare [22 built-in templates](VISUAL-TEMPLATES.md#english) without generating a presenter. Theme the whole video or change just the graphics. In explainers and freely directed presentations, your agent can also study the examples and design original motion for a scene.
 
 [Agent setup](INSTALL.md#english) · [Requirements](SYSTEM-REQUIREMENTS.md#english) · [First clip](README.en.md)
+
+**Once connected**, say “Use Bubu AI Avatar to help me make a presenter video.” Your agent will ask about the topic, duration and aspect ratio. For your own likeness, prepare a clear front-facing upper-body photo and a 4–15 second selfie video or audio recording of just you speaking. To work manually, double-click `Start-Bubu-AI-Avatar.bat` and choose **Projects → New project**.
 
 **Compatibility:** Windows x64 and standalone Node.js 22.19+ for editing and Agent use. FFmpeg for assembly; local browser and motion tools for animated HTML. Configure ComfyUI and FastH3 for video. First/last frames reuse your portrait. API checks do not guarantee inference. One-click restart requires the new launcher, an idle queue and no active transfers. Local single-user access only. Next checks: clean Windows hardware, different VRAM tiers and long-running series. No ARM release or automated cross-device migration promised.
 

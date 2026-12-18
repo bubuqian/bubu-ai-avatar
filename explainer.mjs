@@ -1,6 +1,7 @@
 import {MANUSCRIPT_PROFILE} from './profile.mjs';
 import {estimateSeconds,manuscriptInput,ruleManuscript} from './manuscript.mjs';
 import {EXPLAINER_VERSION} from './dist/explainer-options.js';
+import {normalizeGraphic} from './dist/graphic-options.js';
 
 export {EXPLAINER_VERSION};
 export const EXPLAINER_LIMITS=Object.freeze({resources:6000,title:48,body:130,source:240});
@@ -51,11 +52,13 @@ export function validateExplainerStoryboard(raw,{planning=false}={}){
     // Keep automatic planning conservative, but don't reject a user's script
     // before they can hear or supply their own recording.
     if(!spoken(text)||planning&&estimateSeconds(text)>limits.estimatedMaxSeconds)throw Error(name+'：请填写台词，过长时按自然停顿拆分');
-    const title=boundedText(scene.title,EXPLAINER_LIMITS.title,`${name}画面标题`,{singleLine:true});
+    const title=boundedText(scene.title||scene.graphic?.title,EXPLAINER_LIMITS.title,`${name}画面标题`,{singleLine:true});
     const body=boundedText(scene.body,EXPLAINER_LIMITS.body,`${name}画面说明`,{singleLine:true});
     const source=boundedText(scene.source,EXPLAINER_LIMITS.source,`${name}依据`,{singleLine:true,allowAngle:true});
     if(scene.kind!=='host'&&!spoken(title))throw Error(`${name}：叠层和全屏图解需要画面标题`);
-    return {text,language:scene.language,kind:scene.kind,title,body,source,estimateSeconds:seconds(text)};
+    if(scene.kind==='host'&&scene.graphic!=null)throw Error(name+'：图解请用人物叠层或全屏图解。 / Choose overlay or board for graphics.');
+    const graphic=scene.graphic==null?null:normalizeGraphic({...scene.graphic,title},scene.language);
+    return {text,language:scene.language,kind:scene.kind,title,body,source,estimateSeconds:seconds(text),...(graphic?{graphic}:{})};
   });
   if(scenes.reduce((n,s)=>n+s.text.length,0)>limits.maxChars)throw Error(`分镜台词总计不能超过 ${limits.maxChars} 字`);
   return {version:EXPLAINER_VERSION,scenes};

@@ -1,7 +1,8 @@
-import {PRESENTATION_MODES,PRESENTATION_LAYOUTS,GRAPHICS,CORNERS,P_LIMIT,HORIZONTAL_SPLIT_MODE,PRESENTER_SIDES,presenterSideFor,graphicValue} from './presentation-options.js';
+import {PRESENTATION_MODES,PRESENTATION_LAYOUTS,CORNERS,P_LIMIT,HORIZONTAL_SPLIT_MODE,PRESENTER_SIDES,presenterSideFor,graphicValue} from './presentation-options.js';
+import {graphicLabel} from './graphic-options.js';
 import {STACK_V2_CAPTION_HEIGHT} from './output-options.js';
 import {trackRequest} from './studio-shell.js';
-import {t,setText,uiCopy,uiOption,bindAttr,apiError,copyBoundText} from './ui-language.js';
+import {t,setText,uiCopy,uiOption,bindAttr,apiError,copyBoundText,uiLanguage} from './ui-language.js';
 import {makeSceneTimeline} from './scene-timeline.js';
 import {directorRequest} from './ai-settings.js';
 
@@ -188,18 +189,18 @@ export function makePresentationUI({request,getProject,getData,save,provider,onA
       const avatar=getData().anchorApproved&&getData().anchor;if(avatar)view.append(image(avatar,()=>(t("deck.previewFull"))));
       const beats=node('ol');for(const item of scene.graphic.items||[])beats.append(node('li',[item.label,graphicValue(item,scene.graphic.unit)].filter(Boolean).join(' ')));
       if(!beats.children.length)beats.append(node('li',scene.graphic.title));
-      view.append(beats,node('small',()=>(t("deck.studioOverlays"))));return view;
+      view.append(beats,node('small',()=>graphicLabel(scene.graphic.kind,uiLanguage())+' · '+t('deck.studioOverlays')));return view;
     }
     if(scene.broll)return image(scene.broll,()=>t('deck.sourcePage',{number:scene.pages?.join(', ')}));
     const g=scene.graphic;if(!g)return node('span',()=>(t("deck.noGraphics")));
     const visual=node('div');visual.className='presentation-graphic';
-    visual.append(node('small',()=>uiCopy(GRAPHICS[g.kind])+(g.animation==='reveal'?' · '+t('deck.progressive'):'')),node('strong',g.title));
+    visual.append(node('small',()=>graphicLabel(g.kind,uiLanguage())+(g.animation==='reveal'?' · '+t('deck.progressive'):'')),node('strong',g.title));
     const values=node('div');values.className='presentation-graphic-items';
     for(const item of g.items){
       const row=node('div');
       row.append(node('span',item.label),node('b',graphicValue(item,g.unit)));
-      if(g.kind==='bars'){
-        const meter=document.createElement('progress');meter.max=Math.max(1,...g.items.map(i=>Number(i.value)));
+      if(['bars','progress'].includes(g.kind)){
+        const meter=document.createElement('progress');meter.max=g.kind==='progress'?100:Math.max(1,...g.items.map(i=>Number(i.value)));
         meter.value=Number(item.value);meter.setAttribute('aria-label',item.label);row.append(meter);
       }
       values.append(row);
@@ -348,8 +349,8 @@ export function makePresentationUI({request,getProject,getData,save,provider,onA
     const options=row.querySelector('[data-key="layout"]'),mode=getData().presentation.mode,fixed=PRESENTATION_MODES[mode].layout;
     options.replaceChildren(...Object.entries(PRESENTATION_LAYOUTS).filter(([k])=>fixed?k===fixed:k!=='stack'&&(k!=='layered'||mode==='studio'&&s.graphic)).map(([k,v])=>uiOption(v,k)));options.disabled=Boolean(fixed);
     const panel=node('div');panel.className='presentation-shot-source';
-    panel.append(node('small',()=>t('deck.editorOnly',{count:(s.pages||[]).join(', ')})),
-      scenePreview(s,mode===HORIZONTAL_SPLIT_MODE?presenterSideFor(getData().presentation):undefined));
+    let preview=scenePreview(s,mode===HORIZONTAL_SPLIT_MODE?presenterSideFor(getData().presentation):undefined);
+    panel.append(node('small',()=>t('deck.editorOnly',{count:(s.pages||[]).join(', ')})),preview);
     if(s.layout==='pip'){
       const lbl=node('label',()=>(t("deck.roundPosition"))),select=document.createElement('select');
       for(const [k,v] of Object.entries(CORNERS))select.add(uiOption(v,k));
@@ -361,6 +362,7 @@ export function makePresentationUI({request,getProject,getData,save,provider,onA
     panel.prepend(fallback);panel.append(lock);
     const refresh=()=>{
       const attached=Boolean(s.animationHtml);
+      const next=scenePreview(s);preview.replaceWith(next);preview=next;
       options.disabled=attached;
       lock.hidden=fallback.hidden=!attached;
     };

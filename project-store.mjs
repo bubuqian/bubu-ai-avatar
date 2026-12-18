@@ -198,13 +198,14 @@ export async function openProjectStore(dir,profile){
       const conflict=()=>{throw new ProjectError('定妆草稿已改变或不匹配。请先查看原项目，勿重复新建。 / Portrait draft changed or mismatched. Inspect the original project before retrying.',409);};
       if(rev!==old.rev||old.rev!==2||old.type!=='free'||old.archivedAt||old.trashedAt||old.backup||busy()||
         source.agentPortraitDraft!==true||source.consent!==true||source.anchorApproved||source.anchor||
-        source.scenes.length!==1||source.scenes[0].text!==''||source.anchorMethod!=='cutout'||
+        source.scenes.length!==1||source.scenes[0].text!==''||!['cutout','h3'].includes(source.anchorMethod)||
         typeof jobId!=='string'||!jobKey.test(jobId)||source.stillTasks?.anchor?.id!==jobId||
         !hasProjectType(type)||draft?.consent!==true||draft?.anchorApproved!==true||
-        draft?.anchorApprovedMethod!=='cutout'||!posterKey.test(draft?.anchor))conflict();
+        draft?.anchorApprovedMethod!==source.anchorMethod||!posterKey.test(draft?.anchor))conflict();
       const job=await statusFile(jobId);
       if(job?.id!==jobId||job.projectId!==id||job.status!=='done'||job.reviewRejected||job.kind!=='anchor'||
-        job.anchorMethod!=='cutout'||job.asset!==draft.anchor||job.anchorStage!==draft.stage||
+        job.anchorMethod!==source.anchorMethod||(job.anchorMethod==='h3'&&job.extendBody!==true)||
+        job.asset!==draft.anchor||job.anchorStage!==draft.stage||
         draft.stage!==source.stage||draft.deckWork?.mode==='vertical'&&job.framing?.position!=='center')conflict();
       // Never orphan manual checkpoints by changing their owner's type.
       if((await history.run(id,{action:'list',rev})).total||busy())conflict();

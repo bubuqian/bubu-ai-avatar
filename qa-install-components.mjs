@@ -29,7 +29,7 @@ async function run(locale,args,{python=true,ready=false,brokenPdf=false}={}){
     installMotion:()=>calls.push('motion'),launch:block('launch'),
   };
   await entry.runInNewContext({
-    ...language,fixture,process,URL,findCodex:async()=>'',fileURLToPath:()=>'C:/fixture',join:win32.join,resolve:win32.resolve,
+    ...language,fixture,process,URL,fileURLToPath:()=>'C:/fixture',join:win32.join,resolve:win32.resolve,
     HYPERFRAMES_VERSION:'fixture',GSAP_VERSION:'fixture',
     console:{log:line=>out.push(line),error:line=>err.push(line)},
     statSync:()=>({isFile:()=>false,isDirectory:()=>false}),winsupport:()=>true,managedPaths:()=>({}),

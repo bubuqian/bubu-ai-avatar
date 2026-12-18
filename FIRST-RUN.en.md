@@ -4,17 +4,29 @@
 
 ## Recommended: ask your agent to set up the app
 
-**Start with the Skill.** Ask a trusted agent with local command access and GitHub Skill support:
+Send this to a trusted agent that can install apps on this PC:
 
 > Install the skills/avatar-studio Skill from https://github.com/bubuqian/bubu-ai-avatar and follow it to connect this PC. Reuse my setup and ask before making changes.
 
-Already have the app? Load its entire `skills/avatar-studio` folder instead. If direct installation is unavailable, import that folder or `Bubu-AI-Avatar-Skill.zip` (if provided) as supported by your client. Don’t copy just `SKILL.md` or upload the app ZIP as a Skill. For WorkBuddy, local import or the fallback below may be needed.
+Already installed? Give your agent the original app folder instead of downloading again. If it cannot act on this PC, follow [manual setup](#manual-setup).
 
-**No local command access?** Stop here and use manual setup below. Don’t create an empty folder or mistake reading a web page for installing the app.
+1. **Check first.** The agent looks for existing tools to reuse. You don’t need to install a second assistant.
+2. **Choose what to change.** Your agent asks separately before saving settings, starting the local app or remembering its folder. For downloads, review the purpose, source, size, destination and impact first. Optional items can be skipped.
+3. **Check the result.** Your agent will tell you whether it connected and how to resolve any blocker. Connection alone doesn't verify a video render. Check production tools as needed for your first project.
 
-1. **Locate the app.** The Skill looks for an existing installation first. Ask for the original folder if not found. Reuse the folder containing `INSTALL.md`, `studio.cmd` and `install.mjs`. If another copy is running, go back to its folder. Confirm the location if unsure. Don’t change ports or reinstall. Only if needed, get the [official Windows Share release](https://github.com/bubuqian/bubu-ai-avatar/releases) or, if unavailable, the [official main ZIP](https://github.com/bubuqian/bubu-ai-avatar/archive/refs/heads/main.zip). Viewing the repository isn’t a download. Verify the source and archive before extracting into a new writable folder. No mirrors or overwrites.
-2. **Connect this agent.** Follow [INSTALL.md](INSTALL.md#english) and start with read-only checks. Reuse Node.js, settings and services. Ask separately before saving settings, starting the app or remembering the folder. After connecting, open a **new chat** in the same agent: “Use the Bubu AI Avatar Skill for a read-only check. Report the loaded Skill path, app folder and connection status. Don’t start services or render anything.” Verify that the agent loads the Skill and actually invokes the CLI.
-3. **Test what you need.** Try “Use Bubu AI Avatar for a 60-second explainer. Show me the script and storyboard first.” For each missing component needed for this task, review its purpose, source, size, destination and impact, then approve it individually and recheck. Get separate permission to use media and render. Review a 5–10 second clip before a full render; connectivity doesn’t prove the model works.
+## Make your first video
+
+**Ask the connected agent:**
+
+> Use Bubu AI Avatar to help me make a presenter video.
+
+You don't need a topic, duration or template in the first message. The agent will guide you. If the new Skill isn't loaded yet, start a fresh chat in that agent.
+
+**Prefer the editor?** Double-click **Start-Bubu-AI-Avatar.bat** in the app folder. In the browser, select **Projects → New project** and choose a format.
+
+To use your own face and voice, prepare a clear front-facing, waist-up photo and **4–15 seconds** of you speaking alone in a selfie video or audio recording (ideally 6–10 seconds without music). In the editor, use **Voice reference → Choose a recording** to extract a sample from video. An existing presenter can be reused. Confirm rights, review the portrait and listen to the voice before making a 5–10 second test clip.
+
+**If your agent cannot install a Skill directly:** import the entire `skills/avatar-studio` folder or `Bubu-AI-Avatar-Skill.zip` (if provided) using your client's import feature. Don't copy just `SKILL.md` or upload the app ZIP as a Skill. See [installation instructions](INSTALL.md#english).
 
 ## Choose what you need
 
@@ -29,6 +41,8 @@ Already have the app? Load its entire `skills/avatar-studio` folder instead. If 
 - **Use AI in the browser.** To storyboard a topic or plan a talk from selected slides, connect Codex CLI or a compatible API in Settings. Review the draft before applying it. Local rules alone do not call those services.
 
 ## Manual setup
+
+If you don't have the app folder, download the Windows Share package from the [official releases](https://github.com/bubuqian/bubu-ai-avatar/releases) or, if unavailable, the [main ZIP](https://github.com/bubuqian/bubu-ai-avatar/archive/refs/heads/main.zip) (current source snapshot). Verify the source and archive, then extract into a new, permanent writable folder without overwriting an installation.
 
 Prefer the terminal? Run `.\studio.cmd setup` in the extracted folder to open the same wizard.
 

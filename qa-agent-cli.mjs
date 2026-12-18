@@ -37,6 +37,54 @@ test('CLI rejects unknown fields and accepts Unicode on stdin',()=>{
  assert.throws(()=>validate('render',{projectId:'p-'+'a'.repeat(24),rev:1,regenerate:'yes'}));
  assert.throws(()=>validate('create',{title:'test',type:'manuscript',consent:true,anchorApproved:true,scenes:[{text:'aa',prompt:'extra'}]}));
 });
+test('CLI and MCP: prefer final aspect ratios, preserve legacy guide responses, never substitute a conflicting format',()=>{
+ const cli=input=>{
+   const child=run(['guide','-'],JSON.stringify(input));
+   assert.equal(child.status,0,child.stdout);
+   return JSON.parse(child.stdout);
+ };
+ assert.equal(cli({material:'script'}).createDefaults.orientation,'wide');
+ assert.equal(cli({material:'notes'}).createDefaults.orientation,'landscape');
+ const old=cli({material:'script',orientation:'landscape'});
+ assert.equal(old.createDefaults.orientation,'landscape');
+ assert.equal(old.aspect,'4:3');
+ for(const ui of ['zh','en']){
+   const requests=[
+     {ui,material:'script',orientation:'4:3'},
+     {ui,material:'notes',orientation:'16:9'},
+     {ui,material:'clips',orientation:'16:9'},
+     {ui,material:'deck',orientation:'9:16'},
+     {ui,material:'deck',orientation:'4:3'},
+     {ui,material:'notes',orientation:'9:16'}
+   ];
+   const messages=[{method:'initialize'},{method:'tools/list'},...requests.map(args=>({
+     method:'tools/call',params:{name:'avatar_guide',arguments:args}}))];
+   const mcp=run(['mcp'],messages.map((msg,id)=>JSON.stringify({jsonrpc:'2.0',id,...msg})).join('\n')+'\n');
+   assert.equal(mcp.status,0,mcp.stderr);
+   const [,list,...results]=mcp.stdout.trim().split(/\r?\n/u).map(line=>JSON.parse(line).result);
+   for(const name of ['avatar_guide','avatar_create']){
+     const schema=list.tools.find(t=>t.name===name).inputSchema.properties.orientation;
+     assert.deepEqual(new Set(schema.enum),new Set(['4:3','16:9','9:16','landscape','wide','portrait']));
+   }
+   assert.equal(results.length,requests.length);
+   for(const [i,res] of results.entries()){
+     const args=requests[i],g=JSON.parse(res.content[0].text);
+     assert.equal(res.isError,false);
+     assert.equal(g.aspect,args.orientation);
+     assert.ok(g.aspectLabel.startsWith(args.orientation));
+     assert.equal(/\p{Script=Han}/u.test(g.aspectLabel),ui==='zh');
+     if(i===1)assert.deepEqual(g,cli(args));
+     if(i===3)assert.equal(g.mode,'vertical');
+     if(i<4){
+       assert.equal(g.createDefaults.orientation,args.orientation);
+       validate('create',{...g.createDefaults,title:'Test',consent:true,anchorApproved:true});
+     }else{
+       assert.equal(g.next,'confirm-format');assert.equal(g.createDefaults,null);
+       assert.match(g.notes[0],/16:9/u);
+     }
+   }
+ }
+});
 test('MCP newline framing, bilingual schema, notifications and recovery',()=>{
  const messages=[
   {id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}},

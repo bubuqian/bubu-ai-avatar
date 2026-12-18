@@ -64,10 +64,10 @@ function stillGraph({prompt,prefix,photo,background,seed=PROFILE.imageSeed}){
   }
   return graph;
 }
-export function imageGraph({stage,photo,background,backgroundDetails,framing,photoStyle,prefix,seed}){
+export function imageGraph({stage,photo,background,backgroundDetails,framing,photoStyle,prefix,seed,extendBody}){
   if(!photo)throw Error('制作定妆照需要一张人物原照');
   return stillGraph({photo,background,prefix,seed:seed??(background?PROFILE.anchorCompositeSeed:PROFILE.imageSeed),
-    prompt:imagePrompt(stage,{background:Boolean(background),backgroundDetails,framing,photoStyle})});
+    prompt:imagePrompt(stage,{background:Boolean(background),backgroundDetails,framing,photoStyle,extendBody})});
 }
 export const backgroundGraph=({brief,prefix,seed,photoStyle})=>stillGraph({prefix,seed,prompt:backgroundPrompt(brief,photoStyle)});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));

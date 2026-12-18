@@ -10,6 +10,8 @@
 
 Skill 负责引导，不包含应用或模型。读本文不代表授权。安装 Skill、下载应用、改设置、启动服务或生成均须用户许可。只能看网页不能执行本机命令时，说明限制，交给用户[手动安装](FIRST-RUN.md#手动安装)；只接入助手不必下载模型或注册 MCP。
 
+**给助手的沟通规则。** 下面的命令、状态字段和验收表供你内部核实，不是给用户照读的台词。用用户的语言，先说明“我先检查能复用什么，改动前会问你”。只在有实质进展、需要选择或遇到阻碍时简报；不要逐条发命令、版本号、检查清单、日志或任务编号。下载、联网、费用、权限、文件改动与跳过影响要在决定前讲清楚，不能为求简短省略。出错说清影响和下一步，不掩盖失败；技术细节按需展开。接入外部助手不用探测或安装 Codex CLI，不用查微软商店。
+
 ### 1. 先找应用，不要先下载
 
 1. 如果用户已给出应用目录，优先核实那里。否则在通用 Skill 目录用 `node scripts/locate.mjs` 只读查找；也可从任意目录运行 `node "<Skill 绝对目录>/scripts/locate.mjs" --app "<应用绝对目录>"` 核实指定位置（替换引号内路径）。没有 Node 时先核实文件，按第 2 步处理。未找到就问原目录；不要扫描私人目录、假定 Skill 上两级是应用，或因新工作区为空就重装。
@@ -28,29 +30,36 @@ Skill 负责引导，不包含应用或模型。读本文不代表授权。安�
 | 不记目录，按需读随包 Skill | `node install.mjs --check --for cli --language zh` | `node install.mjs cli --yes --language zh` |
 
 - 需要独立 Node.js 22.19+。PATH 找不到时，将 `node install.mjs` 替换为 `.\studio.cmd`，其余参数不变；后续命令可用结果中的 Node 绝对路径。确实缺少时，说明后经同意再通过向导或 `winget install --id OpenJS.NodeJS.LTS --exact --source winget --no-upgrade` 安装，重开终端复检。无 WinGet 或需提权请用户处理（[官网](https://nodejs.org/en/download)）。
-- 退出码非零或 `ok:false` 时，先用通俗的话报告 `stage`、`error`、`next`。`source.missing` 列缺失文件。`other-workspace` 表示服务来自其他安装或数据目录，应回到原目录重查；端口无法验证也先停止。不要另开端口、关服务或补装模型。Skill 有冲突时保留原件，经同意可改用 CLI。
+- 退出码非零或 `ok:false` 时，根据 `stage`、`error`、`next` 说明哪里没完成、会影响什么和如何继续，不直接输出字段。`source.missing` 列缺失文件。`other-workspace` 表示服务来自其他安装或数据目录，应回到原目录重查；端口无法验证也先停止。不要另开端口、关服务或补装模型。Skill 有冲突时保留原件，经同意可改用 CLI。
 - `stage:checked` 只表示检查完成。核实应用目录、服务与 `actions` 中的待办项。无法确定 ComfyUI 地址时询问用户，确认后在两条命令末尾都加如 `--comfy-url http://127.0.0.1:8188`。不改动、重装或停止已有 ComfyUI。
 - `portable` 预检中的 `location.status`：`missing` 未记录，`unchanged` 可复用。`conflict`（指向别处）或 `stale`（原目录失效）先停下核实。只有用户确认改用当前目录，才在**检查和接入两条命令**都加 `--replace-location`，重新检查并询问。替换会在同目录保留 `.bak` 备份。`invalid` 不覆盖，先排查或改走 CLI。
 
 ### 3. 告知用户，获准后再接入
 
-**首次配置推荐 PDF 工具，不是接入的前提。** 如果检查结果 `recommendations` 包含 `pdf`，先单独问：「要用 WinGet 安装 Poppler 来读取 PDF 页面和文字吗？只做口播或基础 PPTX 可跳过。」说明来源 `oschwartz10612.Poppler`、联网和可能的权限提示；大小与安装位置以 WinGet 为准，未知请直说。只有用户明确选择安装后才在已确认的应用目录执行 `node setup-windows.mjs -InstallComponents pdf -ConfirmInstall -Language zh`。其他情况直接跳过，不影响接入。装后重跑第 2 步，确认 `pdfinfo`、`pdftoppm`、`pdftotext` 都通过；缺失只报缺项。旧版 `.ppt` 或复杂 PPTX 需要额外转换时再讨论 LibreOffice，不默认安装。
+**首次配置推荐 PDF 工具，不是接入的前提。** 如果检查结果 `recommendations` 包含 `pdf`，先单独问：「要加上 PDF 导入功能吗？只做口播或普通 PPTX 可以先跳过。」决定前简述将通过 Windows 包管理器联网安装 Poppler、可能弹出权限请求；大小与安装位置以安装器为准，未知请直说。内部核对来源 `oschwartz10612.Poppler`。只有用户明确选择安装后才在已确认的应用目录执行 `node setup-windows.mjs -InstallComponents pdf -ConfirmInstall -Language zh`。其他情况直接跳过，不影响接入。装后重跑第 2 步，确认 `pdfinfo`、`pdftoppm`、`pdftotext` 都通过；缺失只报缺项。旧版 `.ppt` 或复杂 PPTX 需要额外转换时再讨论 LibreOffice，不默认安装。
 
-- **分别确认保存初始配置、启动本机服务、记住或更换目录。** 只做 `actions` 列出的事，说明可复用项；待办项为空可直接验证。`remember-location` / `replace-location` 在 `%LOCALAPPDATA%\Bubu-AI-Avatar\app.json` 记录当前 Windows 用户的应用位置，不保存素材或密钥、不写客户端。拒绝记住目录时改查 CLI 方案。所有待办项获准后才运行对应的**一条**接入命令。只检查不用 `--yes`。
+- **分别确认保存初始配置、启动本机服务、记住或更换目录。** 只做 `actions` 列出的事，复用已有配置；待办项为空可直接验证。`remember-location` / `replace-location` 在 `%LOCALAPPDATA%\Bubu-AI-Avatar\app.json` 记录当前 Windows 用户的应用位置，不保存素材或密钥、不写客户端。拒绝记住目录时改查 CLI 方案。所有待办项获准后才运行对应的**一条**接入命令。只检查不用 `--yes`。
 - **备用：仅当助手不能自行安装、用户希望应用代装时**，可用 `Connect-Agent.bat`（2 Codex、3 Claude Code、6 WorkBuddy；7 仅记应用目录），或将上表 `portable` 换成 `codex`、`claude`、`workbuddy` 中实际使用的目标，例如 `node install.mjs --check --for workbuddy --language zh`。检查 `agent.skillPath`、`agent.skillStatus`，展示位置，单独征得写入同意后才用 `node install.mjs workbuddy --yes --language zh`。不得覆盖同名 Skill。
-- 备用自动检测只识别 Codex 和 Claude Code。可运行 `node install.mjs --check --language zh`；仅在 `agent.reason=session` 且目标和路径均与批准项一致时才用 `node install.mjs auto --yes --language zh`。自动识别仅限 Codex / Claude Code 唯一会话标记，否则退回 CLI。仅用户要求 MCP 时才用 `node install.mjs mcp --yes --language zh`；返回 `clientConfig`，不自动注册。合并客户端设置须另行同意。
 
-### 4. 分开验收，不把复制当作成功
+- 仅用户要求 MCP 时，先用 CLI 路线检查环境，另用 `./Connect-Agent.bat --check` 检查本机 MCP。经同意才用 `node install.mjs mcp --yes --language zh`；返回 `clientConfig`，不自动注册。合并客户端设置须另行同意。
+
+### 4. 内部核验，给用户简短结果
 
 | 能报告的结果 | 必须有的证据 |
 | --- | --- |
-| 找到程序 | 说清是复用还是新下载，核对本地文件与[版本](CHANGELOG.md)，不是网页上的目录列表。 |
+| 找到程序 | 区分复用和新下载，核对本地文件与[版本](CHANGELOG.md)，不是网页上的目录列表。 |
 | 已连接本机服务 | `connection.running:true`。若执行接入，还要退出码 0、`ok:true`、`stage:connected`、`target` 正确。用 `node agent.mjs capabilities --language zh` 核对 `clientVersion`、`serverVersion` 及 `next`；`ready` 只代表协议。版本不一致先说明；须重启时等队列空闲、用户同意后只重启本应用。 |
 | Skill 已安装或复用 | 由客户端核实安装记录和实际文件；代装时再核对 `skill` 为 `installed` 或 `unchanged`。`portable` 只记应用位置，不负责安装 Skill。直接读随包 Skill 不算客户端已注册。 |
-| 助手会使用 | 新建对话说「用 Bubu AI Avatar 的 Skill 只读核实应用目录和连接，不启动、不生成」。核实助手确实载入 Skill 并调用 `node agent.mjs doctor --language zh`；只会回答问题不算调用成功。 |
+| 助手会使用 | 新对话实际加载 Skill，成功调用本应用才算验证。可用下一次真实请求核对；不要求用户先发诊断口令。 |
 | 已验证出片 | 另获授权后，由该助手提交、跟踪并核实可播放的成片。记下任务号。其他人代跑须注明，不能算该助手完成。 |
 
-**只要求接入就到此为止。** 用「完成了什么 / 卡在哪里 / 下一步只需要你做什么」汇报。未验证的写「未实测」。不要创建项目、读素材、调用其他模型或提交生成。
+**只要求接入就到此为止。** 不创建项目、不读取素材、不调用其他模型、不提交生成。用一句话说明实际结果：没完成就先说影响和下一步；仅能手动使用时不要声称助手已接入。未测过出片，不要承诺所有功能已就绪。
+
+**接入成功后，主动告诉用户怎么开始。** 优先用自然语言转达 `firstVideo`，没有该项时也给出以下指引，不贴字段名或示例题材：
+
+- **让当前助手带着做**：只需说「用 Bubu AI Avatar 帮我做一条数字人视频。」若新技能未加载，在同一助手新开对话。主题、时长和画幅由助手按需询问。
+- **自己操作**：双击应用目录的 **Start-Bubu-AI-Avatar.bat**，在网页点 **项目库 → 新建项目**。
+- **用自己的形象和声音**：准备一张清晰正面半身照和一段 4–15 秒本人单独清晰讲话的自拍视频或音频（推荐 6–10 秒）。已有合适的数字人可以复用，不要在安装时索要私人素材。
 
 ### 5. 用户要求制作时，再按用途补齐
 
@@ -68,6 +77,8 @@ Skill 负责引导，不包含应用或模型。读本文不代表授权。安�
 **Let your current agent install the [portable Skill](skills/avatar-studio/SKILL.md).** Reuse it if installed. With GitHub support, use the client’s native installer for `skills/avatar-studio` in `bubuqian/bubu-ai-avatar`. Otherwise import the entire folder or `Bubu-AI-Avatar-Skill.zip` if available with a release. Use local import in WorkBuddy if direct installation is unavailable. A single `SKILL.md` is incomplete. The app ZIP is not the Skill ZIP.
 
 The Skill is a guide, not the app or models. Reading this file is not permission to install, download, change settings, start services or render. Without local command access, explain the limitation and offer [manual setup](FIRST-RUN.en.md#manual-setup). Connecting alone requires no model downloads or MCP registration.
+
+**For the agent:** The commands, fields and evidence below are internal checks, not a script to read aloud. Use the user's language. Explain that you’ll check for reusable tools first and ask before changing anything. Keep updates to meaningful progress, decisions and blockers. Don't recite commands, versions, checklists, logs or job IDs. Explain downloads, network use, costs, permissions, file changes and the effect of skipping before the user decides. Report failures, impact and one next step; show diagnostics as needed. Connecting an external agent does not require probing for or installing Codex CLI or checking the Microsoft Store.
 
 ### 1. Locate the app before downloading
 
@@ -87,29 +98,36 @@ Run these from the **verified app folder**, not a standalone Skill folder. **For
 | No saved location; read bundled Skill as needed | `node install.mjs --check --for cli --language en` | `node install.mjs cli --yes --language en` |
 
 - Use standalone Node.js 22.19+. If not on PATH, replace `node install.mjs` with `.\studio.cmd`, keeping the arguments. Use the reported Node path later. If actually missing, explain and seek permission for the wizard or `winget install --id OpenJS.NodeJS.LTS --exact --source winget --no-upgrade`. Reopen the terminal and recheck. If elevation is required or WinGet is unavailable, ask the user to handle it ([official installer](https://nodejs.org/en/download)).
-- For non-zero exit or `ok:false`, translate `stage`, `error` and `next` into plain language. Check `source.missing`. On `other-workspace` use the original app/data folder. Stop on an unverified port as well. Do not switch ports, stop services or install extra models. Preserve conflicting Skills; offer CLI with consent.
+- For non-zero exit or `ok:false`, use `stage`, `error` and `next` to explain what failed, its impact and the next step in plain language. Check `source.missing`. On `other-workspace` use the original app/data folder. Stop on an unverified port as well. Do not switch ports, stop services or install extra models. Preserve conflicting Skills; offer CLI with consent.
 - `stage:checked` is inspection only. Confirm the folder, service and proposed `actions`. For ambiguous ComfyUI endpoints, ask which to use and append e.g. `--comfy-url http://127.0.0.1:8188` to both commands. Do not change, reinstall or stop ComfyUI.
 - The `portable` preflight reports `location.status` as `missing` (not saved) or `unchanged` (reusable). Pause on `conflict` (another folder) or `stale` (previous folder unavailable). Only if the user confirms switching to this folder, append `--replace-location` to **both** commands, recheck and request approval. Replacing saves a `.bak` file alongside the original. Never overwrite `invalid` records; investigate or use the CLI route.
 
 ### 3. Explain and get approval
 
-**Recommend PDF support on first setup; do not require it for connection.** If `recommendations` includes `pdf`, separately offer Poppler for PDF pages and text. Explain that WinGet downloads `oschwartz10612.Poppler` and may ask for permissions. Use the size and location reported by WinGet or state that they are unknown. Only after the user explicitly agrees, run `node setup-windows.mjs -InstallComponents pdf -ConfirmInstall -Language en` in the verified app folder. Otherwise skip it; presenter videos and basic PPTX import do not need it. Repeat step 2 and verify `pdfinfo`, `pdftoppm` and `pdftotext`. Report remaining gaps without reinstalling. Offer LibreOffice only for legacy PPT or complex slide conversion when needed.
+**Recommend PDF support on first setup; do not require it for connection.** If `recommendations` includes `pdf`, ask separately: “Add PDF import? You can skip this for talking-head videos or basic slides.” Before approval explain that Windows Package Manager downloads Poppler and may prompt for permissions. Verify the package ID `oschwartz10612.Poppler` internally. Use the size and location reported by WinGet or state that they are unknown. Only after the user explicitly agrees, run `node setup-windows.mjs -InstallComponents pdf -ConfirmInstall -Language en` in the verified app folder. Otherwise skip it; presenter videos and basic PPTX import do not need it. Repeat step 2 and verify `pdfinfo`, `pdftoppm` and `pdftotext`. Report remaining gaps without reinstalling. Offer LibreOffice only for legacy PPT or complex slide conversion when needed.
 
-- **Ask separately before saving initial settings, starting the local service and remembering or replacing a location.** Explain what can be reused. Only approve listed `actions`. If empty, proceed to verification. `remember-location` / `replace-location` records the app folder for this user in `%LOCALAPPDATA%\Bubu-AI-Avatar\app.json` without storing media or keys or modifying a client. If declined, inspect the CLI route instead. Run **one** matching connection command after all required approvals, never `--yes` for inspection.
+- **Ask separately before saving initial settings, starting the local service and remembering or replacing a location.** Reuse existing settings. Get approval only for the listed `actions`. If empty, proceed to verification. `remember-location` / `replace-location` records the app folder for this user in `%LOCALAPPDATA%\Bubu-AI-Avatar\app.json` without storing media or keys or modifying a client. If declined, inspect the CLI route instead. Run **one** matching connection command after all required approvals, never `--yes` for inspection.
 - **Fallback only if the agent cannot install the Skill itself and the user requests a client copy:** run `Connect-Agent.bat` (2 Codex, 3 Claude Code, 6 WorkBuddy; 7 remembers the folder only), or replace `portable` in both commands with `codex`, `claude` or `workbuddy`. Example: `node install.mjs --check --for workbuddy --language en`. Review `agent.skillPath` and `agent.skillStatus`, show the destination and obtain separate write approval before `node install.mjs workbuddy --yes --language en`. Never overwrite existing Skills.
-- As a fallback, `node install.mjs --check --language en` can detect a unique Codex or Claude Code session. Only use `node install.mjs auto --yes --language en` if `agent.reason=session` and the target and path match the approval. Otherwise auto falls back to CLI without a unique marker. Advanced MCP only on request: `node install.mjs mcp --yes --language en` returns `clientConfig` without registering it. Merging settings requires separate approval.
 
-### 4. Verify each claim separately
+- Only if MCP is requested: use the CLI route to inspect the environment and `./Connect-Agent.bat --check` to check local MCP support. After approval, `node install.mjs mcp --yes --language en` returns `clientConfig` without registering it. Merging settings requires separate approval.
+
+### 4. Verify internally and summarize briefly
 
 | Claim | Evidence |
 | --- | --- |
-| App located | State whether reused or downloaded. Verify local files and [version](CHANGELOG.md), not a web listing. |
+| App located | Distinguish reuse from download. Verify local files and [version](CHANGELOG.md), not a web listing. |
 | Local service connected | `connection.running:true`. A connection command also requires exit 0, `ok:true`, `stage:connected` and the intended `target`. Check `clientVersion`, `serverVersion` and `next` with `node agent.mjs capabilities --language en`. `ready` only covers the protocol. Disclose any mismatch; if a restart is needed, wait for idle, get approval and restart only this app. |
 | Skill installed or reused | Check client records and actual files; for a client-specific copy also check `skill` is `installed` or `unchanged`. `portable` remembers the app folder; it does not install a Skill. Reading a bundled file is not client registration. |
-| Agent integration verified | Start a fresh chat: “Use the Bubu AI Avatar Skill to check the installation folder and connection. Don’t start or render.” Confirm Skill loading and an actual `node agent.mjs doctor --language en` call, not just a conversational answer. |
+| Agent integration verified | Confirm actual Skill loading and successful app use in a new chat. You can check this on the next real request. Don't require a diagnostic prompt before creation. |
 | Rendering verified | With separate approval, that agent submitted, tracked and verified a playable output. Record the job ID. Attribute any manual handoff; never credit it to the agent. |
 
-**Stop here for setup only.** State what worked, where it stopped and the single next action. Mark untested items as such. No projects, media access, other models or rendering.
+**Stop here for setup only.** No projects, media access, other models or rendering. Summarize the verified outcome in one sentence. If incomplete, give the impact and one next step. Manual access is not agent integration; connecting does not prove rendering works.
+
+**After a successful connection, tell the user how to start.** Paraphrase `firstVideo` when available, or give these instructions. Don't print field names or ask for a sample scenario.
+
+- **Use this agent:** “Use Bubu AI Avatar to help me make a presenter video.” If the new Skill hasn't loaded, start a fresh chat in the same agent. Ask about the topic, duration and format as needed.
+- **Edit manually:** Double-click **Start-Bubu-AI-Avatar.bat** in the app folder, then choose **Projects → New project** in the browser.
+- **Use your own face and voice:** Prepare a clear front-facing, waist-up photo and a 4–15 second selfie video or audio recording of just you speaking clearly (6–10 seconds is ideal). Reuse a suitable presenter if available. Don't request private media during setup.
 
 ### 5. Add production tools only when needed
 

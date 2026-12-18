@@ -3,7 +3,7 @@ import {copyFile,mkdtemp} from 'node:fs/promises';
 import {isAbsolute,join} from 'node:path';
 import {renderHtmlAnimation} from './animation-html.mjs';
 import {EXPLAINER_VERSION,EXPLAINER_LAYOUTS} from './dist/explainer-options.js';
-import {PROFILE,withTailAnchor} from './profile.mjs';
+import {PROFILE,withTailAnchor,normalizePlan} from './profile.mjs';
 import {ff,probe,normalizeAudio,renderScene,finish} from './render.mjs';
 import {layoutFor} from './presentation-layout.mjs';
 
@@ -119,6 +119,22 @@ async function portraitClip(dir,anchor,frames){
     `scale=${width}:${height}:flags=lanczos,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop=${frames}`,
     '-frames:v',String(frames),'-c:v','libx264','-threads','2','-preset','ultrafast','-crf','14',video]);
   return video;
+}
+
+// Use the production renderer and audio alignment, but never load a supplied
+// shot path or call a video model. A preview is not an adopted art candidate.
+export async function previewGraphic({dir,anchor,draft,scene,timing}){
+  if(scene.animationHtml||scene.broll||!absolute(dir))throw invalid();
+  const project=normalizePlan({...draft,scenes:[scene]});
+  const take=project.scenes[0];
+  if(!take.graphic||!['board','layered'].includes(take.layout))throw invalid();
+  if(take.layout==='layered'){
+    if(!absolute(anchor))throw invalid();
+    take.avatar=await portraitClip(dir,anchor,timing.frames);
+  }
+  const part=await renderScene(dir,take,project,timing,{anchorFrame:anchor});
+  const {out}=await finish(dir,[part],[timing],project.mode);
+  return {output:join(dir,out),kind:take.graphic.kind,count:take.graphic.items.length,stillPresenter:take.layout==='layered'};
 }
 
 // Share the same face observer, crop and protected body bounds as the final

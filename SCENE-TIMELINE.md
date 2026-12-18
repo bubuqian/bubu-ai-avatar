@@ -84,14 +84,14 @@ Add optional intro/outro clips (≤30 s each) and a still logo in Series templat
 
 1. `guide` 选型，`creative_guide` 获取规范。知识讲解用 `type:explainer`，PPT 用 `type:presentation`、`mode:studio`。先创建，再按返回的页面 `apply` 分镜；仅重绘图解支持自定义动画。一个镜头可引用 1–4 页，每页要有连续引文。原始幻灯片仍可单独出镜。
 2. 明确批准肖像、授权和声音。按 `next_step` 提示，用最新 projectId、rev、scene 调用 `scene_brief`。跟着实际旁白时间点（毫秒）制作独立 HTML，入口 `window.avatarAnimation.seek(t)` 的 t 是绝对秒数。
-3. `submit_art` 同时提交该段标识、briefId 和 html 源码（或 animationHtml 本地绝对路径）。工作室本地预演，不自动采用。把返回的 **previous** 传给 `review_art`；只有确认后才用同一个 previous 调用 `adopt_art`。断线用 `last_art` 恢复。只要修改了草稿，就用新 rev；原始音轨、版式、出处变化后重新取任务书。片段之间用 `next_step` 交接。保留内置图解可跳过动画制作，先做整片预检。
+3. `submit_art` 同时提交该段标识、briefId 和 html 源码（或 animationHtml 本地绝对路径）。工作室本地预演，不自动采用。把返回的 **previous** 传给 `review_art`；只有确认后才用同一个 previous 调用 `adopt_art`。断线用 `last_art` 恢复。只要修改了草稿，就用新 rev；原始音轨、版式、出处变化后重新取任务书。片段之间用 `next_step` 交接。用 visualReview 对照分镜，内置图解可以 preview_graphic 预演。核对信息、关系和时序后再做整片预检。
 4. 预演使用静态定妆照，不代表最终动作。检查预演内容和数据；文字出处校验不能证明自写动画里的每个数字都正确。只有在用户授权并且预检就绪后才执行正式制作。
 
 Run `node agent.mjs capabilities --language en` from the installation folder. It checks protocol availability only. Use `doctor` for the backend and `report` for production readiness. Prefix commands with `avatar_` in MCP. Use your own agent by default; its own connectivity and fees still apply. Web AI generation and optional Codex delegation (direct / rehearse) are separate.
 
 1. Choose a template with guide. Ask creative_guide for type explainer or presentation. For a deck create in studio mode, read the returned pages, then apply. Group 1–4 pages with an exact quote from each. Custom animation augments redesigned graphics only. Show an original slide in its own scene.
 2. Confirm rights, portrait and audio. Follow next_step. Request scene_brief with projectId, latest rev and scene. Cues use milliseconds; window.avatarAnimation.seek(t) takes absolute seconds.
-3. Use submit_art with those fields, briefId and either html or the absolute local animationHtml path. Pass its **previous** value to review_art. Recover interrupted previews with last_art. Only after explicit review pass that same previous to adopt_art. Refresh revisions and obtain a new brief after changes. Use next_step between scenes; keep built-in graphics by going straight to report.
+3. Use submit_art with those fields, briefId and either html or the absolute local animationHtml path. Pass its **previous** value to review_art. Recover interrupted previews with last_art. Only after explicit review pass that same previous to adopt_art. Refresh revisions and obtain a new brief after changes. Use next_step between scenes. Check visualReview and rehearse native charts with preview_graphic. Verify the intended relationships and timing before report.
 4. The rehearsal uses a still portrait. Verify timing, facts and visible figures manually; citations do not validate pixels. Preflight the full project before any authorized render.
 
 ### 直接挂载已有素材 / Attach existing art

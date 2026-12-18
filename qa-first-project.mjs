@@ -111,6 +111,43 @@ test('first-run sample is opt-in, bilingual and opens an editable three-scene pr
         const {draft}=await (await fetch(path)).json();
         return draft.outputFormat==='wide'&&!('wideCropTop' in draft);
       },{},'/api/projects/'+p);
+      await click('#anchor-tab-existing');
+      await (await page.$('#anchor')).uploadFile(join(import.meta.dirname,'dist','backdrops','study.webp'));
+      await show('#anchor-delivery-image');
+      assert.match(await page.$eval('#anchor-delivery-title',e=>e.textContent),/16:9/);
+      assert.equal(await page.$eval('#anchor-delivery-image',e=>e.naturalWidth),1280);
+      await page.select('#talk-format','portrait');
+      await page.waitForFunction(()=>document.querySelector('#anchor-delivery-image').naturalHeight===1280);
+      assert.match(await page.$eval('#anchor-delivery-title',e=>e.textContent),/9:16/);
+      assert(!(await (await fetch(base+'/api/projects/'+p)).json()).draft.anchorApproved);
+      await page.waitForFunction(async path=>!!(await (await fetch(path)).json()).draft.anchorCandidate,{},'/api/projects/'+p);
+      const {draft:{anchorCandidate}}=await (await fetch(base+'/api/projects/'+p)).json();
+      const handoff=async framing=>{
+        const draft={profile:PROFILE.id,mode:'talk',agentPortraitDraft:true,anchorCandidate,
+          anchorFraming:framing,anchorCandidateFraming:framing,anchorTab:'existing',scenes:[{text:''}]};
+        const {id}=await (await fetch(base+'/api/projects',{method:'POST',body:JSON.stringify({type:'free',draft})})).json();
+        await page.goto(base+'/?project='+id);
+        await click('[data-workspace=materials]');
+        await show('#anchor-delivery-image');
+        return '/api/projects/'+id;
+      };
+      // Preserve the Agent's intended lecture until a web editor chooses a real output.
+      const edited=await handoff({target:'lecture',shot:'half'});
+      assert.match(await page.$eval('#anchor-delivery-title',e=>e.textContent),/16:9/);
+      await page.select('#talk-format','portrait');
+      await page.waitForFunction(()=>document.querySelector('#anchor-delivery-image').naturalHeight===1280);
+      assert.match(await page.$eval('#anchor-framing-hint',e=>e.textContent),/9:16/);
+      await page.select('#talk-format','landscape');
+      await page.waitForFunction(()=>document.querySelector('#anchor-delivery-image').naturalHeight===768);
+      await page.waitForFunction(async path=>!(await (await fetch(path)).json()).draft.agentPortraitDraft,{},edited);
+      const adopted=await handoff({target:'wide',shot:'half',wideCropTop:82});
+      assert.equal(await page.$eval('#talk-format',e=>e.value),'wide');
+      assert.equal(await page.$eval('#talk-wide-top',e=>e.value),'82');
+      await click('#use-anchor');
+      await page.waitForFunction(async path=>{
+        const {draft}=await (await fetch(path)).json();
+        return draft.anchorApproved&&!draft.agentPortraitDraft&&draft.outputFormat==='wide'&&draft.wideCropTop===82;
+      },{},adopted);
     }
     assert.deepEqual(faults,[]);
   }
@@ -141,6 +178,9 @@ async function checkBackdropPicker({page,click,show,writes,base}){
   await click('[data-backdrop=creator]');
   assert.match(await hint(),/坐姿半身.*估算.*麦克风/);
   assert.doesNotMatch(await hint(),/桌沿/);
+  assert.equal(await page.$eval('#anchorShot',e=>e.value),'half');
+  assert.match(await framing(),/半身/);
+  await page.select('#anchorShot','medium');
   assert.match(await framing(),/兼顾面部和上身/);
   await click('header [data-ui-language=en]');
   assert.match(await hint(),/estimated mouth position/);
@@ -190,6 +230,31 @@ async function checkBackdropPicker({page,click,show,writes,base}){
   await (await page.$('#photo')).uploadFile(join(import.meta.dirname,'dist','backdrops','study.webp'));
   await page.waitForSelector('#photo-state img');
   await click('#consent');
+  const get=sel=>page.$eval(sel,e=>e.value);
+  const activate=async()=>{
+    await click('#body-options summary');await click('#body-needed');await click('#body-enable');await show('#body-active');
+    assert.equal(await get('#anchorMethod'),'h3');assert.equal(await get('#anchorShot'),'half');
+  };
+  await show('#body-options');
+  assert.equal(await page.$eval('#body-options',e=>e.open),false);
+  await click('#body-options summary');
+  assert(await page.$eval('#body-local',e=>e.hidden));
+  assert.match(await get('#body-prompt'),/cloud processing.*one pass.*4:3/u);
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:s=>{window.copied=s;}}}));
+  await click('#body-copy');
+  assert.equal(await page.evaluate(()=>window.copied),await get('#body-prompt'));
+  assert.doesNotMatch(await get('#body-prompt'),/a-[a-f0-9]{16}|assets\/|study\.webp|[A-Z]:\\/u);
+  await click('header [data-ui-language=zh]');
+  assert.match(await get('#body-prompt'),/授权.*云端.*原照.*一次性.*4:3/u);
+  await click('#body-needed');await click('#body-enable');await show('#body-active');
+  assert.match(await page.$eval('#body-active',e=>e.textContent),/已启用/);
+  await click('#body-cancel');
+  assert.equal(await get('#anchorMethod'),'cutout');assert.equal(await get('#anchorShot'),'medium');
+  await click('header [data-ui-language=en]');
+  await activate();
+  await click('#anchor-tab-existing');await click('#anchor-tab-make');
+  assert.equal(await get('#anchorMethod'),'cutout');
+  assert.equal(checks.length,0);assert.equal(submissions.length,0);
   await page.select('#anchorMethod','h3');
   assert.equal(checks.length,0);
   await click('#new-anchor');
@@ -264,6 +329,30 @@ async function checkBackdropPicker({page,click,show,writes,base}){
   assert.equal(submissions[1].anchorMethod,'h3');
   assert.equal(submissions[1].plan.stage,'green');
   assert(!submissions[1].background);
+  assert(submissions.every(s=>!Object.hasOwn(s,'extendBody')));
+  await page.select('#anchorMethod','cutout');await activate();
+  assert.equal(submissions.length,2);
+  await click('#new-anchor');
+  await page.waitForFunction(()=>!document.querySelector('#new-anchor').disabled);
+  assert.equal(submissions.length,3);
+  assert.equal(submissions[2].anchorMethod,'h3');
+  assert.equal(submissions[2].framing.shot,'half');
+  assert.equal(submissions[2].extendBody,true);
+  assert.equal(submissions[2].photo,first.photo);
+  const persisted=await (await fetch(base+'/api/projects/'+new URL(projectUrl).searchParams.get('project'))).json();
+  assert.equal(persisted.draft.anchorMethod,'cutout');
+  assert.equal(persisted.draft.anchorFraming.shot,'medium');
+  assert(!Object.hasOwn(persisted.draft,'extendBody'));
+  const before=await page.$eval('#photo-state img',e=>e.src);
+  await (await page.$('#photo')).uploadFile(join(import.meta.dirname,'dist','backdrops','news.webp'));
+  await page.waitForFunction(src=>document.querySelector('#photo-state img')?.src!==src,{},before);
+  assert.equal(await get('#anchorMethod'),'cutout');
+  assert.equal(await page.$eval('#body-needed',e=>e.checked),false);
+  await activate();await page.select('#anchorMethod','cutout');await page.select('#anchorMethod','h3');
+  await click('#new-anchor');await page.waitForFunction(()=>!document.querySelector('#new-anchor').disabled);
+  assert.equal(submissions.length,4);
+  assert(!Object.hasOwn(submissions[3],'extendBody'));
+  assert.equal(submissions[3].framing.shot,'medium');
   assert.equal(writes.filter(p=>p==='/api/backdrops').length,1);
   await page.goto(base);
   await show('#project-new');
@@ -289,11 +378,15 @@ async function checkBackdropPicker({page,click,show,writes,base}){
   // A server left running across the upgrade must not use old masks with new WebPs.
   oldConfig=await (await fetch(base+'/api/config')).json();
   delete oldConfig.deskRig;
+  delete oldConfig.bodyExtension;
   await page.goto(projectUrl);
   await click('[data-workspace=materials]');
   await show('#anchorMethod');
   await page.select('#anchorMethod','cutout');
   await page.select('#backgroundMode','library');
+  await click('#body-options summary');await click('#body-needed');await show('#body-upgrade');
+  assert.equal(await page.$eval('#body-enable',e=>e.hidden),true);
+  assert.match(await page.$eval('#body-upgrade',e=>e.textContent),/Restart/u);
   const disabled=()=>page.$eval('#new-anchor',e=>e.disabled);
   for(const id of ['creator','reading','desk']){
     await click('[data-backdrop='+id+']');

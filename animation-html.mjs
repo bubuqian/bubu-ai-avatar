@@ -56,6 +56,9 @@ async function backend(){
   if(!browser||!puppeteer?.launch)throw localized('htmlRuntime','找不到用于录制 HTML 的本机浏览器和动效组件。请先使用视频素材，或检查本机设置。');
   return {browser,puppeteer};
 }
+export async function hasGraphicRuntime(){
+  try{await backend();return true;}catch{return false;}
+}
 
 function uploadDocument(text){
   // Use no file URL, no public/unprotected preview origin and no parent-origin privileges.

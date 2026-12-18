@@ -85,6 +85,26 @@ def _silhouette(alpha, bounds):
     return cx, t + 1.09 * span, span, "silhouette"
 
 
+def _source_framing(bounds, mouth_y, span, method):
+    """Estimate available torso from the *source*, not its rendered scale.
+
+    These are composition hints, not claims about the pose or anatomy.
+    A bare bounding box, ambiguous proportions or tiny details are inconclusive.
+    """
+    l, t, r, b = bounds
+    if method not in ("face", "silhouette") or span < 28:
+        return "unknown"
+    fraction = span / (b-t)
+    below = (b-mouth_y) / span
+    if fraction >= .55 or below < .74:
+        return "head"
+    if fraction >= .345 or below < 1.65:
+        return "bust"
+    if fraction <= .30 and below >= 1.95 and r-l >= 1.65*span:
+        return "waist"
+    return "unknown"
+
+
 def _desk_mask(size, desk, rear):
     # The rising rear edge and books are separate from the user's shoulder.
     # Plate coordinates are normalized; antialias at twice target resolution.
@@ -119,7 +139,8 @@ def _microphone(base, mouth, span, rig):
     return {"micTip": [x + width, y + round(.20*mic.height)], "micWidth": width}
 
 
-def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(0, 0), qc_python=None):
+def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(0, 0), qc_python=None,
+              delivery=None, blend_edges=True):
     w, h = base.size
     l, t, r, b = bounds
     alpha = fg.getchannel("A")
@@ -127,18 +148,63 @@ def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(
     gray.thumbnail((840, 1000))
     faces, detector = _detector(gray, qc_python)
     cx, cy, span, method = _face(fg, bounds, gray, faces) or _silhouette(alpha, bounds)
-    zoom = rig["zoom"][shot]
+    framing = _source_framing(bounds, cy, span, method)
+    zoom = delivery["zoom"] / 100 if delivery else 1.
+    half = shot == "half" and delivery
     # Never enlarge low-resolution faces. Fill to the bottom edge when
     # possible, even if the supplied portrait is cut short at the waist.
-    room = max(rig["minHeadroom"], rig["headroom"] + (1 - zoom) * .36)
-    desired = rig["headWidth"] * w * zoom / max(1,span)
+    if half:
+        # A wide lecture crops the 4:3 image vertically. Reserve background
+        # above the hair so this removes less of the speaker's torso.
+        target, top = delivery["target"], delivery.get("wideCropTop")
+        room = delivery["lectureRoom"] if target == "lecture" else delivery["headroom"]
+        if top is not None:
+            room = top / 768 + .75 * delivery["headroom"]
+        max_room = delivery["maxLectureRoom"] if target == "lecture" else delivery["maxHeadroom"]
+        max_room = max(max_room, room)
+        ideal = delivery["headWidth"]["lecture" if top is not None else target]
+        desired = ideal * w * zoom / max(1, span)
+    else:
+        zoom *= rig["zoom"][shot]
+        room = max(rig["minHeadroom"], rig["headroom"] + (1 - zoom) * .36)
+        max_room = rig["maxHeadroom"]
+        desired = rig["headWidth"] * w * zoom / max(1,span)
     floor = h * (rig["edge"] if desk == "desk" else 1)
-    cover = (floor - h * rig["maxHeadroom"] + 2) / (b - t)
+    cover = (floor - h * max_room + 2) / (b - t)
     scale = min(1., max(cover, desired))
     if method == "bounds":
-        scale = min(1., (w-32)/(r-l), max(cover, .78*h/(b-t)))
+        scale = min(1., (w-32)/(r-l), max(cover, .78*h*zoom/(b-t)))
+    # For close crops preserve the whole source, even at maximum zoom. The
+    # bottom edge, not a guessed waistline, remains the attachment point.
+    uncertain_close = method == "bounds" and ((b-t) < .35*h or .58 <= (r-l)/(b-t) <= 1.28)
+    close = framing == "head" or uncertain_close
+    if half and close:
+        scale = min(scale, (floor - room*h + 2)/(b-t))
+    fit_width = not desk or (half and close)
+    if fit_width:
+        scale = min(scale, (w - 32) / fg.width)
     x = round(position * w - cx * scale)
-    y = round(max(room*h - t*scale, floor - b*scale + 3))
+    if fit_width:
+        x = max(16, min(w - 16 - round(fg.width * scale), x))
+    # Tiny sources must not be pushed below the canvas by the normal overlap.
+    overlap = min(3, int((b-t)*scale*.02))
+    y = round(max(room*h - t*scale, floor - b*scale + overlap))
+    omit = None
+    if desk in ("desk", "reading"):
+        mask = _desk_mask(base.size, desk, rig["edge"])
+        # Test the actual desk/books/laptop silhouette against an expanded
+        # face region. If unsafe, put the portrait in front of the entire desk.
+        mx, my = x + cx*scale, y + cy*scale
+        pad = max(8, span * scale * .66)
+        region = (round(mx-pad), round(my-pad), round(mx+pad), round(my+pad*.75))
+        if close or mask.crop(region).getextrema()[1] >= 128:
+            omit = "desk"
+            floor = h
+            y = round(max(room*h - t*scale, floor - b*scale + overlap))
+    elif desk == "creator":
+        # A microphone clamped to a canvas edge may no longer clear lips.
+        if close or span*scale < 70 or y+cy*scale > .78*h or x+cx*scale-.16*w < .54*span*scale:
+            omit = "microphone"
     # Bound memory even if a high-res crop includes a long body below frame.
     x0, y0 = max(0,int(-x/scale)-4), max(0,int(-y/scale)-4)
     visible = fg.crop((x0, y0,
@@ -146,18 +212,27 @@ def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(
     size = (max(1,round(visible.width*scale)),max(1,round(visible.height*scale)))
     extent = visible.size
     visible = visible.resize(size, Image.Resampling.LANCZOS)
-    original = base.copy() if desk != "creator" else None
+    original = base.copy() if desk in ("desk", "reading") else None
     mouth = (round(x+cx*scale),round(y+cy*scale))
-    base = blend(base, visible, (x+round(x0*scale), y+round(y0*scale)),
-                 face=(*mouth, span*scale), source=source,
-                 origin=(origin[0]+x0, origin[1]+y0), extent=extent)
-    stats = {"desk":desk, "landmarkMethod":method, "faceDetector":detector, "mouthEstimate":list(mouth),
-             "edgeBlend":"natural-v1",
-             "centerXPct":round(100*mouth[0]/w,1), "scale":round(scale,4)}
-    if desk == "creator":
-        stats.update(_microphone(base, mouth, span*scale, rig))
+    dest = (x+round(x0*scale), y+round(y0*scale))
+    if blend_edges:
+        base = blend(base, visible, dest, face=(*mouth, span*scale), source=source,
+                     origin=(origin[0]+x0, origin[1]+y0), extent=extent)
     else:
-        mask = _desk_mask(base.size, desk, rig["edge"])
+        base.alpha_composite(visible, dest)
+    stats = {"desk":desk, "sourceFraming":framing, "landmarkMethod":method, "faceDetector":detector, "mouthEstimate":list(mouth),
+             "edgeBlend":"natural-v1" if blend_edges else "off",
+             "centerXPct":round(100*mouth[0]/w,1), "scale":round(scale,4)}
+    if half:
+        stats["limited"] = bool(method != "bounds" and scale > desired * delivery["scaleTolerance"])
+        stats["headTop"] = round((y+t*scale)/h, 4)
+        stats["faceWidth"] = round(span*scale/w, 4)
+        stats["sourceLimited"] = bool(scale >= .9999 and floor - (b - t) * scale > h * max_room)
+    if omit:
+        stats["propOmitted"] = omit
+    elif desk == "creator":
+        stats.update(_microphone(base, mouth, span*scale, rig))
+    elif desk:
         line = round(h*rig["edge"])
         stats["deskLine"] = line
         # Soft contact shade on the desk only; source skin and clothing stay untouched.
@@ -167,7 +242,7 @@ def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(
         original.paste((60,31,14,255), mask=shade)
         base.paste(original, mask=mask)
     end = min(floor, y + b*scale)
-    if desk == "reading":
+    if desk == "reading" and not omit:
         end = min(end, line + (.5-position)*.22*h)
     stats["personHeightPct"] = round(100*(end-y-t*scale)/h,1)
     return base.convert("RGB"), stats

@@ -141,7 +141,7 @@ test('Agent portrait receipt can promote only the matching unedited project once
       if(route==='projects')return store.create(body);
       if(route==='anchor/check')return {width:1536,height:1152};
       if(route==='backdrops')return {asset:'a-1234567890abcdef.webp'};
-      if(route==='jobs')return job={id:jobId,projectId:body.projectId,kind:body.kind,status:'done',
+      if(route==='jobs')return job={id:jobId,projectId:body.projectId,kind:body.kind,status:'done',extendBody:body.extendBody,
         anchorMethod:body.anchorMethod,anchorStage:body.plan.stage,framing:body.framing,asset:anchor};
       if(route.startsWith('jobs?project='))return {items:[job],total:1};
       if(route.startsWith('projects/')){
@@ -182,6 +182,49 @@ test('Agent portrait receipt can promote only the matching unedited project once
   await store.history(saved.portraitDraft.projectId,{action:'save',rev:saved.portraitDraft.rev,label:'Original'});
   await assert.rejects(run('create',saved));
   assert.equal((await store.read(saved.portraitDraft.projectId)).type,'free');
+  ctx.portraitFraming=ctx.bodyExtension=()=>1;
+  const api=ctx.api;
+  ctx.api=async(route,body)=>route==='preflight?scope=sceneAnchor'?
+    {sceneAnchor:{status:'api-verified'},imageSetup:{models:[{status:'listed'}]}}:api(route,body);
+  const local=await run('extend_portrait',{consent:true,photo:'source.png',backdropId:'creator',
+    editor:'unavailable',needsBody:true,redrawApproved:true,target:'lecture'});
+  assert.equal(job.extendBody,true);
+  assert.equal(job.anchorMethod,'h3');
+  assert.equal(job.framing.shot,'half');
+  const review=await run('inspect',{projectId:local.projectId,jobId});
+  const complete={...input,...review.createDefaults};
+  assert.equal(complete.portraitDraft.projectId,local.projectId);
+  job.extendBody=false;
+  await assert.rejects(run('create',complete));
+  job.extendBody=true;
+  await run('create',complete);
+  assert.equal((await store.read(local.projectId)).draft.anchorApprovedMethod,'h3');
+});
+
+test('Body extension is explicit: no media upload on unknown, blocked or incomplete routes',async()=>{
+  const {portraitRoute}=await import('./agent-portrait-route.mjs');
+  for(const lang of ['zh','en']){
+    let calls=0;
+    const ctx={lang,bodyExtension:()=>1,api:async()=>{calls++;return null;}};
+    const row={ui:lang,needsBody:true,editor:'unavailable',redrawApproved:true,consent:true,photo:'original.png'};
+    for(const key of ['needsBody','consent','redrawApproved'])assert.throws(()=>validate('extend_portrait',{...row,[key]:false}));
+    assert.throws(()=>validate('portrait',{...row}));
+    assert.equal((await portraitRoute({...row,needsBody:false},ctx)).next,'keep-or-reframe');
+    for(const [editor,next] of [['unknown','check-editor'],['cloud','ask-before-upload'],['local','ask-before-edit']]){
+      assert.equal((await portraitRoute({...row,editor},ctx)).next,next);
+      assert.throws(()=>validate('extend_portrait',{...row,editor}));
+    }
+    assert.equal(calls,0);
+    assert.equal((await portraitRoute(row,ctx)).next,'check-connection');
+    const report={image:{status:'incomplete'},imageSetup:{models:[{status:'not-listed',path:'x',bytes:10}]}};
+    ctx.api=async route=>{assert.equal(route,'preflight?scope=image');return report;};
+    const r=await pipeline('extend_portrait',row,ctx);
+    assert.equal(r.submitted,false);assert.equal(r.next,'review-local-setup');
+    report.imageSetup.models[0].status='unknown';
+    assert.equal((await portraitRoute(row,ctx)).next,'check-connection');
+    report.imageSetup.models[0].status='listed';
+    assert.equal((await portraitRoute(row,ctx)).next,'check-workflow');
+  }
 });
 
 test('talk formats, timing and review summaries are localised and never convert an estimate into approval',async()=>{
@@ -287,8 +330,24 @@ test('saved look selection must revalidate the revision and does not inherit aut
   await pipeline('create',request,ctx);
   assert.equal(f.p.draft.anchor,look.anchor);
   assert.equal(f.p.draft.voiceRef,look.voiceRef);
+  Object.assign(look,{position:'left',shot:'wide'});
+  await pipeline('create',{...request,orientation:'9:16'},ctx);
+  const plan=normalizePlan(f.p.draft);
+  assert.equal(plan.portraitAlign,'left');
+  assert.equal(plan.portraitFraming,'compact');
 });
 
+test('stale voice drafts cannot block a new voice or appear as reviewable tracks',async()=>{
+  const f=fixture(),run=(a,v)=>pipeline(a,v,f.ctx);
+  const p=await run('create',basic);
+  f.p.draft.scenes[0].voiceDrafts=[{asset:voice,ref:'a-1234567890123456.wav',text:zh,language:'zh'}];
+  const state=await run('inspect',{projectId:p.projectId});
+  assert.equal(state.next,'voices');
+  assert.deepEqual(state.tracks,[]);
+  await assert.rejects(run('approve',{...ref(p),listened:true,tracks:[{scene:1,asset:voice}]}),/Stale/u);
+  await run('voices',ref(p));
+  assert.equal(f.submitted,1);
+});
 test('adding a missing voice skips an approved upload; existing voice cannot be replaced by voices',async()=>{
   const f=fixture(),run=(a,v)=>pipeline(a,v,f.ctx);
   const p=await run('create',{...basic,voiceRef:undefined,scenes:[{text:zh,audio:'recorded.wav'},{text:zh}]});
@@ -363,6 +422,79 @@ test('report and render agree on pending jobs, post-only edits and changed prese
   assert.equal(changed.ready,false);assert.equal(changed.reason,'changedTake');
   assert.deepEqual(await run('render',ref(result)),changed);
   assert.equal(f.submitted,1);
+});
+
+test('aspect inputs round-trip through existing recipes, old servers and series without changing stored IDs',async()=>{
+  for(const lang of ['zh','en']){
+    const f=fixture(),ctx={...f.ctx,lang,talkFormats:()=>1};
+    const create=async fields=>{
+      const input={...basic,ui:lang,...fields};
+      validate('create',input);
+      return pipeline('create',input,ctx);
+    };
+    for(const type of ['free','manuscript']){
+      for(const [orientation,format,width,height] of [['4:3',undefined,1024,768],['16:9','wide',1280,720],['9:16','portrait',720,1280]]){
+        const p=await create({type,orientation,...(orientation==='16:9'?{wideCropTop:0}:{})});
+        assert.equal(f.p.draft.outputFormat,format);
+        const output=p.production.output;
+        assert.deepEqual([output.aspect,output.width,output.height],[orientation,width,height]);
+        assert.equal(/\p{Script=Han}/u.test(output.label),lang==='zh');
+        assert.equal((await pipeline('inspect',ref(p),ctx)).production.output.aspect,orientation);
+      }
+    }
+    for(const options of [{type:'explainer'},{type:'free',mode:'lecture'}]){
+      for(const orientation of ['16:9','wide','landscape']){
+        const p=await create({...options,orientation,scenes:[{text:zh,title:'演示'}]});
+        assert.equal(f.p.draft.outputFormat,undefined);
+        assert.equal(p.production.output.aspect,'16:9');
+      }
+      for(const orientation of ['4:3','9:16']){
+        const untouched={...ctx,asset:async()=>assert.fail('unexpected media read'),api:async()=>assert.fail('unexpected API call')};
+        await assert.rejects(pipeline('create',{...basic,...options,orientation},untouched),lang==='zh'?/16:9 宽屏/u:/16:9 widescreen/u);
+      }
+    }
+    ctx.talkFormats=()=>0;
+    await assert.rejects(create({orientation:'16:9'}),lang==='zh'?/重启/u:/Restart/u);
+    assert.equal((await create({orientation:'4:3'})).production.output.aspect,'4:3');
+    ctx.talkFormats=()=>1;
+    const link={showId:'show-'+'a'.repeat(24),showRev:3};
+    const show={id:link.showId,rev:3,type:'free',mode:'talk',orientation:'landscape',language:'zh',caption:'classic',delivery:'natural'};
+    ctx.api=(route,body)=>route==='shows'?structuredClone(show):f.ctx.api(route,body);
+    const episode=await pipeline('shows',link,ctx);
+    assert.equal(episode.aspect,'4:3');
+    assert.equal((await create({...episode.createDefaults,orientation:'4:3'})).production.output.aspect,'4:3');
+    await assert.rejects(create({...episode.createDefaults,orientation:'16:9'}),/4:3/u);
+    // A lecture series also uses landscape internally but requires 16:9.
+    show.mode='lecture';delete show.orientation;
+    const lecture=await pipeline('shows',link,ctx);
+    assert.equal(lecture.aspect,'16:9');
+    assert.equal((await create({...lecture.createDefaults,orientation:'16:9',scenes:[{text:zh,title:'演示'}]})).production.output.aspect,'16:9');
+    await assert.rejects(create({...lecture.createDefaults,orientation:'4:3'}),/16:9/u);
+  }
+});
+
+test('presentation ratios infer the correct mode and reject contradictory choices before reading the deck',async()=>{
+  const f=fixture(),opened=[];
+  const ctx={...f.ctx,deck:async(_,path)=>{
+    opened.push(path);
+    return {id:'deck-'+'1'.repeat(20),pages:[{n:1,text:'welcome to the studio'}]};
+  }};
+  const {scenes,...input}=basic;
+  const create=(orientation,mode,centered=true)=>pipeline('create',{...input,type:'presentation',
+    orientation,mode,deck:'slides.pdf',centered},ctx);
+  for(const mode of Object.keys(PRESENTATION_MODES)){
+    const vertical=mode==='vertical',aspect=vertical?'9:16':'16:9';
+    const p=await create(aspect,mode);
+    assert.equal(p.production.output.aspect,aspect);
+    assert.deepEqual(p.production.scenes,[]);
+    assert.equal(f.p.draft.deckWork.mode,mode);
+    const count=opened.length;
+    for(const bad of ['4:3',vertical?'16:9':'9:16'])await assert.rejects(create(bad,mode),/Orientation/u);
+    assert.equal(opened.length,count);
+  }
+  await assert.rejects(create('9:16',undefined,false),/centered/u);
+  await create('9:16');assert.equal(f.p.draft.deckWork.mode,'vertical');
+  await create('16:9');assert.equal(f.p.draft.deckWork.mode,'slides');
 });
 
 test('all six deck modes use the existing evidence and layout validation without AI',async()=>{

@@ -10,7 +10,7 @@ import {normalizeAudio} from './render.mjs';
 import {inspectHtml} from './animation-html.mjs';
 import {directorTurn} from './openai-actions.mjs';
 import {record,issue,field,parseTurn} from './director-plan.mjs';
-import {previewDirectorScene,reviewFrames,directorSafeAreas} from './director-preview.mjs';
+import {previewDirectorScene,reviewFrames,directorSafeAreas,previewGraphic} from './director-preview.mjs';
 import {studioDesign,studioPalette} from './dist/studio-design.js';
 import {artRole,artSpec} from './native-director.mjs';
 import {templateDirection} from './template-library.mjs';
@@ -85,7 +85,7 @@ export async function createArt({raw,brief,previous,render,frames,notify,turn=di
 const candidateId=/^h-[a-f0-9]{16}\.html$/u;
 function receiptKey(project,number){
   const d=project.draft,s=d.scenes[number-1];
-  const deck=project.type==='presentation'?[d.presentation,s.layout,s.pages,s.evidence,s.graphic,d.deckWork?.pageNotes]:[];
+  const deck=project.type==='presentation'?[d.presentation,s.layout,s.pages,s.evidence,s.graphic,d.deckWork?.pageNotes]:s.graphic?[s.graphic]:[];
   return sha(JSON.stringify([project.id,number,d.anchor,d.captions,d.tailAnchor,d.aiLabel,
     d.explainer?.directorConcept,d.explainer?.directorStyle,d.explainerDraft?.storyboard?.concept,
     s.text,s.language,s.audio,s.explainerKind,s.captionTrack,s.directorBrief,s.visual,...deck]));
@@ -103,7 +103,7 @@ function cleanScene(p,input){
   return scene;
 }
 export function directorService({root,projects,requireAsset,turn=directorTurn,readDeck,
-  mediaTools={normalizeAudio,alignCaptions,directorSafeAreas,previewDirectorScene,reviewFrames}}){
+  mediaTools={normalizeAudio,alignCaptions,directorSafeAreas,previewDirectorScene,reviewFrames,previewGraphic}}){
   const tasks=new Map(),previews=join(root,'animation-previews'),animations=join(root,'animations');
   async function previous(project,input,name){
     if(!candidateId.test(name))throw issue('stale');
@@ -132,6 +132,21 @@ export function directorService({root,projects,requireAsset,turn=directorTurn,re
     const anchor=overlay?await requireAsset(draft.anchor,/\.(png|jpg|webp)$/u,'Portrait'):null;
     const timing=await mediaTools.normalizeAudio(dir,audio,'timing',{tailAnchor:tailAnchorFor(draft,scene)});
     const {seconds}=timing;
+    if(op==='graphic'){
+      if(scene.animationHtml||scene.broll)throw issue('scene');
+      if(draft.presentation){
+        const deck=await readDeck(draft.presentation.deckId,project.id);
+        validateStudioEvidence(scene,deck,draft.deckWork?.deckId===deck.id?draft.deckWork.pageNotes:null);
+      }
+      const {output,...meta}=await mediaTools.previewGraphic({dir,anchor,draft,scene,timing});
+      const frames=input.frames===true?await mediaTools.reviewFrames({dir,video:output,seconds}):null;
+      cleanScene(await projects.read(project.id),input);
+      const stem='preview-'+randomBytes(12).toString('hex');
+      await copyFile(output,join(previews,stem+'.mp4'),constants.COPYFILE_EXCL);
+      if(frames)await writeFile(join(previews,stem+'.jpg'),frames.image,{flag:'wx'});
+      return {...meta,seconds,url:'/animation-preview/'+stem+'.mp4',
+        ...(frames?{sheet:stem+'.jpg',times:frames.times}:{})};
+    }
     const cueTrack=scene.captionTrack?renderedCaptions(scene,false,seconds).cues.map(c=>({...c,start:Math.round(c.start*1000),end:Math.round(c.end*1000)})):
       (await mediaTools.alignCaptions(audio,scene)).track.cues;
     const safe=overlay?await mediaTools.directorSafeAreas({dir,anchor}):null;
@@ -162,6 +177,7 @@ export function directorService({root,projects,requireAsset,turn=directorTurn,re
       const design=studioDesign(draft.presentation.design);
       brief.presentation={evidence,graphic:scene.graphic,design,palette:studioPalette(design)};
     }
+    if(draft.explainer&&scene.graphic)brief.graphic=scene.graphic;
     if(op==='brief'){
       cleanScene(await projects.read(project.id),input);
       return {briefId:briefId(project,input.scene),brief,spec:artSpec(input.ui),next:'submit_art'};
@@ -218,7 +234,7 @@ export function directorService({root,projects,requireAsset,turn=directorTurn,re
       return {candidate:available.every(Boolean)?item.result:null};
     }
     if(op==='candidate')return (await previous(project,input,input.previous)).result;
-    if(!['preview','brief','submit','frames'].includes(op))throw issue('invalid');
+    if(!['preview','brief','submit','frames','graphic'].includes(op))throw issue('invalid');
     if(tasks.get(key)?.active)throw issue('busy');
     const notify=(phase,round=1)=>tasks.set(key,{phase,round,active:!['done','failed'].includes(phase)});
     notify(op==='preview'?'writing':'preview');

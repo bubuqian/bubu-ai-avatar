@@ -162,7 +162,8 @@ export function mountAISettings({request,changed,defaultModel}){
     finally{testing=false;show();}
   }
   const savedMode=read('director-mode');
-  if(['api','codex','rules'].includes(savedMode))mode.value=savedMode;
+  // An external agent needs no provider in the browser. Preserve existing choices.
+  mode.value=['api','codex','rules'].includes(savedMode)?savedMode:'rules';
   let saved={};
   try{const s=JSON.parse(read('ai-api-settings'));if(s&&typeof s.url==='string'&&safeUrl(s.url))saved=s;}catch{}
   base.value=saved.url||OFFICIAL;

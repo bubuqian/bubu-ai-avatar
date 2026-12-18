@@ -23,6 +23,10 @@
 
 ## Agent：直接选用或学习
 
+每个分镜各做三个决定：观众需要理解什么关系，如何画清楚，再选用哪套视觉语言。知识讲解、演示讲解的智能自由编排都能编辑要点卡、数字卡、对比、柱状、折线、饼图、进度、流程、关系、组织、分支、时间轴、步骤和重点标注。例如「分工」画成组织图，「满位怎么办」用分支汇合；若讲的是开伞时连杆的运动，按真实音轨自制可定位动画更合适。既可以混合使用，也可以只用一种。模板不决定题材。
+
+用 `inspect` 核对实际挂载的内容。内置图解采用音轨后可用 `preview_graphic` 预演；原创动效按 `scene_brief` 的时长与安全区制作。外部动画或视频存在时优先播放它，移除后再显示图解。PPT 中的数字、单位与所引页面对应。
+
 允许 Agent 自由创作时，推荐使用知识讲解或演示讲解的「智能自由编排」。Agent 可以从零写 HTML 动画，也可以只借鉴模板的字体、动效或配色。将动画用于图解或人物旁注，保留的 PPT 原页单独展示。先用实际旁白预演，由你确认后再采用。
 
 在应用目录运行 `node agent.mjs templates`。MCP 工具为 `avatar_templates`。不需要运行服务或模型。按需传下面的 JSON（CLI 用 `node agent.mjs templates --file request.json` 或 `node agent.mjs templates -` 从标准输入读取）。
@@ -36,6 +40,10 @@
 3. 例如讲“为什么删掉文件还能找回”：可取玻璃折射边缘、暗字和浮层的层级关系，用文档从列表移入回收站的动作解释。不要把范例的三栏、文案或数字也照抄过来。需要原创动效时，走 [项目 Skill 的验收流程](skills/avatar-studio/SKILL.md)，逐段依据实际音轨和安全区创作。
 
 ## English
+
+Choose the relationship, the drawing and the visual language independently. Explainers and Studio presentations offer key points, numbers, comparisons, bars, lines, pie, progress, flow, relationships, org charts, branches, timelines, steps and highlights. Show responsibilities as a tree, alternatives as branches and a moving umbrella linkage with custom animation. Mix formats shot by shot.
+
+Check actual bindings with `inspect`. Use `preview_graphic` after audio approval or create original timed art from `scene_brief`. Attached animation or footage takes precedence; removing it restores the diagram. Match figures and units to the cited slides.
 
 **Choose from 22 built-in templates or let your agent design original motion graphics.** [Find a theme by use case](#22-templates).
 

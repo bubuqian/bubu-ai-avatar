@@ -38,6 +38,17 @@ function fixture(lang='en'){
     edit:(p,scene,patch)=>run('edit',{...ref(p),scene,patch})};
 }
 
+test('editing legacy slide narration keeps the old renderer until the graphic itself is replaced',async()=>{
+  const f=fixture(),p=await f.run('create',create);
+  const plan=await f.run('apply',{...ref(p),scenes:[mixed,single]});
+  delete f.saved.scenes[0].graphic.chartVersion;
+  const before=structuredClone(f.saved.scenes[0].graphic);
+  const revised=await f.edit(plan,1,{text:'The two sample sizes were 15 and 30.'});
+  assert.deepEqual(normalizePlan(f.saved).scenes[0].graphic,before);
+  await f.edit(revised,1,{graphic:mixed.graphic});
+  assert.equal(normalizePlan(f.saved).scenes[0].graphic.chartVersion,1);
+});
+
 test('studio apply joins pages in narrative order, preserves repeated sources and keeps creative notes out of speech',async()=>{
   const f=fixture(),p=await f.run('create',create);
   const plan=await f.run('apply',{...ref(p),scenes:[mixed,single]});

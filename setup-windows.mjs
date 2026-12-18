@@ -5,7 +5,6 @@ import {spawn,spawnSync} from 'node:child_process';
 import {dirname,join,resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {findCodex} from './codex-runtime.mjs';
 import {detectPoppler} from './setup-pdf.mjs';
 import {createInterface} from 'node:readline/promises';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -13,7 +12,7 @@ import {isNativePath} from './runtime-paths.mjs';
 import {GSAP_VERSION,HYPERFRAMES_VERSION,MOTION_REGISTRY,motionHome,validMotionLock} from './motion-runtime-paths.mjs';
 import {eligibleNvidia,installNative,managedPaths,modelStatus,nativeRuntimeStatus,winsupport} from './setup-native.mjs';
 import {S,chooseSetupLanguage,setupGuide,setupHandoff,setupLanguage,setupList,validSetupLanguage} from './setup-language.mjs';
-import {setupReadiness,formatReadiness} from './setup-readiness.mjs';
+import {setupReadiness,formatReadiness,presenterChecklist} from './setup-readiness.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
 const data=resolve(process.env.AVATAR_STUDIO_DATA||join(root,'local-data')), reports=join(data,'setup');
@@ -354,10 +353,6 @@ async function setup(opts,vars){
       vars.AVATAR_HYPERFRAMES_BROWSER=motion.browser;
       if(!motion.managedInstalled)Object.assign(vars,{AVATAR_HYPERFRAMES_CLI:motion.cli,AVATAR_HYPERFRAMES_GSAP:motion.gsap});
     }
-    const codexExe=await findCodex({...process.env,AVATAR_CODEX_BIN:vars.AVATAR_CODEX_BIN});
-    // An automatically detected app package moves on update. Report it but
-    // keep only a working explicit override in the user's saved settings.
-    if(vars.AVATAR_CODEX_BIN!==codexExe)delete vars.AVATAR_CODEX_BIN;
     const office=located(vars.AVATAR_SOFFICE,...queryPath('soffice.exe'),knownPath(process.env.ProgramFiles,'LibreOffice','program','soffice.exe'));
     if(office)vars.AVATAR_SOFFICE=office;
 
@@ -385,8 +380,7 @@ async function setup(opts,vars){
       const probeArgs=[join(root,'setup-comfy-check.mjs'),...(includeH3Image?['-IncludeH3Image']:[])];
       const output=info(process.execPath,probeArgs,{stdoutOnly:true,timeout:24000,env:{...process.env,AVATAR_COMFY_URL:chosen.url}});
       try{if(output)graphs=JSON.parse(output);}catch{}
-      if(graphs)for(const [name,record] of Object.entries(graphs))notify(S('workflowLine',{name,state:record.status}));
-      else notify(S('graphsUnknown'));
+      if(!graphs)notify(S('graphsUnknown'));
     }else notify(S('comfyMissing'));
     notify(S('nativeChecks'));
     if(interactive)await nativeOptions(opts,vars,{yes,step,notify});
@@ -404,16 +398,12 @@ async function setup(opts,vars){
         checked?.integrity==='mismatch'&&(group!=='vox'||checked.failedFile===path)?'checksum-mismatch':'file-size-matches';
       return {group,path,expectedBytes:bytes,status,...(optional?{optional}:{})};
     });
-    const describe=probe=>S(({
-      'python-not-found':'pythonMissing','python-runtime-verified':'pythonFound','python-runtime-failed':'pythonFailed',
-      'python-dependencies-missing':'pythonDepsMissing',
-    })[probe.status]||'pythonUnknown',{missing:setupList(probe.missing||[])});
-    const modelLabel=detail=>S(({verified:'verifiedModel',external:'externalModel',mismatch:'failedModel'})[detail.integrity]||'modelIncomplete',{name:detail.failedFile});
-    notify(S('voiceStatus',{detail:describe(voice),weights:modelLabel(voice)}));
-    notify(S('matteStatus',{detail:describe(matte),weights:modelLabel(matte)}));
-    notify(S('qcStatus',{detail:describe(qc)}));
+    for(const model of [voice,matte]){
+      if(model.integrity==='mismatch')notify(S('failedModel',{name:model.failedFile}));
+      if(model.integrity==='external')notify(S('externalModel'));
+    }
     const report={version:1,language:setupLanguage(),architecture:arch,node:{path:process.execPath,version:process.version,architecture:process.arch},ffmpeg:media,pdf,motion,
-      codexExe,office,comfy:{chosen,reachable,requested,graphs,modelDirectory:modelRoot,...(includeH3Image?{includeH3Image}:{})},voice,matte,qc,modelFiles,gpuTest:'not-run',dataDirectory:data,reportDirectory:reports};
+      office,comfy:{chosen,reachable,requested,graphs,modelDirectory:modelRoot,...(includeH3Image?{includeH3Image}:{})},voice,matte,qc,modelFiles,gpuTest:'not-run',dataDirectory:data,reportDirectory:reports};
     report.readiness=setupReadiness(report);
     if(opts.checkonly){console.log(stringify(report).trimEnd());return;}
     const summary=formatReadiness(report.readiness);
@@ -431,9 +421,9 @@ async function setup(opts,vars){
       if(/^[\x20-\x7e]+$/u.test(process.execPath)&&!/[%"!^]/u.test(process.execPath))await safeWrite(nodePath,process.execPath+'\r\n');
       notify(S('configSaved'));
     }
-    notify('\n'+summary);
+    notify(presenterChecklist(report));
     notify(S('reportPath',{path:reports}));
-    if(interactive){
+    if(interactive&&await yes(S('connectPrompt'))){
       try{
         const {connectAgent}=await import('./connect-agent.mjs');
         await connectAgent({language:setupLanguage(),rl});
@@ -443,6 +433,9 @@ async function setup(opts,vars){
           :'可选的 Agent 连接未完成。请检查程序包和目录权限，之后可双击 Connect-Agent.bat 重试。';
         notify(message+' ['+(error.code||'error')+']');
       }
+    }else{
+      const {showFirstVideo}=await import('./connect-agent.mjs');
+      showFirstVideo(setupLanguage(),notify);
     }
   }finally{rl?.close();}
 }

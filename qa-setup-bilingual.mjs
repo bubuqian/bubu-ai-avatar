@@ -30,6 +30,8 @@ const report=(pick,env,launcher)=>{
   assert.equal(r.code,0,r.error||r.output);
   const body=JSON.parse(r.output);
   assert.equal(body.gpuTest,'not-run');
+  assert(!Object.hasOwn(body,'codexExe'));
+  assert(!body.readiness.rows.some(r=>r.id==='ai'));
   assert.equal(body.readiness.rows.find(row=>row.id==='tailVideo').status,'blocked');
   assert.equal(body.readiness.rows.find(row=>row.id==='node').status,'available');
   assert.equal(body.motion.registryPinsValid,true);
@@ -122,7 +124,12 @@ for(const lang of ['en','zh']){
   const summary=await readFile(join(dir,'local-data','setup','Setup-Readiness.txt'),'utf8');
   assert.match(summary,lang==='en'?/No GPU generation was run/u:/本次未执行 GPU 生成/u);
   assert.match(summary,lang==='en'?/\[Blocked\] FastH3 first\/last frames/u:/\[需处理\] FastH3 首尾帧/u);
-  assert.ok(r.output.replaceAll('\r','').includes(summary.trim()));
+  assert(!r.output.replaceAll('\r','').includes(summary.trim()));
+  assert.match(r.output,/Start-Bubu-AI-Avatar\.bat/u);
+  assert.match(r.output,/4–15/u);
+  assert.match(r.output,lang==='en'?/Before making your first video/u:/首次制作前还需/u);
+  assert.match(r.output,lang==='en'?/Use Bubu AI Avatar to help me make a presenter video\./u:/用 Bubu AI Avatar 帮我做一条数字人视频。/u);
+  assert.doesNotMatch(r.output,/reg\.exe|Codex CLI|Microsoft Store|python-runtime-/u);
   assert.equal(results.readiness.rows.find(row=>row.id==='voice').status,'blocked');
   const guide=await readFile(join(dir,'local-data','setup','COMFYUI-TO-CODEX.md'),'utf8');
   assertStandard(r.output,r.error,cfg,results,summary,guide);

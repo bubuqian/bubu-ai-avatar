@@ -1,3 +1,4 @@
+import {GRAPHIC_KINDS,graphicLabel} from './graphic-options.js';
 export const PRESENTATION_VERSION='avatar-presentation@1.0.0';
 // Stamp only newly created explainers and presentations. Absence selects legacy graphics.
 export const EDITORIAL_STYLE='editorial-v1';
@@ -55,7 +56,7 @@ export function verticalAnchorIssue(draft){
 }
 export const PRESENTATION_LAYOUTS=Object.freeze({pip:'PPT 主画面 · 四角圆形头像',host:'全屏人物 · 幻灯片浮层',split:'左右各半 · 人物与幻灯片',board:'纯幻灯片 / 图解',stack:'竖屏 · 上方幻灯片，下方人物',layered:'全屏人物 · 动态图文叠层'});
 export const CORNERS=Object.freeze({auto:'自动选择遮挡最少的一角','bottom-right':'同等留白时优先右下','top-right':'同等留白时优先右上','bottom-left':'同等留白时优先左下','top-left':'同等留白时优先左上'});
-export const GRAPHICS=Object.freeze({original:'原始页',card:'要点卡',number:'数字卡',compare:'对比图',bars:'柱状图',flow:'流程图',diagram:'关系示意'});
+export const GRAPHICS=Object.freeze({original:'原始页',...Object.fromEntries(GRAPHIC_KINDS.map(k=>[k,graphicLabel(k)]))});
 // A studio animation is a reversible alternative to a sourced graphic, never
 // a replacement for a slide. The server rechecks the source before rendering.
 export function studioAnimationRole(draft,scene){

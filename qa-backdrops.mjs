@@ -11,7 +11,8 @@ import {sha, DESK_RIG, DESK_COMPOSITE_PROFILE} from './profile.mjs';
 test('Six offline plates and a custom upload: registration, edge blending and desk compositing', {timeout:90000}, async t=>{
   const dir=await mkdtemp(join(tmpdir(),'bubu plate ')),cwd=import.meta.dirname;
   const env={...process.env,AVATAR_STUDIO_PORT:'0',AVATAR_STUDIO_DATA:dir,AVATAR_COMFY_URL:'http://127.0.0.1:1',
-    AVATAR_MATTE_NATIVE:'1',AVATAR_MATTE_PYTHON:process.env.AVATAR_QA_PYTHON||'',PYTHONDONTWRITEBYTECODE:'1'};
+    AVATAR_MATTE_NATIVE:'1',AVATAR_MATTE_PYTHON:process.env.AVATAR_QA_PYTHON||'',AVATAR_QC_NATIVE:'1',
+    AVATAR_QC_PYTHON:process.env.AVATAR_QA_PYTHON||'',PYTHONDONTWRITEBYTECODE:'1'};
   const child=spawn(process.execPath,['server.mjs'],{cwd,env,windowsHide:true});
   t.after(()=>{if(child.exitCode===null)child.kill()});
   const base=await new Promise((yes,no)=>{
@@ -27,6 +28,7 @@ test('Six offline plates and a custom upload: registration, edge blending and de
   assert.equal((await get('/api/agent/identity')).backdrops,1);
   assert.equal((await get('/api/agent/identity')).deskRig,1);
   assert.equal((await get('/api/config')).deskRig,1);
+  assert.equal((await get('/api/config')).portraitFraming,1);
   assert.equal(BACKDROPS.length,6);
   const keys=new Map();
   for(const item of BACKDROPS){
@@ -72,6 +74,13 @@ test('Six offline plates and a custom upload: registration, edge blending and de
     assert.equal(review.status,'done',JSON.stringify(state).slice(-850));
     assert.equal(review.next,'review');
     assert.equal(review.stage,'studio');
+    assert.equal(review.framing.shot,'half');
+    assert.equal(review.framing.target,'lecture');
+    assert.ok(review.framingNotice);
+    assert.equal(review.framingPreview,'/media/'+job.jobId+'/framing-preview.png');
+    const preview=Buffer.from(await (await fetch(base+review.framingPreview)).arrayBuffer());
+    assert.equal(preview.readUInt32BE(16),1280);
+    assert.equal(preview.readUInt32BE(20),720);
     assert.equal(state.stats.maskMethod,'source-alpha');
     assert.equal(state.stats.edgeBlend,'natural-v1',id||'custom upload');
     assert.equal(state.anchorMethod,'cutout');
@@ -88,7 +97,7 @@ test('Six offline plates and a custom upload: registration, edge blending and de
     if(item.background){
       assert.deepEqual([...pixels.subarray(0,3)],[32,32,32]);
       // The unscaled top fringe would have green ~132 with plain alpha-over.
-      const i=3*(764+1536*(1152-801));
+      const i=3*(764+1536*(Math.round(1152*state.stats.headTop)-1));
       assert(pixels[i+1]<85 && pixels[i]>75,'use the original matte beyond the tight crop to remove white spill');
     }
     if(item.framing){

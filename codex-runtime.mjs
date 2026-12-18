@@ -1,34 +1,10 @@
-import {execFile} from 'node:child_process';
 import {stat} from 'node:fs/promises';
 import {win32 as path} from 'node:path';
-import {promisify} from 'node:util';
-
-const run=promisify(execFile);
 const file=async name=>{try{return (await stat(name)).isFile();}catch{return false;}};
 const local=s=>typeof s==='string'&&/^[a-z]:[\\/]/iu.test(s)&&!s.includes('\0');
 const desktopRoot=/[\\/]OpenAI\.Codex_[^\\/]+[\\/]app[\\/]codex\.exe$/iu;
 
-// Read only Codex's current-user AppX registration. Unlike starting PowerShell,
-// reg.exe does not initialize the user's profile or a module cache on first use.
-async function installedDesktop(env){
-  const root=env.SystemRoot||env.SYSTEMROOT;
-  if(!local(root))return '';
-  const reg=path.join(root,'System32','reg.exe');
-  const packages='HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages';
-  const query=async args=>(await run(reg,['query',...args],{windowsHide:true,timeout:3000,maxBuffer:32768,encoding:'utf8'})).stdout;
-  try{
-    const entries=await query([packages,'/f','OpenAI.Codex_*','/k']);
-    const names=entries.split(/\r?\n/u).map(s=>path.basename(s.trim()))
-      .filter(s=>/^OpenAI\.Codex_[\d.]+_(?:x64|arm64|x86|neutral)__2p2nqsd0c76g0$/iu.test(s))
-      .sort((a,b)=>b.localeCompare(a,'en',{numeric:true}));
-    for(const name of names){
-      const value=await query([path.join(packages,name),'/v','PackageRootFolder']).catch(()=>'');
-      const dir=value.match(/^\s*PackageRootFolder\s+REG_SZ\s+(.+)$/imu)?.[1]?.trim();
-      if(local(dir)&&path.basename(dir)===name&&await file(path.join(dir,'app','resources','codex.exe')))return dir;
-    }
-  }catch{/* Optional installation not registered for this Windows account. */}
-  return '';
-}
+// No Store/registry discovery. Only resolve a configured CLI, PATH or an npm install.
 
 // npm launchers are scripts. Resolve their native executable instead of
 // invoking cmd.exe with user content, or relying on shell file associations.
@@ -41,8 +17,7 @@ function* npmBins(prefix,arch){
   }
 }
 
-export function windowsCodexResolver({exists=file,desktop=installedDesktop,arch=process.arch}={}){
-  let cached='',pending;
+export function windowsCodexResolver({exists=file,arch=process.arch}={}){
   return async function locate(env=process.env){
     const configured=env.AVATAR_CODEX_BIN;
     const candidate=async p=>{
@@ -58,7 +33,7 @@ export function windowsCodexResolver({exists=file,desktop=installedDesktop,arch=
       const exe=await candidate(path.join(dir,'codex.exe'));
       if(exe)return exe;
     }
-    if(cached&&await exists(cached))return cached;
+
     for(const prefix of [env.NPM_CONFIG_PREFIX,env.npm_config_prefix,env.APPDATA&&path.join(env.APPDATA,'npm')]){
       if(local(prefix))dirs.add(prefix);
     }
@@ -66,12 +41,7 @@ export function windowsCodexResolver({exists=file,desktop=installedDesktop,arch=
       if(!await exists(path.join(prefix,'node_modules','@openai','codex','package.json')))continue;
       for(const exe of npmBins(prefix,arch))if(await exists(exe))return exe;
     }
-    // Coalesce refreshes; never cache a miss or a vanished versioned path.
-    pending??=desktop(env).then(async root=>{
-      cached=local(root)?await candidate(path.join(root,'app','resources','codex.exe')):'';
-      return cached;
-    }).finally(()=>{pending=undefined;});
-    return pending;
+    return '';
   };
 }
 
@@ -81,7 +51,7 @@ export async function findCodex(env=process.env){
   return windows(env);
 }
 export function missingCodex(){
-  return Object.assign(Error('找不到 Codex CLI。请安装 Codex 桌面版或独立 CLI，然后刷新模型。'),{uiId:'ai.cliMissing'});
+  return Object.assign(Error('未找到 Codex CLI。使用网页 AI 时，请在 PATH 或 AVATAR_CODEX_BIN 指定 CLI 后重启应用。也可改用 API 或本地规则。'),{uiId:'ai.cliMissing'});
 }
 export async function requireCodex(){
   const exe=await findCodex();

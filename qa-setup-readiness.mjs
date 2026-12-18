@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {setupReadiness,formatReadiness} from './setup-readiness.mjs';
+import {setupReadiness,formatReadiness,presenterChecklist} from './setup-readiness.mjs';
 
 function snapshot(language='en'){
   const python={status:'python-runtime-verified',filesFound:true,integrity:'verified'};
@@ -24,7 +24,8 @@ function rows(report){
 test('Matching ComfyUI node options and runtime smoke checks do not certify inference',()=>{
   const data=snapshot(),result=rows(data);
   for(const key of ['media','node','comfy','alpha','qc'])assert.equal(result[key].status,'available');
-  for(const key of ['video','tailVideo','motion','motionVideo','image','sceneAnchor','background','matte','voice','ai']){
+  assert.ok(!Object.hasOwn(result,'ai'));
+  for(const key of ['video','tailVideo','motion','motionVideo','image','sceneAnchor','background','matte','voice']){
     assert.equal(result[key].status,'untested',key);
     assert.equal(result[key].blockers.length,0);
   }
@@ -44,6 +45,23 @@ test('Partial dependencies do not block unrelated workflows',()=>{
   assert.match(result.image.detail,/not verified/u);
   assert.match(result.video.detail,/Nodes and options match/u);
   assert.doesNotMatch(formatReadiness(setupReadiness(data)),/raw API response/u);
+});
+test('The short first-video checklist separates essential steps from optional tools',()=>{
+  for(const language of ['zh','en']){
+    const data=snapshot(language);
+    data.pdf={canRender:false,canExtractText:false};
+    data.motion.found=false;
+    data.codexExe='old setting';
+    assert.match(presenterChecklist(data),language==='zh'?/基础检查通过/u:/Basic checks passed/u);
+    assert.doesNotMatch(formatReadiness(setupReadiness(data)),/Codex|AI planning|智能编排/u);
+    data.comfy.graphs.tailVideo.status='incomplete';
+    assert.match(presenterChecklist(data),language==='zh'?/工作流/u:/workflows/u);
+    data.comfy.chosen=null;
+    data.voice.integrity='mismatch';
+    data.matte.filesFound=false;
+    assert.match(presenterChecklist(data),language==='zh'?/连接 ComfyUI.*录音.*定妆照/u:/connect ComfyUI.*recording.*presenter photo/u);
+    assert.doesNotMatch(presenterChecklist(data),/Codex|API|Poppler|workflow|ffprobe|api-verified/u);
+  }
 });
 test('Default setup omits image rows, optional counters and activation hints even with stale probe data',()=>{
   for(const lang of ['zh','en']){

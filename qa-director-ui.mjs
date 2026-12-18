@@ -12,6 +12,36 @@ import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {EXPLAINER_VERSION} from './dist/explainer-options.js';
+import {confirmDirectorReplacement,keepsStoryboardMedia} from './dist/director-ui.js';
+import {selectUiLanguage,uiLanguage} from './dist/ui-language.js';
+
+test('AI reapply checks graphics even without audio and warns only for retained media',t=>{
+  const language=uiLanguage(),previous=globalThis.confirm;
+  t.after(()=>{
+    selectUiLanguage(language,{remember:false});
+    if(previous===undefined)delete globalThis.confirm;else globalThis.confirm=previous;
+  });
+  const line={text:'Choose a route.',language:'en'},graphic={kind:'flow',items:[{label:'A'},{label:'B'}]};
+  const scene={...line,explainerKind:'board',graphic},next={...line,kind:'board'};
+  const data={explainer:{},scenes:[scene]},messages=[];
+  globalThis.confirm=msg=>{messages.push(msg);return false;};
+  assert.equal(confirmDirectorReplacement(data,[{...next,graphic:structuredClone(graphic)}]),true);
+  assert.equal(messages.length,0);
+  for(const lang of ['en','zh']){
+    selectUiLanguage(lang,{remember:false});
+    assert.equal(confirmDirectorReplacement(data,[next]),false);
+    assert.match(messages.at(-1),lang==='en'?/replaced or removed in segments: 1/u:/替换或移除：1/u);
+    const attached={...scene,animationHtml:'custom.html'};
+    assert.equal(confirmDirectorReplacement({...data,scenes:[attached]},[{...next,graphic:{...graphic,kind:'steps'}}]),false);
+    assert.match(messages.at(-1),lang==='en'?/Existing media will still play/u:/仍播放已有素材/u);
+    assert.equal(attached.animationHtml,'custom.html');
+  }
+  const still={...scene,broll:'image.png'};
+  assert.equal(keepsStoryboardMedia(still,next),true);
+  assert.equal(keepsStoryboardMedia(still,{...next,kind:'overlay'}),false);
+  assert.equal(keepsStoryboardMedia({...still,broll:'clip.mp4',animation:{}},{...next,kind:'overlay'}),true);
+  assert.equal(keepsStoryboardMedia(still,{...next,text:'Another line.'}),false);
+});
 
 test('Director UI: opt-in, bilingual draft, consent, revision guards, rehearsal, edit and undo', {timeout:65000},async t=>{
   const dir=await mkdtemp(join(tmpdir(),'avatar-creative-editor-'));
@@ -179,6 +209,12 @@ test('Director UI: opt-in, bilingual draft, consent, revision guards, rehearsal,
   await set('#director-prior','applied');await click('#director-preview');await idle();
   assert.equal(calls.at(-1).payload.previous,adopted[0].animationHtml);
   await click('#explainer-stage-toggle');await wait('#explainer-segment-1-text');
+  await click('#explainer-scenes .chart-open');await wait('.chart-caution');
+  assert.match(await flag('.chart-caution','textContent'),/Attached media plays first/u);
+  await click('.chart-apply');await click('#explainer-apply');
+  await page.waitForSelector('#explainer-apply:not([disabled])');
+  assert.match(prompts.at(-1),/Existing media will still play/u);
+  assert.deepEqual((await projects(id)).draft.scenes,adopted,'cancel preserves adopted media');
   await set('#explainer-segment-1-text','An edited opening.');
   await set('#explainer-segment-1-kind','board');
   await click('#explainer-apply');await page.waitForSelector('#explainer-apply:not([disabled])');

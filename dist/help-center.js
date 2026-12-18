@@ -26,7 +26,7 @@ function mini(mode){
 const names={
   none:['只有选题','Just a topic'],script:['已写好的讲稿','A finished script'],notes:['笔记或研究报告','Notes or a report'],
   deck:['汇报 PPT 或其他演示文稿','A slide deck or presentation'],clips:['现成视频或动画','Existing videos or animations'],
-  wide:['宽屏 16:9','Widescreen 16:9'],portrait:['竖屏 9:16','Portrait 9:16'],landscape:['原幅 4:3','Original 4:3'],talk:['纯人物口播','Presenter only'],
+  wide:['16:9 宽屏','16:9 widescreen'],portrait:['9:16 竖屏','9:16 portrait'],landscape:['4:3 横屏','4:3 landscape'],talk:['纯人物口播','Presenter only'],
   explain:['边讲边配图','Explanations with visuals'],preserve:['突出幻灯片原页','Keep slides prominent'],
   host:['突出人物','Feature the presenter'],split:['人物与幻灯片各半','Show both equally'],
   dynamic:['原页与人物交替','Vary the layout'],redesign:['把材料重组为动效','Rebuild as motion graphics'],
@@ -167,11 +167,12 @@ function agentSteps(container){
     content.replaceChildren(
       promptCard(['发给当前 Agent','Send to your current agent'],()=>agentPrompt(first,'portable',uiLanguage()),'help-agent-current'),
       node('p',agentMethods.portable.hint,'help-agent-hint'),
-      node('small',['复制 Skill 不代表已加载或能出片。在新对话里先问：「用 Bubu AI Avatar Skill 只读检查应用目录和连接状态，不生成。」','Copying a Skill does not verify loading or rendering. In a new chat, ask: “Use the Bubu AI Avatar Skill to check the app folder and connection. Read only, no rendering.”'],'help-agent-hint'),
-      promptCard(['接入后，这样开始创作','After connecting, try this'],[
-        '用 Bubu AI Avatar 帮我做一期 60 秒的知识分享，讲讲为什么电影院的大杯爆米花显得划算。先给我看讲稿和分镜，不要生成。',
-        'Use Bubu AI Avatar to make a 60-second explainer about why large popcorn seems like a bargain at the movies. Show me the script and storyboard first. Don’t render yet.'
-      ],'help-agent-example'));
+      promptCard(['接入后，在新对话里发送','After setup, send this in a new chat'],[
+        '用 Bubu AI Avatar 帮我做一条数字人视频。',
+        'Use Bubu AI Avatar to help me make a presenter video.'
+      ],'help-agent-example'),
+      node('p',['助手会引导你选主题、时长和画幅。第一次用自己的形象和声音？准备一张清晰的正面半身照，以及一段 4–15 秒的自拍视频或录音，只需你一人说话。','Your agent will ask about the topic, duration and aspect ratio. For a new presenter, prepare a clear front-facing upper-body photo and a 4–15 second selfie video or audio clip of just you speaking.'],'help-agent-hint'),
+      node('small',['想自己操作？在「项目库」点「新建项目」。下次双击安装目录里的 Start-Bubu-AI-Avatar.bat 即可打开。','Prefer manual editing? Choose Projects → New project. Double-click Start-Bubu-AI-Avatar.bat in the app folder to reopen it.'],'help-agent-hint'));
     renderMethod();
   }
   function renderMethod(){

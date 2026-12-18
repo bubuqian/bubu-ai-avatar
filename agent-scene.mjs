@@ -13,11 +13,13 @@ import {normalizeAnchorFraming} from './dist/anchor-options.js';
 import {backdropById} from './dist/backdrops.js';
 import {PRESENTATION_MODES,CORNERS,PRESENTER_SIDES,isCollectionStyle} from './dist/presentation-options.js';
 import {portraitStage,projectTheme} from './agent-contract.mjs';
+import {projectOrientation} from './agent-aspect.mjs';
 import {studioDesign} from './dist/studio-design.js';
 import {hasProjectType} from './dist/project-types.js';
 import {validWideTop,WIDE_MAX_TOP} from './dist/output-options.js';
 import {voiceContext,keepVoiceCandidate,hasApprovedAudio} from './dist/audio-review.js';
 import {applyMedia,requireInput} from './agent-media.mjs';
+import {importVoiceRef} from './agent-media-info.mjs';
 export {requireInput};
 
 function speak(ctx,line,language){
@@ -54,6 +56,15 @@ function graphic(ctx,line,mode){
     '自定义图解只适用于智能自由编排。','Only studio mode accepts custom graphics.');
   return {kind:g.kind,title:g.title,summary:g.summary??'',unit:g.unit??'',animation:g.animation??'reveal',
     items:(g.items??[]).map(v=>({label:v?.label,value:v?.value??''}))};
+}
+
+function checkGraphicSupport(ctx,type,g){
+  if(!g||g.kind==='original')return;
+  const compatible=type==='presentation'&&['card','number','bars','flow','diagram','compare'].includes(g.kind)&&
+    (g.items?.length??0)<=4;
+  requireInput(ctx,compatible||ctx.graphics?.()!==0,
+    '当前服务不支持此图解。请在空闲时重启新版工作室，或改用自创动画。',
+    'This server cannot render that graphic. Restart the updated Studio when idle or use original artwork.');
 }
 
 function slideSources(ctx,mode,deck,line,index){
@@ -118,6 +129,11 @@ function sceneList(ctx,type,raw,language){
 export async function bindScenes(ctx,type,draft,raw,deck){
   const language=draft.deckWork?.language??raw.language??'zh';
   const lines=sceneList(ctx,type,raw,language), scenes=lines.map(line=>speak(ctx,line,language));
+  for(const line of lines){
+    if(line.graphic!==undefined)requireInput(ctx,type==='presentation'||type==='explainer',
+      '此模式不支持结构化图解。','This project type does not support structured graphics.');
+    checkGraphicSupport(ctx,type,line.graphic);
+  }
   requireInput(ctx,type==='presentation'||lines.every(line=>line.pages===undefined&&line.evidence===undefined),
     '仅演示讲解支持引用课件页面。','Only presentations support deck citations.');
   const text=raw.script??scenes.map(s=>s.text).join('\n');
@@ -126,7 +142,8 @@ export async function bindScenes(ctx,type,draft,raw,deck){
     slideScenes(ctx,draft,deck,raw,lines,scenes,language);
   }else if(type==='explainer'){
     const storyboard=validateExplainerStoryboard({version:EXPLAINER_VERSION,scenes:lines.map((line,i)=>({
-      kind:line.kind??(line.title?'overlay':'host'),text:scenes[i].text,language,title:line.title,body:line.body,source:line.source}))});
+      kind:line.kind??(line.title||line.graphic?'overlay':'host'),text:scenes[i].text,language,
+      title:line.title,body:line.body,source:line.source,graphic:line.graphic}))});
     draft.explainer={version:EXPLAINER_VERSION};
     draft.explainerDraft={text,language,resources:'',storyboard:{...storyboard,input:{text,language}}};
     for(const [i,s] of scenes.entries()){
@@ -136,6 +153,7 @@ export async function bindScenes(ctx,type,draft,raw,deck){
         Object.assign(b,{directorBrief:s.directorBrief,motion:s.motion});
       }
       s.explainerKind=b.kind;s.layout=EXPLAINER_LAYOUTS[b.kind];s.explainerSource=b.source;
+      if(b.graphic)s.graphic=structuredClone(b.graphic);
       s.visual={...s.visual,title:b.title,body:b.body};
     }
   }else if(type==='manuscript'){
@@ -197,11 +215,17 @@ function reviseDelivery(ctx,scene,patch,hasVideo){
 
 function reviseStoryboard(ctx,draft,scene,patch){
   const rows=draft.scenes.map(s=>({kind:s.explainerKind,text:s.text,language:s.language,title:s.visual?.title,
-    body:s.visual?.body,source:s.explainerSource}));
+    body:s.visual?.body,source:s.explainerSource,graphic:s.graphic}));
   const index=draft.scenes.indexOf(scene);
   for(const name of ['kind','title','body','source'])if(patch[name]!==undefined)rows[index][name]=patch[name];
+  if(patch.graphic!==undefined){
+    rows[index].graphic=patch.graphic;
+    if(patch.title===undefined&&patch.graphic.title)rows[index].title=patch.graphic.title;
+  }else if(patch.kind==='host')delete rows[index].graphic;
   const checked=validateExplainerStoryboard({version:EXPLAINER_VERSION,scenes:rows});
   const row=checked.scenes[index];
+  if(row.graphic)scene.graphic=row.graphic;
+  else delete scene.graphic;
   Object.assign(scene,{layout:EXPLAINER_LAYOUTS[row.kind],explainerKind:row.kind,explainerSource:row.source,
     visual:{...scene.visual,title:row.title,body:row.body}});
   const w=draft.explainerDraft;
@@ -209,6 +233,11 @@ function reviseStoryboard(ctx,draft,scene,patch){
   // contain unsaved-in-production creative work from the manual editor.
   const target=w?.storyboard?.scenes?.[index];
   if(target){
+    if(patch.graphic!==undefined||patch.title!==undefined||patch.kind==='host'){
+      if(row.graphic)target.graphic=structuredClone(row.graphic);
+      else delete target.graphic;
+      target.title=row.title;
+    }
     for(const key of ['kind','text','title','body','source'])if(patch[key]!==undefined)target[key]=row[key];
     if(patch.text!==undefined)target.estimateSeconds=row.estimateSeconds;
     if(patch.motion!==undefined)target.motion=scene.motion;
@@ -239,6 +268,9 @@ async function reviseSlide(ctx,p,scene,patch){
   const validated=parsePresentation({title,outline:title,segments},settings,deck).scenes[scenes.indexOf(scene)];
   requireInput(ctx,patch.layout===undefined||patch.layout===validated.layout,
     '所选版式与本段画面不兼容。','The layout conflicts with this visual.');
+  // Revalidate against the cited pages, but only opt into the new renderer
+  // when the caller actually asked for a new graphic.
+  if(patch.graphic===undefined)delete validated.graphic;
   Object.assign(scene,validated);
 }
 
@@ -254,10 +286,11 @@ export async function editScene(ctx,p,index,patch){
   }
   requireInput(ctx,(explainer||patch.kind===undefined&&patch.source===undefined)&&
     (explainer||free||patch.title===undefined&&patch.body===undefined)&&
-    (deck||patch.graphic===undefined&&patch.corner===undefined)&&(free||deck||patch.layout===undefined),
+    (deck||(explainer||patch.graphic===undefined)&&patch.corner===undefined)&&(free||deck||patch.layout===undefined),
     '所选项目不支持这种画面调整。','This project does not support the requested visual change.');
   if(['text','motion','cues','audio'].some(key=>patch[key]!==undefined))reviseDelivery(ctx,s,patch,Boolean(draft.motionRef));
-  if(explainer&&['kind','title','body','source','text','directorBrief','motion'].some(key=>patch[key]!==undefined))reviseStoryboard(ctx,draft,s,patch);
+  checkGraphicSupport(ctx,type,patch.graphic);
+  if(explainer&&['kind','title','body','source','text','directorBrief','motion','graphic'].some(key=>patch[key]!==undefined))reviseStoryboard(ctx,draft,s,patch);
   if(deck)await reviseSlide(ctx,p,s,patch);
   if(free){
     if(patch.layout!==undefined)s.layout=patch.layout;
@@ -277,9 +310,11 @@ export async function checkVoiceRef(ctx,asset){
 }
 
 export async function makeDraft(ctx,input){
-  const {type,presenterId,language='zh',orientation}=input;
+  const {type,presenterId,language='zh'}=input;
   requireInput(ctx,hasProjectType(type)&&['zh','en'].includes(language),'项目类型或播讲语言无效。','Invalid project type or spoken language.');
+  const orientation=projectOrientation(input,ctx.lang);
   // Check the effective episode settings before opening or sending any media.
+  for(const line of input.scenes??[])checkGraphicSupport(ctx,type,line.graphic);
   const theme=projectTheme(type,input,ctx.lang);
   requireInput(ctx,!isCollectionStyle(theme.graphicStyle)||ctx.visualTemplates?.()!==0,
     '当前工作室服务不支持此图解风格。请在空闲后重启工作室，尚未上传素材。',
@@ -313,25 +348,23 @@ export async function makeDraft(ctx,input){
   const deckMode=type==='presentation'?(input.mode??(orientation==='portrait'?'vertical':'slides')):null;
   requireInput(ctx,type!=='presentation'||(Object.hasOwn(PRESENTATION_MODES,deckMode)&&input.deck),
     '演示讲解需要课件及有效的版式。','A presentation requires a deck and a supported mode.');
-  requireInput(ctx,orientation===undefined||orientation==='portrait'&&(mode==='talk'||deckMode==='vertical')||
-    orientation==='wide'&&mode==='talk'||
-    orientation==='landscape'&&deckMode!=='vertical','画幅与模板不相容。','Orientation conflicts with the template.');
   if(mode==='talk'&&(orientation==='wide'||orientation===undefined||type==='free'&&orientation==='portrait'))
     requireInput(ctx,ctx.talkFormats?.()!==0,
-      '当前服务不支持所选口播画幅，请空闲时重启。若要保留 4:3，请明确选择 landscape。',
-      'This server does not support the requested presenter format. Restart it when idle, or explicitly choose landscape for 4:3.');
+      '当前服务不支持所选口播比例，请空闲时重启。若要保留原始画幅，请选 4:3 横屏。',
+      'This server does not support the requested presenter format. Restart it when idle, or explicitly choose 4:3 landscape.');
   if(input.wideCropTop!==undefined)
     requireInput(ctx,mode==='talk'&&(orientation??'wide')==='wide'&&validWideTop(input.wideCropTop),
-      `宽屏口播裁切位置须为 0–${WIDE_MAX_TOP} 的偶整数；省略可保留全高。`,`Only widescreen talk accepts wideCropTop: use an even integer from 0 to ${WIDE_MAX_TOP} or omit it to retain full height.`);
+      `仅 16:9 宽屏口播可指定裁切位置，须为 0–${WIDE_MAX_TOP} 的偶整数；省略可保留全高。`,`Only 16:9 widescreen talk accepts wideCropTop: use an even integer from 0 to ${WIDE_MAX_TOP} or omit it to retain full height.`);
   if(deckMode==='vertical')requireInput(ctx,input.centered===true&&!['left','right'].includes(look?.position),
     '竖屏演示请先核实定妆照居中，再传 centered:true。','For vertical presentations confirm the presenter is centered (centered:true).');
   const anchor=look?.anchor||input.anchorAsset||await ctx.asset(input.anchor);
   const {width,height}=await ctx.api('anchor/check',{asset:anchor});
-  const voiceRef=look?.voiceRef||(input.voiceRef?await ctx.asset(input.voiceRef):'');
+  const voiceRef=look?.voiceRef||(input.voiceRef?await importVoiceRef(ctx,input):'');
   if(voiceRef)await checkVoiceRef(ctx,voiceRef);
   const draft={profile:PROFILE.id,title,stage,mode,voiceRef,anchor,anchorApproved:true,consent:true,
     anchorSize:`${width}×${height}`,anchorApprovedMethod:look?.method||(input.anchorAsset?'cutout':'import'),
     anchorApprovedPosition:look?.position||(input.centered?'center':''),
+    ...(look?.shot?{anchorApprovedShot:look.shot}:{}),
     motionRef:'',tailAnchor:true,voiceApproved:false,audioReviewMode:'per-scene',captions:input.captions!==false,aiLabel:true};
   Object.assign(draft,theme);
   if(mode==='talk'&&orientation!=='landscape')draft.outputFormat=orientation??'wide';
@@ -363,7 +396,11 @@ export async function portraitDraft(ctx,input){
   if(backdropById(backdropId)?.framing)requireInput(ctx,ctx.deskRig?.()===1,
     '当前服务不支持新版桌前机位。请在空闲时重启工作室，尚未上传素材。',
     'This Studio server lacks the new desk layouts. Restart Studio when idle. No media uploaded.');
-  const anchorFraming=normalizeAnchorFraming({position:input.position,shot:input.shot});
+  const finalFrame=ctx.portraitFraming?.()===1;
+  requireInput(ctx,finalFrame||input.shot!=='half'&&input.zoom===undefined&&input.target===undefined&&input.wideCropTop===undefined,
+    '请在空闲时重启工作室以使用成片取景。尚未上传原照。','Restart Studio when idle to enable final framing. No photo uploaded.');
+  const anchorFraming=normalizeAnchorFraming({position:input.position,shot:input.shot??(finalFrame?'half':undefined),
+    target:input.target??(finalFrame?'lecture':undefined),zoom:input.zoom,wideCropTop:input.wideCropTop});
   const title=bounded(ctx,input.title,60)||(ctx.lang==='en'?'Portrait draft':'定妆草稿');
   // Resolve the bundled scene before reading the portrait. Never put a library
   // asset in the custom-upload slot or silently render against a plain wall.

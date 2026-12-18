@@ -167,7 +167,7 @@ export function openShows({request,upload,record,draft,openProject,info,themePac
     const side=field('presenterSide',['人物位置','Presenter position'],item.presenterSide||'left',[['left',['左侧','Left']],['right',['右侧','Right']]]);
     const free=field('freeMode',['自由编排形式','Free editing format'],item.type==='free'?item.mode:'talk',[['talk',['口播','Talking head']],['lecture',['图文讲解','Illustrated talk']]]);
     const frame=field('orientation',['成片画幅','Aspect ratio'],item.orientation||(item.id?'landscape':'wide'),
-      [['wide',['宽屏 16:9','Widescreen 16:9']],['landscape',['原幅 4:3','Original 4:3']],['portrait',['竖屏 9:16','Portrait 9:16']]]);
+      [['wide',['16:9 宽屏','16:9 widescreen']],['landscape',['4:3 横屏','4:3 landscape']],['portrait',['9:16 竖屏','9:16 portrait']]]);
     const director=field('director',['分镜起点','Storyboard mode'],item.director?'on':'off',
       [['off',['手动 / 本地规则','Manual / local rules']],['on',['AI 导演（需自行接入）','AI Director (requires setup)']]]);
     const seconds=field('seconds',['目标秒数','Target seconds'],item.seconds??60);

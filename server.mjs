@@ -31,6 +31,8 @@ import {listDirectorModels,testDirector,ACTION_PROVIDER_LABELS,DEFAULT_ACTION_MO
 import {watchPhases,watchVoicePhases} from './voice-progress.mjs';
 import {parseVoiceDelivery,resolveVoiceSettings} from './dist/voice-options.js';
 import {normalizeAnchorFraming,normalizeAnchorStyle} from './dist/anchor-options.js';
+import {FINAL_FRAMING,bodyExtensionRequested} from './profile.mjs';
+import {portraitPreview} from './portrait-preview.mjs';
 import {autoRetry,canAdopt,geometryQC,qualityCounts,shotSeed,shotTag,shotTake,technicalQC} from './quality.mjs';
 import {ProjectError,assertPresentationMode,openProjectStore,queuedDraftHash} from './project-store.mjs';
 import {PROJECT_ID,PROJECT_TYPES,editorJobIds} from './dist/project-types.js';
@@ -126,8 +128,12 @@ function requireRevision(owner,revision,{consent=false}={}){
     throw Object.assign(new ProjectError('项目已更新，未启动任务。请刷新后重试。',409),{uiId:'project.staleSubmit'});
   if(consent&&owner.draft.consent===false)throw uiFailure('请先确认本项目素材授权。','errors.consent');
 }
+// Only store asset IDs. Reuse the existing history read at startup rather than
+// rescanning every job to guard against using a generated portrait as input.
+const generatedPortraits=new Set();
 async function statusFile(j){
   const s=await objectFile(join(jobs,j,'status.json'));
+  if(s.kind==='anchor'&&s.asset)generatedPortraits.add(s.asset);
   if(!s.projectId){try{const link=await objectFile(join(jobs,j,'project-owner.json'));if(PROJECT_ID.test(link.projectId))s.projectId=link.projectId;}
     catch(e){if(e.code!=='ENOENT')throw e;}}
   return s;
@@ -140,6 +146,7 @@ async function update(s,partial,details={}){
   if(closing)progress.hold(s);
   if(Object.hasOwn(partial,'step')&&!partial.stepId){delete s.stepId;delete s.stepArgs;}
   Object.assign(s,partial,{updated:now()});const d=join(jobs,s.id);
+  if(s.kind==='anchor'&&s.asset)generatedPortraits.add(s.asset);
   progress.change(s,{current:partial.current,...details});
   const temp=join(d,'status.pending'),out=join(d,'status.json');await saveJson(temp,s);
   for(let attempt=0;;attempt++){
@@ -202,11 +209,12 @@ async function runCutout(s,dir,photo,background,body){
   const weights=nativeSetting('AVATAR_MATTE_MODEL')||(comfy?join(comfy,'models','background_removal','birefnet-hr-matting.safetensors'):'.');
   const argv=[script,photo,out,cutout,comfy||'.',weights,body.anchorStage,body.framing.shot,body.framing.position,...(background?['--background',background]:[])];
   const desk=backdropById(body.backdropId);
+  if(body.framing.target)argv.push('--delivery',Buffer.from(JSON.stringify({...FINAL_FRAMING,...body.framing})).toString('base64'));
   const deskQC=process.env.AVATAR_QC_PYTHON||'';
   if(desk?.framing&&background){
     argv.push('--desk',desk.id,'--rig',Buffer.from(JSON.stringify(body.rig||DESK_RIG[desk.id])).toString('base64'));
-    if(deskQC&&deskQC!==bin&&isAbsolute(deskQC))argv.push('--qc-python',deskQC);
   }
+  if((desk?.framing||body.framing.shot==='half')&&deskQC&&deskQC!==bin&&isAbsolute(deskQC))argv.push('--qc-python',deskQC);
   // If ComfyUI is not idle (or not started), use the same HR model on CPU.
   if(!await queueIdle().catch(()=>false))argv.push('--device','cpu');
   await update(s,{phase:'reference',step:'正在载入原照；透明 PNG 会直接复用原透明度',...stepUI('jobs.loadPhoto')});
@@ -222,6 +230,16 @@ async function runCutout(s,dir,photo,background,body){
   const stats=JSON.parse(r.stdout.trim().split(/\r?\n/u).at(-1));
   if(stats.width!==ANCHOR_RULES.width||stats.height!==ANCHOR_RULES.height)throw Error('合成尺寸不符合定妆照标准');
   return {out,stats};
+}
+async function framingResult(s,dir,body,stats={}){
+  if(!body.framing.target)return {};
+  try{
+    const preview=await portraitPreview(dir,join(dir,'anchor-draft.png'),body.framing,stats,true);
+    return {preview,framingPreview:sourceFile(s,'framing-preview.png')};
+  }catch{
+    // Don't discard an expensive finished still if optional preview encoding fails.
+    return {preview:{unavailable:true}};
+  }
 }
 async function checkedGraph(graph){const p=await checkGraph(graph);if(p.missing.length||p.invalid.length)throw Error(`共享 ComfyUI 图不兼容：${[...p.missing,...p.invalid].join('；')}`);}
 async function comet(s,dir,graph,out,slot){
@@ -503,14 +521,16 @@ async function work(s,body){
       }
       if(body.anchorMethod==='cutout'){
         const {out,stats}=await runCutout(s,dir,photo,background,body),asset=await registered(out);
-        await update(s,{status:'done',phase:'done',step:'原照合成完成，待人工验收',...stepUI('jobs.cutoutReady'),output:sourceFile(s,'anchor-draft.png'),foreground:sourceFile(s,'cutout-foreground.png'),asset,stats});return;
+        const preview=await framingResult(s,dir,body,stats);
+        await update(s,{status:'done',phase:'done',step:'原照合成完成，待人工验收',...stepUI('jobs.cutoutReady'),output:sourceFile(s,'anchor-draft.png'),foreground:sourceFile(s,'cutout-foreground.png'),asset,stats,...preview});return;
       }
       if(background)background=await upload(background,`${s.id}-scene${extname(background)}`);
       const input=await upload(photo,`${s.id}-id${extname(photo)}`);
       const r=await comet(s,dir,imageGraph({stage:plan.stage,photo:input,background,backgroundDetails:body.backgroundDetails,framing:body.framing,photoStyle:body.photoStyle,
-        seed:body.anchorSeed,prefix:`AvatarStudio/${s.id}/anchor`}), 'anchor-draft.png','anchor');
+        extendBody:body.extendBody,seed:body.anchorSeed,prefix:`AvatarStudio/${s.id}/anchor`}), 'anchor-draft.png','anchor');
       const ref=await registered(join(dir,'anchor-draft.png'));
-      await update(s,{status:'done',phase:'done',step:'定妆照待人工验收',...stepUI('jobs.anchorReady'),output:sourceFile(s,'anchor-draft.png'),asset:ref,anchorStage:plan.stage,stats:{modelSeconds:r.seconds}});return;
+      const preview=await framingResult(s,dir,body);
+      await update(s,{status:'done',phase:'done',step:'定妆照待人工验收',...stepUI('jobs.anchorReady'),output:sourceFile(s,'anchor-draft.png'),asset:ref,anchorStage:plan.stage,stats:{modelSeconds:r.seconds},...preview});return;
     }
     if(s.kind==='voice'){
       await update(s,{phase:'reference',step:'正在准备音色参考',...stepUI('jobs.prepareVoice')});
@@ -527,6 +547,8 @@ async function enroll(body,{retryOf='',operationId,operationRev,projectRev,reuse
   const kind=body.kind;
   const owner=body.projectId?await projects.read(body.projectId):null;
   requireRevision(owner,projectRev);
+  if(body.extendBody===true)await historySeed;
+  const extendBody=bodyExtensionRequested(body,owner?.draft,generatedPortraits);
   if(owner&&(owner.archivedAt||PROJECT_TYPES[owner.type].planned))throw new ProjectError('此项目目前不能提交生成任务',409);
   if(owner?.type==='presentation'&&kind==='voice'){
     if(owner.draft.presentation?.version!==PRESENTATION_VERSION||body.plan?.mode!=='talk')
@@ -543,9 +565,9 @@ async function enroll(body,{retryOf='',operationId,operationRev,projectRev,reuse
       if(scene.graphic){
         if(scene.broll||raw.presentation.mode!=='studio')throw Error('改绘图解只适用于智能自由编排');
         const notes=owner.draft.deckWork?.deckId===deck.id?owner.draft.deckWork.pageNotes:null;
-        if(scene.animationHtml)validateStudioEvidence(scene,deck,notes);
+        if(scene.animationHtml||scene.graphic.chartVersion===1)validateStudioEvidence(scene,deck,notes);
         const sources=references.map(p=>notes?.[p.n]||p.text).filter(Boolean);
-        return {...scene,graphic:checkGraphic(scene.graphic,sources)};
+        return {...scene,graphic:checkGraphic(scene.graphic,sources,{legacy:true})};
       }
       if(references.length!==1||scene.broll!==references[0].asset)throw Error('原始课件图片与引用页码不一致');
       return raw.themeScope==='show'&&scene.layout==='split'
@@ -585,7 +607,8 @@ async function enroll(body,{retryOf='',operationId,operationRev,projectRev,reuse
   if(framing&&!retryOf&&owner?.type==='presentation'&&(verticalPresentationSelected(owner.draft)||verticalPresentationSelected(body.plan)))framing.position='center';
   const imageFields=kind==='background'?{backgroundBrief:body.backgroundBrief,backgroundSeed,photoStyle,sceneProfile:BACKGROUND_SCENE_PROFILE,
     imagePrompt:backgroundPrompt(body.backgroundBrief,photoStyle)}:anchorMethod==='cutout'?{anchorMethod,anchorStage:plan.stage,framing,...(DESK_RIG[body.backdropId]?{sceneProfile:DESK_COMPOSITE_PROFILE,rig:DESK_RIG[body.backdropId]}:{sceneProfile:ANCHOR_COMPOSITE_PROFILE})}:kind==='anchor'?{anchorMethod,anchorStage:plan.stage,anchorSeed,framing,photoStyle,...(retryOf?{retryOf}:{}),sceneProfile:ANCHOR_SCENE_PROFILE,
-    imagePrompt:imagePrompt(plan.stage,{background:Boolean(body.background),backgroundDetails:body.backgroundDetails,framing,photoStyle})}:{};
+    ...(extendBody?{extendBody:true}:{}),
+    imagePrompt:imagePrompt(plan.stage,{background:Boolean(body.background),backgroundDetails:body.backgroundDetails,framing,photoStyle,extendBody})}:{};
   // Check the exact requested still path before registering a job or sending
   // personal inputs to ComfyUI. Applies to API clients and historical retries.
   if(kind==='background'||anchorMethod==='h3'){
@@ -618,6 +641,7 @@ async function enroll(body,{retryOf='',operationId,operationRev,projectRev,reuse
   }
   if(active)throw uiFailure('已有制作任务正在运行','errors.busy');
   const ownership={...(owner?{projectId:owner.id}:{}),...(operationId?{queuedRevision:operationRev,queuedDraftHash:queuedDraftHash(owner.draft)}:{}),...(kind==='full'&&body.partial===true?{partial:true}:{})};
+  if(framing?.target)imageFields.framingProfile=FINAL_FRAMING.id;
   const j=id('j');startJob(j,owner?.id);
   try{
     const dir=join(jobs,j);await mkdir(dir);
@@ -644,7 +668,7 @@ async function seedTimings(){
   const recent=await jobIndex.load(list.slice(0,80),active);
   for(const job of recent.reverse())progress.remember(job);
 }
-void seedTimings().catch(()=>{}); // Missing history is an unknown ETA, not a startup failure.
+const historySeed=seedTimings().catch(()=>{}); // Missing history is an unknown ETA, not a startup failure.
 async function taskReport(url){
   const projectId=url.searchParams.get('projectId'),jobId=url.searchParams.get('jobId');
   if(url.searchParams.getAll('projectId').length>1||url.searchParams.getAll('jobId').length>1||
@@ -711,7 +735,7 @@ const server=http.createServer(async(req,res)=>{
       return await serve(req,res,join(home,'dist',basename(path)));
     if(path!=='/api/operations')trackOperation(req,res,path);
     if(post&&path==='/api/agent/guide')return response(res,200,recommend(await readBody(req,16384)));
-    if(path==='/api/agent/identity')return response(res,200,{protocol:1,instance:sha(home+'\n'+root),profile:PROFILE.id,nativeDirector:1,visualTemplates:1,themePackaging:1,backdrops:1,deskRig:1,talkFormats:1,portraitDraft:1,releaseVersion:RELEASE_VERSION});
+    if(path==='/api/agent/identity')return response(res,200,{protocol:1,instance:sha(home+'\n'+root),profile:PROFILE.id,nativeDirector:1,visualTemplates:1,themePackaging:1,backdrops:1,deskRig:1,graphics:1,portraitFraming:1,bodyExtension:1,talkFormats:1,portraitDraft:1,releaseVersion:RELEASE_VERSION});
     if(path==='/api/author-film')return response(res,200,{
       available:await exists(join(root,'author','intro.mp4')),english:await exists(join(root,'author','intro.en.vtt'))
     });
@@ -853,6 +877,14 @@ const server=http.createServer(async(req,res)=>{
         return response(res,200,await editions.adopt(pid,job,(await readBody(req,1024)).id));
       }
     }
+    if(post&&path==='/api/presentation/graphic'){
+      const params=await readBody(req,256*1024),owner=await projects.read(params.projectId);
+      if(owner.type!=='presentation'||owner.archivedAt)throw new ProjectError('仅可编辑演示项目 / Editable presentation required',409);
+      assertPresentationMode(owner,'studio');
+      const deck=await decks.read(params.deckId,owner.id);
+      validateStudioEvidence(params,deck,params.pageNotes);
+      return response(res,200,{graphic:checkGraphic(params.graphic)});
+    }
     const deckRoute=/^\/api\/presentation\/(p-[a-f0-9]{24})\/(file|url|plan|deck)$/u.exec(path);
     if(deckRoute){
       const [,pid,action]=deckRoute,owner=await projects.read(pid);
@@ -907,8 +939,14 @@ const server=http.createServer(async(req,res)=>{
     }
     if(post&&path==='/api/prompts/preview')return response(res,200,previewVideoPrompt(await readBody(req)));
     if(post&&path==='/api/anchor/check'){
-      const {asset}=await readBody(req),file=await requireAsset(asset,picture,'待验收定妆照');
-      return response(res,200,await imageShape(root,file,ANCHOR_RULES.approvedMin,'定妆照',true));
+      const {asset,preview}=await readBody(req),file=await requireAsset(asset,picture,'待验收定妆照');
+      const shape=await imageShape(root,file,ANCHOR_RULES.approvedMin,'定妆照',true);
+      if(preview){
+        const framing=normalizeAnchorFraming(preview);
+        if(!framing.target)throw Error('请指定成片画幅 / Specify a delivery frame');
+        shape.preview=await portraitPreview(root,file,framing);
+      }
+      return response(res,200,shape);
     }
     if(post&&path==='/api/audio/info'){
       const {asset}=await readBody(req),file=await requireAsset(asset,audio,'片段音轨'),info=await probe(root,file);
@@ -950,7 +988,7 @@ const server=http.createServer(async(req,res)=>{
       return response(res,200,{url:'/animation-preview/'+name,start,duration:seconds,frames:Math.ceil(seconds*fps-1e-8),fps});
     }
     if(post&&path==='/api/director/plan')return response(res,200,await directPlan(await readBody(req,128*1024)));
-    if(post&&/^\/api\/director\/(preview|candidate|status|latest|brief|submit|frames)$/u.test(path)){
+    if(post&&/^\/api\/director\/(preview|candidate|status|latest|brief|submit|frames|graphic)$/u.test(path)){
       const op=path.split('/').at(-1);
       return response(res,200,await director(op,await readBody(req,op==='submit'?768*1024:128*1024)));
     }
@@ -1077,6 +1115,8 @@ const server=http.createServer(async(req,res)=>{
       if(old.kind!=='anchor')throw Error('只能重试定妆照任务');
       const snapshot=await objectFile(join(jobs,retryOf,'project.json'));
       if(snapshot.anchorMethod==='cutout')throw Error('原照合成没有随机种子，调整构图或背景后请重新合成');
+      if((body.extendBody??false)!==(snapshot.extendBody===true))
+        throw Error('请重新确认是否补全上身；不能在重试时更换定妆方式 / Confirm body extension again. Do not change portrait methods on retry.');
       if(!snapshot.photo)throw Error('这条旧任务没有保存人物原照，不能原样重试');
       const previous=old.anchorSeed??snapshot.anchorSeed??(snapshot.background?PROFILE.anchorCompositeSeed:PROFILE.imageSeed);
       let anchorSeed;do{anchorSeed=randomBytes(4).readUInt32BE(0);}while(anchorSeed===previous);
@@ -1110,7 +1150,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(post)return response(res,404,{error:'未知操作'});
     if(!['GET','HEAD'].includes(req.method))return response(res,405,{error:'不支持该请求'});
-    if(path==='/api/config')return response(res,200,{profile:PROFILE,serviceVersion:RELEASE_VERSION,serviceInstance,motion:MOTION,stage:STAGE,manuscript:MANUSCRIPT_PROFILE,videoTail:VIDEO_TAIL,presentationComposition:PRESENTATION_COMPOSITION,presentationModes:Object.keys(PRESENTATION_MODES),projectTrash:true,studioVersions:true,studioStyleFreeform:true,visualTemplates:true,themePackaging:true,backdrops:true,deskRig:1,talkFormats:1,...studioMotionStatus(),uiLanguageDefault:process.env.AVATAR_SETUP_UI_LANGUAGE==='en'?'en':'zh',actionPlanner:{version:ACTION_VERSION,kinds:ACTIONS,moments:MOMENTS,max:MAX_CUES,providers:ACTION_PROVIDER_LABELS,defaultModel:DEFAULT_ACTION_MODEL}});
+    if(path==='/api/config')return response(res,200,{profile:PROFILE,serviceVersion:RELEASE_VERSION,serviceInstance,motion:MOTION,stage:STAGE,manuscript:MANUSCRIPT_PROFILE,videoTail:VIDEO_TAIL,presentationComposition:PRESENTATION_COMPOSITION,presentationModes:Object.keys(PRESENTATION_MODES),projectTrash:true,studioVersions:true,studioStyleFreeform:true,visualTemplates:true,themePackaging:true,backdrops:true,deskRig:1,graphics:1,portraitFraming:1,bodyExtension:1,talkFormats:1,...studioMotionStatus(),uiLanguageDefault:process.env.AVATAR_SETUP_UI_LANGUAGE==='en'?'en':'zh',actionPlanner:{version:ACTION_VERSION,kinds:ACTIONS,moments:MOMENTS,max:MAX_CUES,providers:ACTION_PROVIDER_LABELS,defaultModel:DEFAULT_ACTION_MODEL}});
     if(path==='/api/health'){
       try{const sys=(await api('/system_stats')).system;const idle=await queueIdle();return response(res,200,{online:true,idle,version:sys.comfyui_version,torch:sys.pytorch_version,active});}
       catch(e){return response(res,200,{online:false,message:`请核对并启动本机现有 ComfyUI（${ORIGIN}）`,active});}
@@ -1137,13 +1177,13 @@ const server=http.createServer(async(req,res)=>{
     }
     const asset=/^\/assets\/([^/]+)$/u.exec(path);
     if(asset&&assetPat.test(asset[1]))return await serve(req,res,join(assets,asset[1]));
-    const media=/^\/media\/(j-[a-f0-9]{16})\/(final(?:-r\d{2,3})?\.mp4|anchor-draft\.png|cutout-foreground\.png|background-draft\.png|voice-preview\.wav|take-\d\d(?:-a\d\d)?\.mp4|scene-\d\d(?:-a\d\d)?-raw\.mp4|project\.json)$/u.exec(path);
+    const media=/^\/media\/(j-[a-f0-9]{16})\/(final(?:-r\d{2,3})?\.mp4|anchor-draft\.png|framing-preview\.png|cutout-foreground\.png|background-draft\.png|voice-preview\.wav|take-\d\d(?:-a\d\d)?\.mp4|scene-\d\d(?:-a\d\d)?-raw\.mp4|project\.json)$/u.exec(path);
     if(media)return await serve(req,res,join(jobs,media[1],media[2]));
     const editionMedia=/^\/studio-media\/(p-[a-f0-9]{24})\/(j-[a-f0-9]{16})\/(v-[a-f0-9]{16})\/(final\.mp4|take-\d\d\.mp4)$/u.exec(path);
     if(editionMedia)return await serve(req,res,await editions.media(...editionMedia.slice(1)));
     const anim=/^\/animation-preview\/([^/]+)$/u.exec(path);
     if(anim&&animationPreviewPat.test(anim[1]))return await serve(req,res,join(htmlPreviews,anim[1]));
-    if(['/','/app.js','/ai-settings.js','/audio-review.js','/voice-options.js','/still-review.js','/anchor-options.js','/project-types.js','/project-ui.js','/presentation-options.js','/presentation-ui.js','/explainer-options.js','/explainer-ui.js','/studio-versions-ui.js','/studio-design.js','/output-options.js','/style.css','/ui-language.js','/ui-messages.js','/scene-timeline.js','/scene-timeline.css','/scene-workspace.js','/animation-ui.js','/portable-project.js','/caption-tools.js','/operations.js','/production-tools.js','/production-tools.css','/library-ux.js','/library-ux.css','/timeline-tools.js','/preview-ux.js','/preview-ux.css','/edit-state.js','/studio-shell.js','/studio-shell.css'].includes(path))return await serve(req,res,join(home,'dist',path==='/'?'index.html':basename(path)));
+    if(['/','/app.js','/ai-settings.js','/audio-review.js','/voice-options.js','/still-review.js','/anchor-options.js','/project-types.js','/project-ui.js','/presentation-options.js','/graphic-editor.js','/graphic-options.js','/chart-art.js','/presentation-ui.js','/explainer-options.js','/explainer-ui.js','/studio-versions-ui.js','/studio-design.js','/output-options.js','/style.css','/ui-language.js','/ui-messages.js','/scene-timeline.js','/scene-timeline.css','/scene-workspace.js','/animation-ui.js','/portable-project.js','/caption-tools.js','/operations.js','/production-tools.js','/production-tools.css','/library-ux.js','/library-ux.css','/timeline-tools.js','/preview-ux.js','/preview-ux.css','/edit-state.js','/studio-shell.js','/studio-shell.css'].includes(path))return await serve(req,res,join(home,'dist',path==='/'?'index.html':basename(path)));
     return response(res,404,{error:'找不到该页面',errorId:'errors.missing'});
   }catch(e){if(!res.headersSent)response(res,e instanceof ProjectError?e.http:e.code==='ENOENT'?404:400,{error:e.message,...(e.uiId?{errorId:e.uiId,errorArgs:e.uiArgs}:{})});else res.end();}
   finally{finishOperation?.();}
