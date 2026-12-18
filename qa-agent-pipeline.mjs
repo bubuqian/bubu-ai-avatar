@@ -9,6 +9,7 @@ import {pipeline} from './agent-pipeline.mjs';
 import {normalizePlan,videoPrompt,VIDEO_PROMPT,PROFILE} from './profile.mjs';
 import {PRESENTATION_MODES} from './dist/presentation-options.js';
 import {validate} from './agent-contract.mjs';
+import {productionSummary} from './agent-summary.mjs';
 import {openProjectStore} from './project-store.mjs';
 import {portraitDraft,intendedPortrait} from './agent-scene.mjs';
 
@@ -293,6 +294,103 @@ test('talk formats, timing and review summaries are localised and never convert 
     await assert.rejects(pipeline('create',basic,{...ctx,talkFormats:()=>0,asset:async()=>assert.fail('uploaded before check')}),
       lang==='zh'?/重启/u:/Restart/u);
   }
+});
+
+test('studio_view and selected-shot expectations have strict bilingual input contracts',()=>{
+  for(const ui of ['zh','en']){
+    validate('studio_view',{ui});
+    validate('studio_view',{ui,viewId:'v-'+'f'.repeat(32),projectId:pid,focus:'templates',open:true});
+    for(const data of [{viewId:'../x'},{projectId:'other'},{focus:'job'},{open:'true'},{consent:true}])
+      assert.throws(()=>validate('studio_view',{ui,...data}));
+    for(const cmd of ['report','render']){
+      const check=expectations=>validate(cmd,{ui,projectId:pid,rev:1,expectations});
+      check({targetSeconds:9,toleranceSeconds:0});
+      check({visuals:[{scene:1,kind:'html-overlay'}]});
+      for(const invalid of [{},{targetSeconds:0},{toleranceSeconds:1},{targetSeconds:9,toleranceSeconds:-1},
+        {visuals:[]},{visuals:[{scene:1,kind:'poster'}]},{visuals:[{scene:0,kind:'html'}]}])
+        assert.throws(()=>check(invalid));
+    }
+  }
+});
+
+test('expectations recheck adopted timeline duration and promised visual inputs before any submission',async()=>{
+  for(const lang of ['zh','en']){
+    const f=fixture();
+    let duration=5.25;
+    const ctx={...f.ctx,lang,api:async(route,body)=>{
+      const reply=await f.ctx.api(route,body);
+      if(route==='production/report')for(const row of reply.rows)row.seconds=duration;
+      return reply;
+    }};
+    const run=(cmd,args)=>{validate(cmd,args);return pipeline(cmd,args,ctx);};
+    const p=await run('create',{...basic,type:'explainer',scenes:[
+      {text:'现场讲解一段 HTML 动画。',kind:'host',audio:'1.wav'},
+      {text:zh,kind:'overlay',title:'这一段是图文',audio:'2.wav'}]});
+    const incomplete=await run('report',{...ref(p),expectations:{targetSeconds:10}});
+    assert.equal(incomplete.ready,false);
+    assert.equal(incomplete.production.timing.measuredSeconds,null);
+    assert.equal(incomplete.production.timing.alignedSeconds,null);
+    assert.ok(incomplete.production.timing.estimateSeconds>0);
+    assert.equal(incomplete.expectationCheck.issues[0].code,'durationUnknown');
+    const a=await run('approve',{...ref(p),listened:true,tracks:p.tracks.map(({scene,asset})=>({scene,asset}))});
+    const ask=(expectations,scene)=>({...ref(a),expectations,...(scene?{scene}:{})});
+    const expected={targetSeconds:12,visuals:[{scene:1,kind:'overlay'},{scene:2,kind:'html-overlay'}]};
+    const report=await run('report',ask(expected));
+    assert.deepEqual(report.expectationCheck.issues.map(i=>i.code),['duration','visual','visual']);
+    assert.deepEqual(report.production.scenes.map(s=>s.visual.source),['none','text-card']);
+    assert.equal(report.production.timing.measuredSeconds,10);
+    assert.equal(report.production.timing.alignedSeconds,10.5);
+    assert.equal(report.expectationCheck.timing.deltaSeconds,-1.5);
+    assert.equal(report.expectationCheck.timing.outsideSeconds,-0.3);
+    assert.equal(report.reason,'expectations');
+    assert.equal(report.ready,false);
+    assert.equal(report.next,'review');
+    for(const line of [report.warning,...report.expectationCheck.issues.map(i=>i.message)])
+      assert.equal(/\p{Script=Han}/u.test(line),lang==='zh');
+    assert.deepEqual(await run('render',ask(expected)),report);
+    const subset=await run('report',ask({targetSeconds:5.25,visuals:[{scene:1,kind:'visual'}]},2));
+    assert.equal(subset.expectationCheck.issues[0].code,'notSelected');
+    assert.equal(subset.production.timing.alignedSeconds,5.25);
+    assert.equal((await run('report',ask({visuals:[{scene:2,kind:'overlay'}]},2))).ready,true);
+    const revised=ask({targetSeconds:10,toleranceSeconds:0.5,visuals:[{scene:2,kind:'overlay'}]});
+    assert.equal((await run('report',revised)).ready,true);
+    duration=5.5;
+    assert.equal((await run('render',revised)).expectationCheck.timing.outsideSeconds,0.5);
+    duration=null;
+    assert.equal((await run('render',revised)).expectationCheck.issues[0].code,'durationUnknown');
+    assert.equal(f.submitted,0);
+    duration=5.25;
+    assert.equal((await run('render',revised)).expectationCheck.ok,true);
+    assert.equal(f.submitted,1);
+    assert.equal(f.snapshot.plan.expectations,undefined);
+  }
+});
+
+test('expected visual capabilities describe composed inputs, not plans, old charts or draft HTML',()=>{
+  const graphic={kind:'flow',animation:'reveal'},animationHtml='h-0123456789abcdef.html';
+  const shots=[
+    {layout:'layered',graphic,directorBrief:'HTML'},
+    {layout:'layered',graphic,animationHtml},
+    {layout:'board',graphic,animationHtml},
+    {layout:'board',graphic:{...graphic,animation:'still'}},
+    {layout:'split',broll:'slide.png'},
+    {layout:'host',broll:'slide.png'}
+  ];
+  const summary=productionSummary({mode:'lecture',presentation:{mode:'studio'},scenes:shots},'en');
+  assert.deepEqual(summary.scenes.map(s=>s.visual.kinds),[
+    ['visual','overlay','graphic','animation'],['visual','overlay','html','html-overlay','animation'],
+    ['visual','board','html','animation'],['visual','board','graphic'],['visual'],['visual','overlay']
+  ]);
+  const scenes=[{layout:'host',explainerKind:'host',animationHtml},{layout:'layered',explainerKind:'overlay',broll:'input.mp4'}];
+  assert.deepEqual(productionSummary({mode:'lecture',explainer:{},scenes},'zh').scenes.map(s=>s.visual.kinds),
+    [[],['visual','overlay','animation']]);
+  assert.deepEqual(productionSummary({mode:'talk',scenes},'en').scenes.map(s=>s.visual.kinds),[[],[]]);
+  const legacyCard={id:'01',layout:'layered',explainerKind:'overlay',graphic:{kind:'card',animation:'reveal'},visual:{title:'Labels'}};
+  const legacy=productionSummary({mode:'lecture',explainer:{},scenes:[legacyCard,scenes[1]]},'en',
+    {rows:[{errors:[]},{errors:['visual']}]});
+  assert.deepEqual(legacy.scenes[0].visual.kinds,['visual','overlay']);
+  assert.deepEqual(legacy.scenes[1].visual.kinds,[]);
+  assert.equal(legacy.scenes[1].visual.available,false);
 });
 
 test('built-in backgrounds use only the cutout job, preserve the selection and still need review',async()=>{

@@ -7,7 +7,7 @@ import {bindScenes,makeDraft,portraitDraft,intendedPortrait,checkVoiceRef,editSc
 import {previewAnimation,checkPlacement} from './agent-media.mjs';
 import {importVoiceRef} from './agent-media-info.mjs';
 import {validate} from './agent-contract.mjs';
-import {productionSummary} from './agent-summary.mjs';
+import {productionSummary,checkExpectations} from './agent-summary.mjs';
 import {portraitRoute} from './agent-portrait-route.mjs';
 import {aspectLabel,aspectOf,projectOrientation} from './agent-aspect.mjs';
 import {artRole,nextDirection,visualReview} from './native-director.mjs';
@@ -350,6 +350,15 @@ async function render(ctx,p,input,submit){
   const report=await ctx.api('production/report',{plan,projectId:p.id});
   const ok=report.rows?.length===indices.length&&!report.problems.length&&report.rows.every(row=>!row.errors.length)&&plan.voiceApproved;
   const result={...ref(p),report,ready:ok,next:ok?'render':!plan.voiceApproved?projectState(p).next:'review'};
+  // Recheck on render itself, before returning a reused take or submitting any
+  // work. Expectations apply only to this request, never to manual editing.
+  if(input.expectations){
+    const production=productionSummary(plan,ctx.lang,{indices,rows:report.rows});
+    result.expectationCheck=checkExpectations(production,input.expectations,ctx.lang);
+    if(ok&&!result.expectationCheck.ok)return {...result,ready:false,next:'review',reason:'expectations',
+      warning:ctx.lang==='zh'?'本次未提交。请先补齐素材或调整时长；如需改变约定，请与用户确认后重新预检。':
+        'Nothing submitted. Fix the visuals or duration, or confirm revised expectations with the user before checking again.'};
+  }
   if(!ok)return result;
   const {draft}=p,chosen=indices.map(i=>draft.scenes[i]),takes=chosen.map(s=>s.timelineTake);
   const body={projectId:p.id,projectRev:p.rev,plan};
@@ -404,7 +413,7 @@ async function render(ctx,p,input,submit){
     s.timelineTake={id:job.id,scene:sceneNumber(i+1),inputs:takeFingerprint(draft,s),picture:presenterFingerprint(draft,s),
       ...(reuse&&take?{basis:take.basis||{id:take.id,scene:take.scene},hadResult:true}:{})};
   }
-  return {...await submitted(ctx,p,job),postOnly:reuse};
+  return {...await submitted(ctx,p,job),postOnly:reuse,...(result.expectationCheck?{expectationCheck:result.expectationCheck}:{})};
 }
 
 async function attachDeck(ctx,p,input){

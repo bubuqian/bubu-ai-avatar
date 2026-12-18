@@ -34,7 +34,7 @@ export function client(lang='en'){
    return result;
  }
  const api=(route,...args)=>['director/preview','director/submit'].includes(route)?request('/api/'+route,args[0],{},1200000):request('/api/'+route,...args);
- let nativeVersion=0,serverVersion=null,visualTemplates=0,themePackaging=0,backdrops=0,deskRig=0,talkFormats=0,portraitDraft=0,graphics=0,portraitFraming=0,nativePortrait=0,bodyExtension=0;
+ let studioView=0,nativeVersion=0,serverVersion=null,visualTemplates=0,themePackaging=0,backdrops=0,deskRig=0,talkFormats=0,portraitDraft=0,graphics=0,portraitFraming=0,nativePortrait=0,bodyExtension=0;
  async function identity(){
    nativeVersion=0;
    visualTemplates=0;
@@ -43,7 +43,7 @@ export function client(lang='en'){
    deskRig=0;
    talkFormats=0;
    portraitDraft=0;
-   graphics=portraitFraming=nativePortrait=bodyExtension=0;
+   studioView=graphics=portraitFraming=nativePortrait=bodyExtension=0;
    serverVersion=null;
    let info;
    try{info=await api('agent/identity',undefined,{},2400)}
@@ -61,6 +61,7 @@ export function client(lang='en'){
    portraitDraft=info.portraitDraft===1?1:0;
    graphics=info.graphics===1?1:0;
    portraitFraming=info.portraitFraming===1?1:0;
+   studioView=info.studioView===1?1:0;
    nativePortrait=info.nativePortrait===1?1:0;
    bodyExtension=info.bodyExtension===1?1:0;
    serverVersion=typeof info.releaseVersion==='string'?info.releaseVersion:null;
@@ -116,7 +117,7 @@ export function client(lang='en'){
  return {api,lang,base,root,identity,start,asset:async p=>(await upload(p)).asset,deck:(id,p)=>upload(p,id),
    html:p=>upload(p,null,true),readArt:p=>upload(p,null,true,true),nativeVersion:()=>nativeVersion,serverVersion:()=>serverVersion,
    visualTemplates:()=>visualTemplates,themePackaging:()=>themePackaging,backdrops:()=>backdrops,deskRig:()=>deskRig,saveSrt,
-   graphics:()=>graphics,portraitFraming:()=>portraitFraming,nativePortrait:()=>nativePortrait,bodyExtension:()=>bodyExtension,
+   studioView:()=>studioView,graphics:()=>graphics,portraitFraming:()=>portraitFraming,nativePortrait:()=>nativePortrait,bodyExtension:()=>bodyExtension,
    talkFormats:()=>talkFormats,portraitDraft:()=>portraitDraft,
    snapshot:id=>request('/media/'+id+'/project.json')};
 }

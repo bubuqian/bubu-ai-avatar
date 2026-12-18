@@ -1,7 +1,8 @@
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
-import {projectTheme,THEME_SCOPES,toolsFor,validate,publicDirectorScene} from './agent-contract.mjs';
+import {projectTheme,THEME_SCOPES,toolsFor,validate,publicDirectorScene,studioViewInstructions} from './agent-contract.mjs';
+import {showStudio} from './studio-view.mjs';
 import {client} from './agent-client.mjs';
 import {mediaInfo} from './agent-media-info.mjs';
 import {pipeline} from './agent-pipeline.mjs';
@@ -106,7 +107,7 @@ async function execute(cmd,input){
  if(cmd==='portrait_route')return portraitRoute(input,running?ctx:{lang});
  if(cmd==='capabilities')return {...capabilities(lang,running,ctx.nativeVersion()),
    talkFormats:ctx.talkFormats(),portraitDraft:ctx.portraitDraft(),
-   graphics:ctx.graphics(),portraitFraming:ctx.portraitFraming(),nativePortrait:ctx.nativePortrait(),bodyExtension:ctx.bodyExtension(),
+   studioView:ctx.studioView(),graphics:ctx.graphics(),portraitFraming:ctx.portraitFraming(),nativePortrait:ctx.nativePortrait(),bodyExtension:ctx.bodyExtension(),
    mediaInfo:{command:'media_info',offline:true,voiceVideo:true},
    orientationRatios:ASPECTS,
    backdrops:{command:'backdrops',offline:true,count:BACKDROPS.length,serverReady:running&&ctx.backdrops()===1,deskRig:ctx.deskRig(),
@@ -123,6 +124,7 @@ async function execute(cmd,input){
    return {running,next,health,queueReady:next==='guide',author:'bubuqian',clientVersion:RELEASE_VERSION,serverVersion:ctx.serverVersion(),
      note:lang==='zh'?'仅检查连接和队列；具体依赖见首次配置，提交前请运行 report。':'Connection and queue only. Check dependencies during setup, then run report before rendering.'};
  }
+ if(running&&cmd==='studio_view')return showStudio(ctx,input);
  if(!running)throw Error(lang==='zh'?'布布 AI 数字人未启动。启动命令：node agent.mjs start':'Bubu AI Avatar is not running. Run: node agent.mjs start');
  if(cmd==='presenters'){
    const {looks,damaged}=await ctx.api('presenters');
@@ -173,7 +175,11 @@ async function mcp(){
      ready=true;
      reply({result:{protocolVersion:['2024-11-05','2025-03-26','2025-06-18'].includes(v)?v:'2025-06-18',
        capabilities:{tools:{}},serverInfo:{name:'avatar-studio',title:'Bubu AI Avatar',version:RELEASE_VERSION},
-       instructions:'Start with avatar_capabilities, then avatar_guide. Reuse an approved look, else use avatar_backdrops and avatar_portrait for local cutout. Read the portrait policy before considering a redraw. Use portraitDefaults for nativePortrait:1. Offer auto, custom or avatar_templates (gallery:true, show both sheets) with the brief. Study examples with id, source:true; pass the id as graphicStyle on create for explainers or presentations. Use themeScope show for the whole video (themePackaging:1) or graphics for graphics only. For a requested series, read avatar_shows and include showId and showRev on create. Author with your own intelligence by default: avatar_creative_guide → avatar_next_step. No second model. Only direct/rehearse explicitly call Codex. Check avatar_progress and avatar_inspect; obtain rights, then review portrait with script, and audio with explicit render authorization. Local only. / 先查看能力和选型。优先复用已验收的形象，否则首选 avatar_backdrops 和 avatar_portrait 本地抠图合成，考虑重绘前先核对 portrait 规则。若有 nativePortrait:1 先用 portraitDefaults 确定取景。问需求时提供代选、看全部模板（avatar_templates，gallery:true，展示两页）和自定义选项。用 id、source:true 研读范例，创建知识讲解或演示讲解时把 id 传给 graphicStyle。themeScope 可选 show（整片主题，需 themePackaging:1）或 graphics（仅图解）。按栏目制作时通过 avatar_shows 读取栏目版本。默认自己创作，按 next_step 交接。未经明确同意不调用第二个模型。仅在本地运行，先确认素材权限，再集中两次确认：定妆与讲稿、试听与明确出片授权。Made by bubuqian.'}});
+       instructions:'Start with avatar_capabilities, then avatar_guide. For local creation or demos with studioView:1, use avatar_studio_view. '+
+         studioViewInstructions.en+
+         ' Reuse viewId for graphicStyle and projectId, never as consent. Reuse an approved look, else use avatar_backdrops and avatar_portrait for local cutout. Read the portrait policy before considering a redraw. Use portraitDefaults for nativePortrait:1. Offer auto, custom or the live gallery with the brief. In chat fallback use avatar_templates (gallery:true, show both sheets). Study examples with id, source:true; pass the id as graphicStyle on create for explainers or presentations. Use themeScope show for the whole video (themePackaging:1) or graphics for graphics only. For a requested series, read avatar_shows and include showId and showRev on create. Author with your own intelligence by default: avatar_creative_guide → avatar_next_step. No second model. Only direct/rehearse explicitly call Codex. Check avatar_progress and avatar_inspect; obtain rights, then review portrait with script, and audio with explicit render authorization. Local only. / 先查看能力和选型。本机创作或演示且 studioView:1 时用 avatar_studio_view 展示制作现场。'+
+         studioViewInstructions.zh+
+         '复用 viewId 取回模板选择并绑定项目，不代表授权。优先复用已验收的形象，否则首选 avatar_backdrops 和 avatar_portrait 本地抠图合成，考虑重绘前先核对 portrait 规则。若有 nativePortrait:1 先用 portraitDefaults 确定取景。问需求时提供代选、看全部模板和自定义选项，优先在制作现场浏览，对话回退时用 avatar_templates（gallery:true，展示两页）。用 id、source:true 研读范例，创建知识讲解或演示讲解时把 id 传给 graphicStyle。themeScope 可选 show（整片主题，需 themePackaging:1）或 graphics（仅图解）。按栏目制作时通过 avatar_shows 读取栏目版本。默认自己创作，按 next_step 交接。未经明确同意不调用第二个模型。仅在本地运行，先确认素材权限，再集中两次确认：定妆与讲稿、试听与明确出片授权。Made by bubuqian.'}});
    }else if(method==='ping')reply({result:{}});
    else if(!ready)fail(-32002,'Initialize first');
    else if(method==='tools/list')reply({result:{tools:toolsFor()}});

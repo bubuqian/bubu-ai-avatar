@@ -46,6 +46,13 @@ export function projectTheme(type,{graphicStyle:id,themeScope},lang){
  return supported?{graphicStyle:id??FOLIO_STYLE,themeScope:themeScope??'show'}:{};
 }
 const seconds={type:'number'},layer=choice(['auto','transparent']);
+const expectations=object({
+ targetSeconds:{...seconds,minimum:0.001,maximum:Number.MAX_SAFE_INTEGER,
+   description:'本次所选片段的目标总秒数，以帧对齐后的时长核对。 / Target total for the selected scenes, verified against frame-aligned seconds.'},
+ toleranceSeconds:{...seconds,minimum:0,maximum:Number.MAX_SAFE_INTEGER,description:'目标时长上下浮动秒数，默认 10%。 / Absolute tolerance in seconds; defaults to 10% of the target.'},
+ visuals:{...list(object({scene:positive,kind:choice(['visual','overlay','animation','html','html-overlay','graphic','board'])},['scene','kind'])),
+   maxItems:90,description:'按项目段号列出承诺的画面，同段可列多项。 / Required visuals by 1-based project scene; all listed requirements must pass.'}
+});
 const voiceClip=object({start:{type:'number',minimum:0},seconds:{type:'number',minimum:4,maximum:15}},['start','seconds']);
 const animation=object({start:seconds,end:seconds,fit:choice(['hold','loop']),at:seconds,until:seconds,layer});
 const cueText=object({start:{type:'integer',minimum:0},end:positive,text:txt,translation:txt},['start','end','text']);
@@ -67,7 +74,14 @@ const scenes=list(object({...fields,page:positive,quote:txt,pages:{...list(posit
  evidence:{...list(object({page:positive,quote:txt},['page','quote'])),maxItems:8}},['text']));
 const shot={...write,scene:positive},shotKeys=['projectId','rev','scene'];
 const options={presenterSide:direction,design:{type:'object'}};
+export const studioViewInstructions=Object.freeze({
+ zh:'先用 open:false 获取 url。优先在用户可见、能访问本机的 Agent 内置浏览器展示。仅在明确无法内嵌且页面未被访问时，才用同一 viewId 传 open:true 唤起一次系统浏览器。已打开、状态不明、仅链接、免打扰、仅安装、远程或无桌面时都不弹窗。',
+ en:'Get the url with open:false first. Prefer a user-visible in-app browser with local access. Only if that is clearly unavailable and the page has never been visited, reuse the same viewId with open:true once for the system browser. Never pop up if already opened, uncertain, link-only, no-focus, setup-only, remote or headless.'
+});
 const catalog={
+ studio_view:['制作现场：'+studioViewInstructions.zh+' 不传 viewId 时新建，复用它读取模板选择或关联同一项目。预览不授权、不生成。',
+   'Live studio: '+studioViewInstructions.en+' Omit viewId to create a view; reuse it for theme selection and the same project. No approval or media generation.',
+   {...project,viewId:{...txt,pattern:'^v-[a-f0-9]{32}$'},focus:choice(['auto','templates','portrait','voice','video']),open:bool}],
  capabilities:['查看本机工作室连接和原生导演能力；不启动服务或模型。','Discover local Studio connectivity and native direction. No service start or inference.'],
  backdrops:['离线列出内置场景。deskForeground 表示桌沿遮挡，autoMic 表示按估计嘴位放置麦克风。将 id 作为 backdropId 传给 portrait，从原照抠图合成，无需 H3 Image。',
    'List built-in scenes offline. deskForeground marks a desk edge in front; autoMic places a boom mic by the estimated mouth position in the still. Pass an id to portrait as backdropId for a local cutout. No H3 Image required.'],
@@ -145,9 +159,11 @@ const catalog={
  voices:['用已确认音色生成候选。音色参考可用录音或自拍视频。长视频用 voiceClip 指定起点和长度（秒）。','Generate candidates from an approved recording or selfie video. Select a range in longer videos with voiceClip (start and seconds).',{...write,voiceRef:txt,voiceClip,scene:positive,regenerate:bool},['projectId','rev']],
  approve:['仅采用已试听的指定音轨','Approve explicitly reviewed tracks, never guessed assets',
  {...write,jobId,listened:bool,tracks:list(object({scene:positive,asset:txt},['scene','asset']))},['projectId','rev','listened','tracks']],
- report:['核对 production 中的画幅、定妆、动作、音轨和首尾帧，再检查生成条件和可复用项。','Review production format, portrait, gestures, narration and frame locks; check readiness, cost and reuse.',{...write,scene:positive,regenerate:bool},['projectId']],
- render:['提交单段或整片，实际调用本机模型','Start a local take or full production after review. Consumes GPU time.',
- {...write,scene:positive,regenerate:bool},['projectId','rev']]
+ report:['核对画幅、定妆、动作、音轨和首尾帧，检查生成条件和复用项。可用 expectations 核对本次时长及各段视觉承诺，提交时原样传给 render。',
+   'Review format, portrait, gestures, narration, frame locks, readiness, cost and reuse. Optional expectations check selected duration and visuals; repeat them on render.',{...write,scene:positive,regenerate:bool,expectations},['projectId']],
+ render:['提交单段或整片，实际调用本机模型。重传 report 的 expectations，未满足时不提交。',
+   'Start a local take or full production after review. Consumes GPU time. Repeat report expectations to block submission on unmet requirements.',
+ {...write,scene:positive,regenerate:bool,expectations},['projectId','rev']]
 };
 export function toolsFor(language){
  return Object.entries(catalog).map(([cmd,[zh,en,fields,required]])=>({
@@ -188,6 +204,9 @@ export function validate(cmd,input){
    else if(typeof v!==s.type||s.type==='number'&&(!Number.isFinite(v)||v<s.minimum||v>s.maximum)||s.enum&&!s.enum.includes(v)||s.pattern&&!new RegExp(s.pattern).test(v))err();
  };
  walk(input,spec.inputSchema,cmd);
+ if(input.expectations&&input.expectations.targetSeconds===undefined&&
+    (input.expectations.toleranceSeconds!==undefined||!input.expectations.visuals))
+   throw Error(input.ui==='zh'?'请提供时长目标或画面要求；设置容差时必须提供目标秒数。':'Provide a duration target or required visuals. A tolerance needs targetSeconds.');
  if(input.voiceClip&&!/\.(mp4|mov|webm)$/iu.test(input.voiceRef||''))throw Error(input.ui==='zh'?'请为音色片段选择一段自拍视频。':'Select a selfie video for the voice clip.');
  if(cmd==='portrait'||cmd==='extend_portrait'){
    portraitStage(input,input.ui);

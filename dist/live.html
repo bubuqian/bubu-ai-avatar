@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Bubu AI Avatar</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/studio-shell.css">
+<link rel="stylesheet" href="/help-center.css">
+<link rel="stylesheet" href="/live.css">
+<link rel="stylesheet" href="/live-gallery.css">
+<script type="module" src="/live.js"></script>
+</head>
+<body class="live-studio">
+<header><div class="top-actions">
+  <a id="library" href="/" target="_blank" rel="noopener" hidden></a>
+  <a id="editor" href="/" target="_blank" rel="noopener"></a>
+</div></header>
+<main>
+  <div class="live-kicker"><span id="caption"></span><span id="intro"></span></div>
+  <h1 id="project">Bubu AI Avatar</h1>
+  <div class="live-summary">
+    <div class="readout"><span id="status" role="status">…</span><span id="eta"></span></div>
+    <progress id="progress" max="100" hidden></progress>
+    <div id="info"></div>
+  </div>
+  <nav id="stages" class="ux-rail"></nav>
+  <div id="message" role="status"></div>
+  <div id="content"></div>
+  <p id="policy" class="quiet"></p>
+</main>
+</body>
+</html>

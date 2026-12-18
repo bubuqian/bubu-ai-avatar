@@ -64,7 +64,7 @@ function chooser({projectsUI,close}){
     if(result.missing.includes('script'))answer.append(node('p',result.type==='explainer'?
       ['有原稿可直接粘贴。只有选题？接入 AI 后用「AI 导演」拟稿，或请你的 Agent 代拟。','Paste a script, or start with a topic. Connect AI to draft with AI Director, or ask your own agent to write it.']:
       ['先备好讲稿，或请 Agent 代拟。','Prepare a script first or ask your agent to draft one.']));
-    if(!projectsUI.record)answer.append(button(['填入新建表单','Prefill new project'],()=>{
+    if(projectsUI&&!projectsUI.record)answer.append(button(['填入新建表单','Prefill new project'],()=>{
       close();projectsUI.suggestProject(result,()=>tr('已预选：','Selected: ')+title());
     },'primary help-apply'));
     else answer.append(node('p',['在项目库新建时可应用此建议，不会更改当前项目。','Apply this suggestion from Projects. Your current project is unaffected.']));
@@ -362,14 +362,46 @@ function explainDisabled({getData,state}){
   document.addEventListener('avatar-ui-language',()=>controls.forEach((_,control)=>sync(control)));
 }
 
-export function mountHelpCenter(ctx){
+// Shared by the library, editor and live view. Pages supply only their own
+// actions; no project state, settings or queue controls are mounted here.
+export function mountStudioFrame(){
+  const header=document.querySelector('body > header'),actions=header.querySelector('.top-actions');
+  const brand=node('div',null,'brand'),logo=node('span','B','logo'),wordmark=node('div');
+  logo.setAttribute('aria-hidden','true');
+  wordmark.append(node('strong',()=>t('app.name')),node('small','BUBU AI AVATAR'));
+  brand.append(logo,wordmark);header.prepend(brand);
+  const languages=node('div',null,'mode-group ui-language');
+  languages.setAttribute('role','group');
+  bindAttr(languages,'aria-label',()=>t('app.uiLanguage'));
+  for(const [key,title] of [['zh','中文'],['en','English']]){
+    const item=button(title,null);
+    item.dataset.uiLanguage=key;item.lang=key==='zh'?'zh-CN':'en';
+    languages.append(item);
+  }
+  actions.append(languages);
+}
+export function mountFrameHelp(ctx,topic){
   const open=helpDialog(ctx);
   const signature=button(['作者 · @bubuqian','by @bubuqian'],()=>open('author'),'help-signature');
   bindAttr(signature,'aria-label',()=>tr('关于作者 bubuqian','About bubuqian'));
   document.querySelector('.brand small').replaceWith(signature);
-  const trigger=button(['?  帮助','?  Help'],()=>open(sceneTopic(ctx.projectsUI.record?.type)),'secondary');
+  const trigger=button(['?  帮助','?  Help'],()=>open(topic()),'secondary');
   trigger.id='open-help';trigger.setAttribute('aria-haspopup','dialog');
-  $('open-settings').before(trigger);
+  ($('open-settings')||document.querySelector('.top-actions .ui-language')).before(trigger);
+
+  const footer=node('footer',null,'studio-footer');
+  const identity=node('div',null,'studio-imprint');
+  identity.append(node('strong','Bubu AI Avatar'),node('span','v'+RELEASE_VERSION));
+  const links=node('div',null,'studio-links');
+  links.append(button(['帮助中心','Help center'],()=>open('start'),'text-button'),
+    button(['连接我的 Agent','Connect my agent'],()=>open('agent'),'text-button'),
+    button(['幕后制作人 · @bubuqian','Created by @bubuqian'],()=>open('author'),'text-button'));
+  footer.append(identity,links);
+  document.querySelector('body > main').after(footer);
+  return open;
+}
+export function mountHelpCenter(ctx){
+  const open=mountFrameHelp(ctx,()=>sceneTopic(ctx.projectsUI.record?.type));
   for(const [selector,id] of [
     ['#settings-title','setup'],['#presentation-title','presentation'],['#explainer-title','explainer'],
     ['#talk-output-title','portrait'],['#anchor-title','portrait'],['#voice-reference h3','voice'],

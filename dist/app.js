@@ -22,12 +22,13 @@ import {mountProductionTools,compareTakes,seamReview} from './production-tools.j
 import {directionMode,pictureChoice,estimateFor,presenterFingerprint,takeFingerprint,editHistory,changeImpact,videoFilename,srtFilename} from './edit-state.js';
 import {mountStudioShell,previewPerformance,mountTaskProgress,trackRequest} from './studio-shell.js';
 import {mountPreviewUX} from './preview-ux.js';
-import {mountHelpCenter} from './help-center.js';
+import {mountStudioFrame,mountHelpCenter} from './help-center.js';
 import {uiLanguage} from './ui-language.js';
 let mountedCaptions=null,shell=null,previewUX=null,historyReady=false;
 const changes=editHistory();
 
 const $=id=>document.getElementById(id);
+mountStudioFrame();
 installUiLanguage();
 mountTaskProgress();
 for(const [id,item] of Object.entries(PORTRAIT_ALIGN))$('talk-portrait-align').add(uiOption(item.label,id));

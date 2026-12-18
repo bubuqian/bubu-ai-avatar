@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readdir} from 'node:fs/promises';
+import {copyFile,mkdtemp,readdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
@@ -28,6 +28,37 @@ test('media inspection measures the source locally and does not import it or lea
   await assert.rejects(mediaInfo({file,consent:false},'zh'),/确认/u);
   for(const file of ['relative.wav','https://example.invalid/c.mp4','//server/share/file.wav',join(dir,'not.html')])
     await assert.rejects(mediaInfo({file,consent:true}),/local path/u);
+});
+
+test('single-frame inspection reads literal JPEG, PNG and WebP paths and rejects disguised files',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'avatar 单图 '));
+  const jpg=join(dir,'face.jpg'),pattern=join(dir,'frame-%03d.JPEG'),png=join(dir,'photo.png');
+  await ff(dir,['-f','lavfi','-i','color=teal:s=2000x2000','-frames:v','1',jpg]);
+  await copyFile(jpg,pattern);
+  await ff(dir,['-f','lavfi','-i','color=blue:s=640x480','-frames:v','1',join(dir,'frame-000.JPEG')]);
+  await ff(dir,['-f','lavfi','-i','color=cyan:s=1536x864','-frames:v','1',png]);
+  const webp=join(import.meta.dirname,'dist','backdrops','creator.webp');
+  const [source]=(await probe(dir,webp)).streams;
+  for(const [file,width,height] of [[jpg,2000,2000],[pattern,2000,2000],[png,1536,864],[webp,source.width,source.height]]){
+    const info=await mediaInfo({file,consent:true});
+    assert.deepEqual([info.kind,info.width,info.height,info.photoSizeOK],['image',width,height,true]);
+    if(file===png)assert.equal(info.nativeAspect,'16:9');
+    if(file===pattern)assert.equal(info.extension,'.jpeg');
+  }
+  const cli=spawnSync(process.execPath,['agent.mjs','media_info','-'],{cwd:import.meta.dirname,encoding:'utf8',
+    input:JSON.stringify({ui:'zh',file:jpg,consent:true}),windowsHide:true});
+  assert.equal(cli.status,0,cli.stdout);
+  assert.deepEqual(JSON.parse(cli.stdout),{kind:'image',measuredBy:'ffprobe',extension:'.jpg',
+    width:2000,height:2000,photoSizeOK:true,anchorSizeOK:false});
+  for(const [original,name] of [[png,'fake.jpg'],[jpg,'fake.png'],[jpg,'fake.webp']]){
+    const file=join(dir,name);
+    await copyFile(original,file);
+    await assert.rejects(mediaInfo({file,consent:true},'zh'),/扩展名/u);
+    await assert.rejects(mediaInfo({file,consent:true},'en'),/extension/u);
+  }
+  const fakeVideo=join(dir,'fake.mp4');
+  await copyFile(png,fakeVideo);
+  await assert.rejects(mediaInfo({file:fakeVideo,consent:true}),/Cannot inspect|do not match/u);
 });
 
 test('selfie import uses the first audio track, never motion, and requires a bounded range for a long clip',async()=>{

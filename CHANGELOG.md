@@ -1,5 +1,19 @@
 # Bubu AI Avatar · 更新日志 / Changelog
 
+## v1.0.0-rc.18 · 2026-12-18
+
+- 「制作现场」与工作室共用页头和页脚。选模板、看定妆、试听配音、跟踪进度和查看成片仍在同一页完成。
+- Skill、CLI 和 MCP 使用指引优先推荐助手内置的可见浏览器。仅在无法使用它访问本机页面时才考虑系统默认浏览器。支持仅发本机链接和免打扰，不重复打开页面。
+- Live studio now shares the main studio’s header and footer. Review templates, portraits, narration, progress and the finished video in one tab.
+- Skill, CLI and MCP guidance now prefers a visible in-app browser that can reach the local studio. The system browser is a fallback. Reuse the same page and respect link-only and do-not-disturb requests.
+
+## v1.0.0-rc.17 · 2026-12-18
+
+- 桌面助手创建项目时可打开一次「制作现场」，也可以只发本机链接。在同一页预览模板、把偏好发给助手、看定妆、听配音、跟踪进度和播放成片。关闭页面不影响已提交的任务。
+- 修复部分 JPEG 照片无法识别的问题。助手显式传入时长或逐段画面要求时，预检会核对音轨对齐后的时长及指定画面类型。提交时带上相同要求，未通过就不会开始生成。
+- Desktop agents can open **Live studio** once when creating a project, or just share the local link. Preview templates, send a preference to your agent, review the portrait and narration, follow progress and play the result. Closing the tab does not stop submitted jobs.
+- Fixed detection of some JPEG photos. Agents can explicitly request checks for frame-aligned narration length and required visual types by scene. Pass the same requirements at submission to block rendering if checks fail.
+
 ## v1.0.0-rc.16 · 2026-12-18
 
 - 新拍宽屏与竖屏先按镜位合成定妆，再用接近原 1024×768 像素预算的画面生成。全屏人物不再默认虚化补边。6 个内置场景分别适配 3 种取景，旧项目保留原配方。

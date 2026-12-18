@@ -79,6 +79,12 @@ export const topics={
     ['用自己的 Agent 直接调用本程序，不必先在网页配 AI。接入方法见「连接我的 Agent」。','Using your own agent directly? You can skip AI setup in the browser. See “Connect my agent”.'],
     ['联网的 AI 可能接收讲稿或幻灯片文字，发送前确认内容可分享。只做本地规则分段可关闭 AI。','Network AI can receive scripts or slide text. Check content before sending. Turn AI off for local rule-based splitting.']
   ],
+  live:[
+    ['在制作现场和 Agent 协作','Working with your agent in Live studio'],
+    ['选模板时点缩略图可预览动效，点「选用」把偏好告诉助手。回到对话说「选好了」即可，不会修改已有成片。','Select a thumbnail to preview its motion. Choose a theme, then tell your agent you’ve picked one. This does not change existing videos.'],
+    ['切换到定妆、配音或成片，检查已有素材。查看不代表同意生成，请在对话中确认下一步。','Check your portrait, voice and final cut using the tabs. Viewing is not approval; confirm the next step in chat.'],
+    ['点「打开项目」进入完整编辑器。关掉制作现场不会取消后台任务。','Open project takes you to the full editor. Closing Live studio does not cancel a running job.']
+  ],
   agent:[
     ['连接我的 Agent','Connect my agent'],
     ['把下方提示词发给能执行本机命令的助手。它会按通用 Skill 的指引找到本机应用，不用你选客户端。','Send the prompt below to an agent with local command access. The portable Skill guides it to the app on this PC. No need to choose a client.'],

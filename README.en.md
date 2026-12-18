@@ -1,6 +1,6 @@
 # Bubu AI Avatar · Local AI avatar video generator
 
-[中文](README.md) · [Agent setup](INSTALL.md#english) · [Manual setup](FIRST-RUN.en.md#manual-setup) · [System requirements](SYSTEM-REQUIREMENTS.md#english) · [User guide](START.md#english) · [v1.0.0-rc.16](CHANGELOG.md)
+[中文](README.md) · [Agent setup](INSTALL.md#english) · [Manual setup](FIRST-RUN.en.md#manual-setup) · [System requirements](SYSTEM-REQUIREMENTS.md#english) · [User guide](START.md#english) · [v1.0.0-rc.18](CHANGELOG.md)
 
 Turn a script, slide deck or idea into a video with your face and voice. **Generate avatar footage on your Windows PC without paying for a cloud video API or video credits.**
 
@@ -28,7 +28,9 @@ Use Bubu AI Avatar to help me make a presenter video.
 
 Your agent will ask about your topic, duration and aspect ratio. To use your own face and voice, have a clear front-facing upper-body photo and a **4–15 second** selfie video or audio recording of just you speaking (6–10 seconds is ideal). No need to extract the audio or write a script first. Point the agent to the local files when asked.
 
-For explainers or slides, let your agent choose a look, pick a number from the gallery ([1](docs/gallery-en-1.jpg) / [2](docs/gallery-en-2.jpg)), or describe your style. Typically you review the presenter and plan together, then listen to the narration and decide whether to render.
+**Follow along in Live studio.** Review the portrait, listen to narration, track progress and watch the finished video on one page with the same header and footer as the main studio. The Skill asks your agent to show the local page in its built-in browser first, then use the system browser only if it can’t show the page there. To avoid pop-ups, say “Just send me the local link.” Closing the page won’t stop submitted jobs.
+
+For explainers and presentations, describe a style, let your agent suggest one, or preview all 22 templates in Live studio. Click **Choose** to send your preference without starting a render. You can also give your agent a number from the gallery ([1](docs/gallery-en-1.jpg) / [2](docs/gallery-en-2.jpg)). Review the portrait and plan first, then listen to the narration before deciding whether to render.
 
 **On your own.** Double-click `Start-Bubu-AI-Avatar.bat` in the app folder, then choose **Projects → New project**. Presenter videos support **16:9 widescreen, 4:3 landscape and 9:16 portrait**. To explore first, open **Guided sample**.
 
@@ -116,6 +118,8 @@ Six examples from the [22 built-in themes](VISUAL-TEMPLATES.md#english). When cr
 ## Let your agent direct a scene
 
 **Choose manual editing, in-app AI or your own agent.** Edit a script manually, or connect Codex CLI or a compatible API in Settings for in-app writing and planning. Your own agent can use the [Skill and CLI](FIRST-RUN.en.md#agent) directly. Already connected? Skip setup. For manual connection, use **Connect my agent** or `Connect-Agent.bat`. MCP is an advanced option.
+
+**Before rendering.** Your agent can check JPEG photo dimensions. If you need a particular duration or a diagram or animation in a specific scene, ask your agent to include those requirements at both preflight and submission. The app checks frame-aligned narration length and visual types before starting the render.
 
 **For creative work**, choose **Explainer video** or **Presentation explainer → AI creative director**. Your agent can study template code or create HTML animation timed to approved narration. The app previews, renders and composites it. [Setup and permissions](INSTALL.md#english) · [Popcorn animation source](examples/popcorn-overlay.html)
 

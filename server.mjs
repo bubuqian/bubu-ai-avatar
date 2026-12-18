@@ -35,6 +35,7 @@ import {anchorAspect,nativePhotoSize,frameAspect,projectFrameTarget,NATIVE_FRAMI
 import {FINAL_FRAMING,bodyExtensionRequested} from './profile.mjs';
 import {portraitPreview} from './portrait-preview.mjs';
 import {autoRetry,canAdopt,geometryQC,qualityCounts,shotSeed,shotTag,shotTake,technicalQC} from './quality.mjs';
+import {createStudioViews} from './studio-view.mjs';
 import {ProjectError,assertPresentationMode,openProjectStore,queuedDraftHash} from './project-store.mjs';
 import {PROJECT_ID,PROJECT_TYPES,editorJobIds} from './dist/project-types.js';
 import {presentationSources} from './presentation-source.mjs';
@@ -701,6 +702,7 @@ function trackOperation(req,res,path,action=''){
   res.once('finish',()=>done(success()));
   res.once('close',()=>done(res.writableFinished&&success()));
 }
+const studioViews=createStudioViews(async id=>checkNotTrashed(await projects.read(id)));
 const server=http.createServer(async(req,res)=>{
   let finishOperation;
   res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','SAMEORIGIN');
@@ -716,6 +718,19 @@ const server=http.createServer(async(req,res)=>{
     if(post)finishOperation=service.beginWrite();
     else if(req.method==='GET'&&/^\/(?:assets\/|media\/|studio-media\/|animation-preview\/|author-film\.|api\/portable\/download\/)/u.test(path))
       finishOperation=service.beginTransfer();
+    if(['GET','HEAD'].includes(req.method)){
+      if(path==='/live'||['/live.js','/live.css','/live-gallery.js','/live-gallery.css'].includes(path))
+        return await serve(req,res,join(home,'dist',path==='/live'?'live.html':basename(path)));
+      if(/^\/docs\/gallery-(zh|en)-[12]\.jpg$/.test(path))return await serve(req,res,join(home,'docs',basename(path)));
+    }
+    if(path.startsWith('/api/agent/views')){
+      if(post&&!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))return response(res,415,{error:'JSON required'});
+      if(post&&path==='/api/agent/views')return response(res,200,await studioViews.update(await readBody(req,2048)));
+      const match=/^\/api\/agent\/views\/(v-[a-f0-9]{32})(\/select)?$/.exec(path);
+      if(post&&match?.[2])return response(res,200,studioViews.choose(match[1],await readBody(req,1024)));
+      if(req.method==='GET'&&match&&!match[2])return response(res,200,studioViews.visit(match[1],req.headers['x-studio-view']==='live'));
+      return response(res,404,{error:'Not found'});
+    }
     if(req.method==='GET'&&path==='/api/progress')return response(res,200,await taskReport(url));
     if(['GET','HEAD'].includes(req.method)&&path==='/backdrops.js')return await serve(req,res,join(home,'dist','backdrops.js'));
     if(['GET','HEAD'].includes(req.method)&&path.startsWith('/backdrops/')){
@@ -740,7 +755,7 @@ const server=http.createServer(async(req,res)=>{
       return await serve(req,res,join(home,'dist',basename(path)));
     if(path!=='/api/operations')trackOperation(req,res,path);
     if(post&&path==='/api/agent/guide')return response(res,200,recommend(await readBody(req,16384)));
-    if(path==='/api/agent/identity')return response(res,200,{protocol:1,instance:sha(home+'\n'+root),profile:PROFILE.id,nativeDirector:1,visualTemplates:1,themePackaging:1,backdrops:1,deskRig:1,graphics:1,portraitFraming:1,nativePortrait:1,bodyExtension:1,talkFormats:1,portraitDraft:1,releaseVersion:RELEASE_VERSION});
+    if(path==='/api/agent/identity')return response(res,200,{protocol:1,studioView:1,instance:sha(home+'\n'+root),profile:PROFILE.id,nativeDirector:1,visualTemplates:1,themePackaging:1,backdrops:1,deskRig:1,graphics:1,portraitFraming:1,nativePortrait:1,bodyExtension:1,talkFormats:1,portraitDraft:1,releaseVersion:RELEASE_VERSION});
     if(path==='/api/author-film')return response(res,200,{
       available:await exists(join(root,'author','intro.mp4')),english:await exists(join(root,'author','intro.en.vtt'))
     });

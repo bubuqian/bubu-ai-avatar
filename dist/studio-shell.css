@@ -80,6 +80,19 @@ html:lang(en) .brand small{display:none}
 .ui-language [data-ui-language]{font-size:.8rem;min-height:29px}
 #health{display:inline-flex;align-items:center;gap:.44rem;background:none;font-weight:520}
 #health::before{content:"";width:6px;height:6px;flex:none;border-radius:50%;background:currentColor}
+/* Shared by the library, project editor and live studio. Keep clear of toolbars. */
+body>.studio-footer{
+  width:100%;border-top:1px solid var(--line);color:var(--sub);font-size:.8rem;
+  padding:14px max(var(--ux-pad),calc((100% - var(--ux-max))/2 + var(--ux-pad)));
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem 1.5rem
+}
+.studio-imprint,.studio-links{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .7rem}
+.studio-imprint strong{font-weight:680;color:#35534f}
+.studio-footer .text-button{min-height:32px;padding:.25rem .4rem;font-size:.8rem;font-weight:520;color:var(--sub)}
+@media(max-width:680px){
+  .studio-links{gap:.2rem .5rem}
+  .studio-footer .text-button{padding:.2rem .15rem}
+}
 #project-intro{display:none}
 #project-context{
   border:0;background:transparent;padding:0;gap:.6rem 1rem;margin:0 0 .66rem;
@@ -124,7 +137,7 @@ html:lang(en) .brand small{display:none}
 #project-workspace,#project-editor,#project-workspace>aside{grid-template-columns:minmax(0,1fr);gap:var(--ux-gap)}
 body[data-studio=review] #project-job-toggle,
 #project-generate,
-body:not([data-phase=production]) :is(.ux-rail,.ux-guide,.ux-review,#ux-materials,#ux-pair),
+body:not(.live-studio):not([data-phase=production]) :is(.ux-rail,.ux-guide,.ux-review,#ux-materials,#ux-pair),
 body[data-phase=home] .ux-activity,
 body[data-phase=planning] #project-workspace>aside,
 body[data-phase=production]:not([data-studio=materials]) #ux-materials,

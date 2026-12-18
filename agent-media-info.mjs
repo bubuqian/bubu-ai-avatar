@@ -1,6 +1,6 @@
 // Measure a single authorized local file, without importing it or returning metadata tags.
 import {execFile} from 'node:child_process';
-import {readFile,lstat,realpath} from 'node:fs/promises';
+import {open,readFile,lstat,realpath} from 'node:fs/promises';
 import {extname,basename} from 'node:path';
 import {promisify} from 'node:util';
 import {anchorAspect} from './dist/output-options.js';
@@ -9,14 +9,27 @@ import {localMediaPath} from './agent-client.mjs';
 
 const run=promisify(execFile);
 const video=/\.(mp4|webm|mov)$/iu;
-const image=/\.(png|jpe?g|webp)$/iu;
+const stillFormats={'.png':'png_pipe','.jpg':'jpeg_pipe','.jpeg':'jpeg_pipe','.webp':'webp_pipe'};
 const audio=/\.(mp3|wav|m4a)$/iu;
 const pos=x=>Number.isFinite(Number(x))&&Number(x)>0?Number(x):null;
 const duration=(stream,format)=>stream?(pos(stream.duration)??pos(format?.duration)):null;
+// FFprobe may auto-select image2 for JPEGs. Never allow image2 to resolve
+// patterns to neighbouring files. Verify the signature before forcing a
+// single-file demuxer, then let FFprobe measure the actual dimensions.
+async function matchesStill(file,format){
+  const handle=await open(file,'r');
+  try{
+    const head=Buffer.alloc(12);
+    if((await handle.read(head,0,head.length,0)).bytesRead!==head.length)return false;
+    if(format==='jpeg_pipe')return head.toString('hex',0,3)==='ffd8ff';
+    if(format==='png_pipe')return head.toString('hex',0,8)==='89504e470d0a1a0a';
+    return format==='webp_pipe'&&head.toString('latin1',0,4)==='RIFF'&&head.toString('latin1',8,12)==='WEBP';
+  }finally{await handle.close();}
+}
+const localInput=['-v','error','-protocol_whitelist','file','-format_whitelist'];
+const inputLimits=[...localInput,'mov,matroska,webm,wav,mp3'];
 // WebM/Opus often exposes only the video/container duration. Measure decoded
 // audio, not the length of the picture. Bound the fallback for large inputs.
-const inputLimits=['-v','error','-protocol_whitelist','file',
-  '-format_whitelist','mov,matroska,webm,wav,mp3,jpeg_pipe,png_pipe,webp_pipe'];
 async function measureAudio(file,rate){
   if(!pos(rate))return null;
   try{
@@ -42,15 +55,21 @@ async function probeBin(){
 export async function mediaInfo({file,consent},lang='en'){
   const fail=(zh,en)=>{throw Error(lang==='zh'?zh:en)};
   if(consent!==true)fail('请先确认有权检查这份本机素材。','Confirm permission to inspect this file first.');
-  if(!localMediaPath(file)||!(image.test(file)||audio.test(file)||video.test(file)))
+  const extension=typeof file==='string'?extname(file).toLowerCase():'';
+  const still=stillFormats[extension];
+  if(!localMediaPath(file)||!(still||audio.test(file)||video.test(file)))
     fail('请提供本地图片、录音或视频的绝对路径。','Supply the absolute local path to a supported picture, recording or video.');
-  const kind=image.test(file)?'image':video.test(file)?'video':'audio';
+  const kind=still?'image':video.test(file)?'video':'audio';
   const stat=await lstat(file).catch(()=>null);
   if(!stat?.isFile()||!stat.size||stat.size>(kind==='video'?512:192)*1024*1024||!localMediaPath(await realpath(file).catch(()=>'')))
     fail('请检查本机素材的路径、权限和文件大小。','Check the local file, its size and read permissions.');
+  if(still&&!await matchesStill(file,still).catch(()=>false))
+    fail('图片内容与扩展名不符或文件已损坏，请使用原始 JPEG、PNG 或 WebP。',
+      'The image is damaged or its contents do not match the extension. Use the original JPEG, PNG or WebP.');
+  const limits=still?[...localInput,still,'-f',still]:inputLimits;
   let data;
   try{
-    const {stdout}=await run(await probeBin(),[...inputLimits,
+    const {stdout}=await run(await probeBin(),[...limits,
       '-show_entries','stream=codec_type,width,height,duration,avg_frame_rate,sample_rate,channels:stream_disposition=attached_pic:format=duration',
       '-of','json','-i',file],{windowsHide:true,timeout:30000,maxBuffer:256*1024});
     data=JSON.parse(stdout);
@@ -62,7 +81,7 @@ export async function mediaInfo({file,consent},lang='en'){
   const a=data.streams?.find(s=>s.codec_type==='audio');
   if(kind==='audio'?!a:!v?.width||!v?.height)
     fail('文件内容与所选素材类型不符。','Media contents do not match the file type.');
-  const result={kind,measuredBy:'ffprobe',extension:extname(file).toLowerCase()};
+  const result={kind,measuredBy:'ffprobe',extension};
   if(kind!=='audio')Object.assign(result,{width:v.width,height:v.height});
   if(kind==='image'){
     const short=Math.min(v.width,v.height);
