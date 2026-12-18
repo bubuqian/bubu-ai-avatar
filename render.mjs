@@ -1,6 +1,6 @@
 import {execFile} from 'node:child_process';
-import {promisify} from 'node:util';
-import {access,rename,writeFile} from 'node:fs/promises';
+import {isDeepStrictEqual,promisify} from 'node:util';
+import {access,readFile,rename,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {sampleGreen,keyedOverlay} from './key.mjs';
@@ -32,6 +32,32 @@ export async function normalizeAudio(cwd,source,stem,{tailAnchor=false,tailProfi
   await ff(cwd,['-i',wav,'-af',`apad=whole_len=${timing.frames*2000}`,'-c:a','pcm_s16le',temporary]);
   await rename(join(cwd,temporary),join(cwd,aligned));
   return {...timing,aligned};
+}
+// A crash can leave just one half of the alignment cache. Reuse only a
+// consistent pair; never align an already padded track as the input.
+export async function alignedForJob(cwd,stem,source,options){
+  const meta=join(cwd,stem+'.json'),aligned=stem+'-aligned.wav';
+  try{
+    const cached=JSON.parse(await readFile(meta,'utf8'));
+    if(cached?.aligned===aligned&&Number.isSafeInteger(cached.samples)){
+      let expected;
+      try{expected=withTailAnchor(framePlan(cached.samples),options.tailAnchor,options.tailProfile);}
+      catch{/* Out-of-range legacy metadata; reconstruct from the approved asset. */}
+      if(expected&&['frames','generated','seconds','tail'].every(k=>isDeepStrictEqual(expected[k],cached[k]))){
+        const wav=await readFile(join(cwd,aligned));
+        // FFmpeg emits 48 kHz mono PCM16, 2,000 samples per video frame.
+        if(wav.length>=44+expected.frames*4000&&wav.toString('ascii',0,4)==='RIFF'&&
+           wav.readUInt32LE(4)+8===wav.length&&wav.toString('ascii',8,12)==='WAVE')return cached;
+      }
+    }
+  }catch(e){
+    if(e.code!=='ENOENT'&&!(e instanceof SyntaxError))throw e;
+  }
+  const timing=await normalizeAudio(cwd,await source(),stem,options);
+  const pending=meta+'.pending';
+  await writeFile(pending,JSON.stringify(timing,null,2)+'\n','utf8');
+  await rename(pending,meta);
+  return timing;
 }
 const protect = v => String(v||'').replace(/[{}]/gu,c=>c==='{'?'（':'）').replace(/\\/gu,'／');
 const clock = t => {const cs=Math.max(0,Math.round(t*100));return `${Math.floor(cs/360000)}:${String(Math.floor(cs/6000)%60).padStart(2,'0')}:${String(Math.floor(cs/100)%60).padStart(2,'0')}.${String(cs%100).padStart(2,'0')}`;};

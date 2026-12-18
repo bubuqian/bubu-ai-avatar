@@ -1,5 +1,14 @@
 # Bubu AI Avatar · 更新日志 / Changelog
 
+## v1.0.0-rc.20 · 2026-12-18
+
+- 空闲编辑页转入后台后暂停查询；待处理的配音和图片继续低频接收。制作现场保留连接，切回时只刷新一次。
+- Agent 先试配单段、再配全片时只生成缺少的段落。已有候选保留，未试听的音轨不会自动采用。中断任务会提示恢复。
+- 续跑发现对齐音轨丢失、被截断或记录损坏时，从原音轨重建。历史列表翻页后仍显示已采用的演示改版。异常历史数据不再阻断估时。
+- Hidden editors pause idle checks but still collect pending audio and images. Live studio keeps its connection and refreshes once on return.
+- An agent can audition one scene and then request the rest without regenerating that scene. Candidates remain unapproved until reviewed. Interrupted batches offer recovery guidance.
+- Resuming repairs missing or truncated aligned audio and damaged timing records from the original audio. Adopted presentation edits persist across history pages. Malformed history no longer blocks estimates.
+
 ## v1.0.0-rc.19 · 2026-12-18
 
 - 知识讲解的导演指南按叙事需要选择人物表演、叠层和图解。纯人物镜头仍可使用，手动编排不变。

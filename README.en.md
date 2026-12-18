@@ -1,6 +1,6 @@
 # Bubu AI Avatar · Local AI avatar video generator
 
-[中文](README.md) · [Agent setup](INSTALL.md#english) · [Manual setup](FIRST-RUN.en.md#manual-setup) · [System requirements](SYSTEM-REQUIREMENTS.md#english) · [User guide](START.md#english) · [v1.0.0-rc.19](CHANGELOG.md)
+[中文](README.md) · [Agent setup](INSTALL.md#english) · [Manual setup](FIRST-RUN.en.md#manual-setup) · [System requirements](SYSTEM-REQUIREMENTS.md#english) · [User guide](START.md#english) · [v1.0.0-rc.20](CHANGELOG.md)
 
 Turn a script, slide deck or idea into a video with your face and voice. **Generate avatar footage on your Windows PC without paying for a cloud video API or video credits.**
 

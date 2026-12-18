@@ -54,11 +54,18 @@ function measuredRates(units){
 // how much footage went through H3, so never divide their model time by *all*
 // the footage. The preflight report uses the same history as live progress.
 export function videoTiming(j){
+  if(!j)return null;
   const s=j.stats,r=j.runClock;
   if(!video(j)||j.status!=='done'||!valid(s?.videoSeconds)||r?.operation||r?.retried)return null;
-  const rows=Object.values(j.quality?.rows||{});
-  const generated=rows.length&&rows.every(row=>row.attempts?.some(a=>a.n===row.selected&&a.modelSeconds>0));
-  const rates=r?.videoRates||{model:generated?s.modelSeconds/s.videoSeconds:null,render:s.compositionSeconds/s.videoSeconds};
+  let rates=r?.videoRates;
+  if(!rates||typeof rates!=='object'||Array.isArray(rates)){
+    // An incomplete legacy row cannot prove that all footage was generated.
+    const rows=Object.values(j.quality?.rows||{});
+    const generated=rows.length&&rows.every(row=>row?.selected!=null&&Array.isArray(row.attempts)&&
+      row.attempts.some(a=>a?.n===row.selected&&valid(a.modelSeconds)));
+    rates={model:generated&&valid(s.modelSeconds)?s.modelSeconds/s.videoSeconds:null,
+      render:valid(s.compositionSeconds)?s.compositionSeconds/s.videoSeconds:null};
+  }
   return {...rates,size:s.width+'x'+s.height,seconds:s.videoSeconds,join:s.joinSeconds};
 }
 export function videoCosts(history,local={},size){
@@ -103,7 +110,7 @@ function observations(j){
   if(j.status!=='done')return [];
   const stats=j.stats||{};
   if(group(j)==='voice'){
-    const tracks=j.kind==='voice'?[stats]:Object.values(j.tracks||{}).map(t=>t.stats);
+    const tracks=j.kind==='voice'?[stats]:Object.values(j.tracks||{}).map(t=>t?.stats);
     return tracks.filter(t=>valid(t?.synth_seconds)).flatMap(t=>[
       ['voice:synth',t.synth_seconds],
       ...(t.model_reused===true?[]:[['voice',(t.load_seconds||0)+t.synth_seconds]])
@@ -117,6 +124,7 @@ function observations(j){
 export function progressTracker({clock=Date.now}={}){
   const live=new Map(),recent=new Map(),history=new Map(),videos=new Map();
   function remember(j){
+    if(!j)return;
     if(video(j)){
       const timing=videoTiming(j);
       if(timing){
@@ -132,7 +140,15 @@ export function progressTracker({clock=Date.now}={}){
     }
   }
   function rates(key){
-    return [...history.values()].flat().filter(([k])=>k===key).slice(-6).map(([,v])=>v);
+    // Most polls need only the latest batch, not every observation in history.
+    const batches=[...history.values()],latest=[];
+    for(let i=batches.length-1;i>=0&&latest.length<6;i--){
+      const rows=batches[i];
+      for(let k=rows.length-1;k>=0&&latest.length<6;k--){
+        if(rows[k][0]===key)latest.push(rows[k][1]);
+      }
+    }
+    return latest.reverse();
   }
   function begin(j,{total=null,operation='',completed=0}={}){
     const now=clock();

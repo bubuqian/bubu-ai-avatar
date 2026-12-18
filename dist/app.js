@@ -21,6 +21,7 @@ import {mountCaptionTools,captionDownload} from './caption-tools.js';
 import {mountProductionTools,compareTakes,seamReview} from './production-tools.js';
 import {directionMode,pictureChoice,estimateFor,presenterFingerprint,takeFingerprint,editHistory,changeImpact,videoFilename,srtFilename} from './edit-state.js';
 import {mountStudioShell,previewPerformance,mountTaskProgress,trackRequest} from './studio-shell.js';
+import {pagePolling,workspacePollDelay} from './task-progress.js';
 import {mountPreviewUX} from './preview-ux.js';
 import {mountStudioFrame,mountHelpCenter} from './help-center.js';
 import {uiLanguage} from './ui-language.js';
@@ -1803,6 +1804,9 @@ function refreshHealth(){
 }
 function refresh(){
   refreshHealth();
+  return refreshJobs();
+}
+function refreshJobs(){
   if(!refreshFlight)refreshFlight=refreshJobList().finally(()=>{refreshFlight=null;});
   return refreshFlight;
 }
@@ -2131,12 +2135,7 @@ try{const settings=await req('/api/config');useSetupUiLanguage(settings.uiLangua
   if(settings.videoTail)tailConfig={...settings.videoTail,fps:settings.profile.fps};
 }catch(e){say(e.message,true);}
 providerSettings();
-let refreshTimer;
-function scheduleRefresh(){
-  clearTimeout(refreshTimer);
-  refreshTimer=setTimeout(async()=>{try{await refresh();}finally{scheduleRefresh();}},
-    data.scenes.some(s=>s.voicePending)||STILL_KINDS.some(k=>stillTask(data,k)&&!stillTask(data,k).status)?1800:5000);
-}
+let scheduleRefresh=()=>{};
 const openedProject=await projectsUI.load();
 mountOperations({container:$('operations-mount'),request:req,flush:()=>projectsUI.flush(),current:()=>projectsUI.record?.id,refresh:()=>refresh()});
 if(openedProject.draft){data=hydrate(openedProject.draft);restoreSceneSelection();}
@@ -2194,5 +2193,16 @@ if(serviceVersion){
   $('health').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();$('health').click();}};
   $('health').onclick=()=>alert(uiLanguage()==='en'?'Check the launch window. Save changes, wait for idle and restart Studio, not ComfyUI.':'请检查启动窗口。保存修改、确认空闲后重启工作室，不用重启 ComfyUI。');
 }
-void projectsUI.flush().catch(()=>{});await refresh();scheduleRefresh();
+void projectsUI.flush().catch(()=>{});await refresh();
+function collectingCandidates(){
+  // A saved batch has no per-scene voicePending flag. If the first lookup
+  // failed, keep retrying until its state is known, not after completion.
+  const batch=data.voiceBatch?.id,job=voiceJobStates.get(batch);
+  return data.scenes.some(s=>s.voicePending)||job?.status==='running'||(batch&&!job&&stillConnectionLost)||
+    STILL_KINDS.some(k=>stillTask(data,k)&&!stillTask(data,k).status);
+}
+scheduleRefresh=pagePolling({
+  run:hidden=>hidden?refreshJobs():refresh(),
+  delay:hidden=>workspacePollDelay(hidden,collectingCandidates())
+});
 setInterval(()=>{if(!document.hidden){for(const row of $('scenes').children)voiceClocks.get(row)?.();showStillProgress();}},1000);

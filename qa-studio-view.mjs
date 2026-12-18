@@ -259,6 +259,7 @@ test('studio page: bilingual gallery, preference, reload, scoped project tabs an
   page.on('pageerror',e=>faults.push(e.message));
   await page.setRequestInterception(true);
   let dropped=false,failFirstChoice=true;
+  let visits=0,snapshots=0,fullReads=0,holdVisit,holdJobs,offline=false;
   const intercept=async req=>{
     // Chromium paints its built-in media controls from embedded SVGs.
     if(req.url().startsWith('data:image/svg+xml;'))return req.continue();
@@ -277,12 +278,18 @@ test('studio page: bilingual gallery, preference, reload, scoped project tabs an
     const json=value=>req.respond({status:200,contentType:'application/json',body:JSON.stringify(value)});
     if(pathname===route){
       if(req.headers()['x-studio-view']!=='live')return reject();
+      visits++;
+      if(holdVisit)await holdVisit.promise;
+      if(offline)return req.respond({status:503,contentType:'application/json',body:'{}'});
       if(dropped)return req.respond({status:404,contentType:'application/json',body:'{}'});
       return req.continue();
     }
-    if(pathname==='/api/projects/'+pid)return json(project);
-    if(pathname+search==='/api/jobs?project='+pid)return json(jobs);
-    if(pathname+search==='/api/jobs?project='+pid+'&view=full')return json(fullPage);
+    if(pathname==='/api/projects/'+pid){snapshots++;return json(project);}
+    if(pathname+search==='/api/jobs?project='+pid){
+      if(holdJobs)await holdJobs.promise;
+      return json(jobs);
+    }
+    if(pathname+search==='/api/jobs?project='+pid+'&view=full'){fullReads++;return json(fullPage);}
     if(pathname+search==='/api/progress?projectId='+pid)return json(progress);
     if(pathname==='/assets/'+photo)return req.respond({contentType:'image/webp',body:image});
     if([wav,generated,draft].some(a=>pathname==='/assets/'+a))return req.respond({contentType:'audio/wav',body:pcm});
@@ -423,9 +430,52 @@ test('studio page: bilingual gallery, preference, reload, scoped project tabs an
   running.percent=87;
   await page.waitForFunction(()=>document.querySelector('#progress').value===87);
   await checkVideo(single.output);
+  // Real tab visibility, but accelerate just the 15 s heartbeat for this test.
+  await page.evaluate(()=>{
+    const later=window.setTimeout;
+    window.setTimeout=(fn,ms,...args)=>later(fn,ms===15000?400:ms,...args);
+  });
+  const otherTab=await browser.newPage();
+  assert(await page.evaluate(()=>document.hidden));
+  const before=snapshots;
+  const heartbeat=()=>page.waitForRequest(req=>req.url()===base+route);
+  await page.waitForResponse(res=>res.url()===base+route);
+  holdVisit=Promise.withResolvers();
+  await heartbeat();
+  assert.equal(snapshots,before,'while hidden only the heartbeat may run');
+  running.percent=89;
+  await page.bringToFront();
+  assert.equal(await page.evaluate(()=>document.hidden),false);
+  holdVisit.resolve();holdVisit=null;
+  await page.waitForFunction(()=>document.querySelector('#progress').value===89);
+  await page.waitForNetworkIdle({idleTime:250});
+  assert.equal(snapshots,before+1,'refocus during a heartbeat performs just one snapshot');
+  await checkVideo(single.output);
+  // The first job page can finish after the tab goes into the background.
+  holdJobs=Promise.withResolvers();
+  await page.waitForRequest(req=>req.url()===base+'/api/jobs?project='+pid);
+  const beforeFull=fullReads;
+  await otherTab.bringToFront();
+  assert(await page.evaluate(()=>document.hidden));
+  holdJobs.resolve();holdJobs=null;
+  await heartbeat();
+  assert.equal(fullReads,beforeFull,'a hidden tab must not fetch extra job pages');
+  offline=true;
+  await page.bringToFront();
+  await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('Reconnecting'));
+  await checkVideo(single.output);
+  offline=false;running.percent=91;
+  await page.waitForFunction(()=>document.querySelector('#progress').value===91&&!document.querySelector('#message').textContent);
+  await checkVideo(single.output);
   dropped=true;
   await page.waitForFunction(()=>document.querySelector('#status').classList.contains('warn')&&!document.querySelector('#content video'));
   assert.equal(await text('#project'),'');
+  const expired=visits;
+  await otherTab.bringToFront();
+  await page.bringToFront();
+  await page.waitForNetworkIdle({idleTime:250});
+  assert.equal(visits,expired,'expired sessions must not poll on refocus');
+  await otherTab.close();
   assert.deepEqual(writes,[{graphicStyle:'lab-v1'}]);
   assert.deepEqual(unexpected,[]);
   assert.deepEqual(faults,[]);

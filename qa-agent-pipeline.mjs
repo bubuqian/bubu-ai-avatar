@@ -469,6 +469,105 @@ test('stale voice drafts cannot block a new voice or appear as reviewable tracks
   await run('voices',ref(p));
   assert.equal(f.submitted,1);
 });
+test('voice batches retain a one-line audition and submit only previously uncovered lines',async()=>{
+  const f=fixture(),run=(a,v)=>pipeline(a,v,f.ctx);
+  const p=await run('create',{...basic,scenes:[{text:zh},{text:'这是第二段台词。'}]});
+  const first=await run('voices',{...ref(p),scene:1});
+  assert.deepEqual(f.snapshot.voiceBatchScenes,['01']);
+  assert.equal((await run('voices',{...ref(first),scene:1})).reused,true);
+  const next=await run('voices',ref(first));
+  assert.equal(f.submitted,2);
+  assert.deepEqual(f.snapshot.voiceBatchScenes,['02']);
+  assert.deepEqual(f.p.draft.scenes[0].voiceDrafts.map(t=>t.asset),[voice]);
+  assert.equal(f.p.draft.scenes[0].audioApproval,undefined);
+  assert.equal(next.next,'inspect');
+  // The first candidate is still reviewable outside the replacement batch.
+  const approved=await run('approve',{...ref(next),listened:true,tracks:[{scene:1,asset:voice}]});
+  assert.equal(approved.scenes[0].audioApproved,true);
+  assert.equal(approved.scenes[1].audioApproved,false);
+});
+test('project-only inspection restores the latest receipt and earlier auditions without saving or adopting',async()=>{
+  const f=fixture(),run=(a,v)=>pipeline(a,v,f.ctx);
+  const p=await run('create',{...basic,scenes:[{text:zh},{text:'这是第二段台词。'}]});
+  const first=await run('voices',{...ref(p),scene:1});
+  const next=await run('voices',ref(first));
+  const other='a-8877665544332211.wav';
+  f.job.tracks={'02':{asset:other,seconds:5,alignedSeconds:5}};
+  const before=structuredClone(f.p);
+  f.job.status='running';
+  const waiting=await run('inspect',{projectId:p.projectId});
+  assert.equal(waiting.next,'inspect');
+  assert.equal(waiting.tracks.length,1);
+  f.job.status='done';
+  const state=await run('inspect',{projectId:p.projectId});
+  assert.deepEqual(state.tracks.map(t=>[t.scene,t.asset,t.approved]),[[1,voice,false],[2,other,false]]);
+  assert.equal(state.next,'approve');
+  assert.deepEqual(f.p,before);
+  assert.equal(f.submitted,2);
+  const approved=await run('approve',{...ref(next),listened:true,tracks:[{scene:1,asset:voice},{scene:2,asset:other}]});
+  assert.ok(approved.scenes.every(s=>s.audioApproved));
+  assert.equal(f.submitted,2);
+});
+test('restored receipt ignores dropped candidates, changed lines and unrelated audio',async()=>{
+  for(const changed of ['line','ref','dismissed']){
+    const f=fixture(),run=(a,v)=>pipeline(a,v,f.ctx);
+    const p=await run('create',basic),take=await run('voices',ref(p));
+    const d=f.p.draft;
+    if(changed==='line')d.scenes[0].text='这是完全不同的台词。';
+    if(changed==='ref')d.voiceRef='a-8877665544332211.wav';
+    if(changed==='dismissed')d.voiceBatch.received=[voice];
+    const state=await run('inspect',{projectId:p.projectId});
+    assert.deepEqual(state.tracks,[]);
+    await assert.rejects(run('approve',{...ref(take),listened:true,tracks:[{scene:1,asset:voice}]}),/Stale/u);
+    assert.equal(f.submitted,1);
+  }
+});
+test('voice regeneration keeps the previous audition and does not replace approved audio',async()=>{
+  const f=fixture(),run=(a,v)=>pipeline(a,v,f.ctx);
+  const p=await run('create',basic);
+  const first=await run('voices',ref(p));
+  const next=await run('voices',{...ref(first),regenerate:true});
+  assert.deepEqual(f.p.draft.scenes[0].voiceDrafts.map(t=>t.asset),[voice]);
+  assert.equal(f.p.draft.scenes[0].audioApproval,undefined);
+  const approved=await run('approve',{...ref(next),listened:true,tracks:[{scene:1,asset:voice}]});
+  await run('voices',{...ref(approved),regenerate:true});
+  assert.equal(f.p.draft.scenes[0].audioApproval.asset,voice);
+  assert.deepEqual(f.p.draft.scenes[0].voiceDrafts.map(t=>t.asset),[voice]);
+});
+test('voice interruption offers recovery instead of spinning or resubmitting half a batch',async()=>{
+  for(const lang of ['zh','en'])for(const status of ['error','paused']){
+    const f=fixture(),run=(a,v)=>pipeline(a,v,{...f.ctx,lang});
+    const p=await run('create',{...basic,scenes:[{text:zh},{text:'这是第二段台词。'}]});
+    const first=await run('voices',ref(p));
+    f.job.status=status;
+    const action=lang==='zh'?/恢复任务/u:/Resume job/u;
+    const retry=await run('voices',ref(first));
+    assert.equal(retry.jobId,first.jobId);assert.equal(retry.next,'review');
+    assert.equal(retry.submitted,false);assert.match(retry.warning,action);
+    const inspect=await run('inspect',{projectId:pid,jobId});
+    assert.equal(inspect.tracks.length,1);assert.match(inspect.warning,action);
+    await assert.rejects(run('approve',{...ref(first),jobId,listened:true,tracks:[{scene:1,asset:voice}]}),action);
+    f.job.tracks={};
+    assert.equal((await run('voices',ref(first))).submitted,false);
+    assert.equal(f.submitted,1);assert.equal(f.p.rev,first.rev);
+  }
+});
+test('voice batches never replay a missing track without confirmation or block a rewritten scene',async()=>{
+  const f=fixture(),run=(a,v)=>pipeline(a,v,f.ctx);
+  const p=await run('create',basic);
+  const first=await run('voices',ref(p));
+  f.job.status='running';
+  assert.equal((await run('voices',{...ref(first),regenerate:true})).submitted,false);
+  f.job.status='done';f.job.tracks={};
+  const review=await run('voices',ref(first));
+  assert.equal(review.next,'review');assert.equal(review.submitted,false);
+  assert.match(review.warning,/regenerate:true/u);
+  assert.equal(f.submitted,1);
+  f.job.status='error';
+  f.p.draft.scenes[0].text='这是修改后的新台词。';
+  await run('voices',ref(first));
+  assert.equal(f.submitted,2);
+});
 test('adding a missing voice skips an approved upload; existing voice cannot be replaced by voices',async()=>{
   const f=fixture(),run=(a,v)=>pipeline(a,v,f.ctx);
   const p=await run('create',{...basic,voiceRef:undefined,scenes:[{text:zh,audio:'recorded.wav'},{text:zh}]});

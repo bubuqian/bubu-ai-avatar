@@ -2,6 +2,48 @@ import {uiLanguage,t} from './ui-language.js';
 import {progressLabel,progressMetrics,requestName} from './progress-label.js';
 import {requestKind} from './request-kinds.js';
 
+// Hidden editors only need to collect voice and image candidates into the draft.
+export const workspacePollDelay=(hidden,pending)=>hidden?(pending?15000:null):(pending?1800:5000);
+
+// One timer per view. Returning to the tab during a request queues one fresh
+// check, never a second concurrent request. A null delay pauses until visible.
+export function pagePolling({run,delay,immediate=false,page=document,timers=globalThis}){
+  let timer,active=false,wake=false,ended=false;
+  // After any refocus, leave expensive work and rendering to the queued fresh poll.
+  const canRender=()=>!page.hidden&&!wake;
+  function schedule(){
+    timers.clearTimeout(timer);
+    if(ended||active)return;
+    const ms=delay(page.hidden);
+    if(ms!=null)timer=timers.setTimeout(tick,ms);
+  }
+  async function tick(){
+    if(ended||active)return;
+    timers.clearTimeout(timer);
+    active=true;
+    try{
+      if(await run(page.hidden,canRender)===false){
+        ended=true;
+        page.removeEventListener('visibilitychange',changed);
+      }
+    }finally{
+      active=false;
+      if(wake&&!page.hidden&&!ended){
+        wake=false;
+        timer=timers.setTimeout(tick,0);
+      }else schedule();
+    }
+  }
+  function changed(){
+    wake=active&&!page.hidden;
+    if(page.hidden)schedule();
+    else if(!active)void tick();
+  }
+  page.addEventListener('visibilitychange',changed);
+  if(immediate)void tick();else schedule();
+  return schedule;
+}
+
 const copy=(zh,en)=>uiLanguage()==='en'?en:zh;
 const finite=Number.isFinite;
 const join=(...parts)=>parts.filter(Boolean).join(' · ');

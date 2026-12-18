@@ -3,11 +3,11 @@ import {installUiLanguage,selectUiLanguage,uiLanguage} from './ui-language.js';
 import {liveGallery} from './live-gallery.js';
 import {visualTemplate} from './presentation-options.js';
 import {hasApprovedAudio,sameVoiceContext,voiceCandidates} from './audio-review.js';
-import {taskView} from './task-progress.js';
+import {pagePolling,taskView} from './task-progress.js';
 
 const $=id=>document.getElementById(id),content=$('content');
 const id=location.hash.slice(1),route='/api/agent/views/'+id;
-let ended=null,ui='zh',view=null,project=null,jobs=[],tasks=[],serverTime,manual=null,gallery=null,lastKey='',timer,busy=false;
+let ended=null,ui='zh',view=null,project=null,jobs=[],tasks=[],serverTime,manual=null,gallery=null,lastKey='';
 const t=(zh,en)=>ui==='zh'?zh:en;
 const names=()=>({templates:t('选模板','Templates'),portrait:t('定妆','Portrait'),voice:t('配音','Voice'),video:t('成片','Video')});
 const asset=a=>typeof a==='string'&&/^a-[0-9a-f]{16,64}\.(png|jpe?g|webp|wav|mp3|m4a|ogg)$/i.test(a)?'/assets/'+a:null;
@@ -253,18 +253,19 @@ function unavailable(){
  $('stages').replaceChildren();
  $('status').textContent=ended==='session'?t('展示已结束，请让助手重新打开。','View expired. Ask the agent to reopen it.'):t('项目已不可用。','Project unavailable.');
 }
-async function poll(){
- if(busy||ended)return;
- busy=true;clearTimeout(timer);
- let stop=false;
+async function poll(_hidden,canRender){
  try{
    if(!/^v-[a-f0-9]{32}$/.test(id))throw Object.assign(Error('Invalid ID'),{status:404,path:route});
    const fresh=await request(route,{headers:{'X-Studio-View':'live'}});
+   // Keep the agent's connection alive, without downloading a project in
+   // the background. Do not consume focus changes until they can be shown.
+   if(!canRender())return;
    const pid=fresh.projectId;
    let data;
    if(pid){
      data=await Promise.all([request('/api/projects/'+pid),request('/api/jobs?project='+pid),request('/api/progress?projectId='+pid)]);
      if(data[0]?.id!==pid||data[0].trashedAt)throw Object.assign(Error('Project unavailable'),{status:404});
+     if(!canRender())return;
      // A series of retries can push the last full cut off the first job page.
      const page=data[1];
      if(page.total>page.items.length&&!page.items.some(j=>j.projectId===pid&&j.kind==='full'&&!j.partial&&j.status==='done'&&chosenVideo(j))){
@@ -272,6 +273,7 @@ async function poll(){
        page.items.push(...full.items);
      }
    }
+   if(!canRender())return;
    if(!view)selectUiLanguage(fresh.ui,{remember:false});
    if(!view||view.focusRevision!==fresh.focusRevision)manual=null;
    if(view&&fresh.selectionRevision<view.selectionRevision){
@@ -283,15 +285,14 @@ async function poll(){
    serverTime=data?.[2].serverTime??Date.now();
    $('message').textContent='';draw();
  }catch(e){
+   if(e.status!==404&&!canRender())return;
    if(e.status===404){
-     stop=true;reset();view=null;project=null;ended=e.path===route?'session':'project';unavailable();
+     reset();view=null;project=null;ended=e.path===route?'session':'project';unavailable();
    }
    if(view)progress(model(),true);
    $('status').classList.add('warn');
-   $('message').textContent=stop?'':t('暂时无法更新，正在重连…','Unable to refresh. Reconnecting…');
- }finally{
-   busy=false;
-   if(!stop)timer=setTimeout(poll,document.hidden?15000:2500);
+   $('message').textContent=ended?'':t('暂时无法更新，正在重连…','Unable to refresh. Reconnecting…');
+   if(ended)return false;
  }
 }
 mountStudioFrame();
@@ -302,6 +303,5 @@ document.addEventListener('avatar-ui-language',()=>{
  chrome();draw();
 });
 installUiLanguage();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});
 window.addEventListener('hashchange',()=>location.reload());
-poll();
+pagePolling({run:poll,immediate:true,delay:hidden=>hidden?15000:2500});

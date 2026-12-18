@@ -14,6 +14,28 @@ import {HORIZONTAL_SPLIT_MODE,PRESENTATION_VERSION} from './dist/presentation-op
 import {normalizePlan,PROFILE} from './profile.mjs';
 import {ff,normalizeAudio} from './render.mjs';
 
+test('resuming audio repairs incomplete pairs without changing the original or double-padding the tail',async()=>{
+  const {alignedForJob}=await import('./render.mjs');
+  const root=await mkdtemp(join(tmpdir(),'avatar-resume-audio-'));
+  await ff(root,['-f','lavfi','-i','sine=frequency=360:duration=3.51:sample_rate=48000','input.wav']);
+  const src=join(root,'input.wav'),input=await readFile(src),meta=join(root,'voice-01.json');
+  let used=0;
+  const resume=()=>alignedForJob(root,'voice-01',()=>{used++;return src;},{tailAnchor:true});
+  const initial=await resume(),wav=join(root,initial.aligned),samples=await readFile(wav);
+  assert.ok(initial.tail.applied&&initial.tail.paddingFrames>0);
+  assert.deepEqual(await resume(),initial);assert.equal(used,1);
+  await writeFile(meta,'{"frames":');
+  assert.deepEqual(await resume(),initial);assert.equal(used,2);
+  await writeFile(wav,samples.subarray(0,54));
+  assert.deepEqual(await resume(),initial);assert.equal(used,3);
+  const {rename}=await import('node:fs/promises');
+  await rename(wav,wav+'.previous');
+  assert.deepEqual(await resume(),initial);assert.equal(used,4);
+  assert.deepEqual(await resume(),initial);assert.equal(used,4);
+  assert.deepEqual(await readFile(wav),samples);
+  assert.deepEqual(await readFile(src),input);
+});
+
 async function fixture(t,endpoint='http://127.0.0.1:1'){
   const root=await mkdtemp(join(tmpdir(),'avatar-recompose-import-'));
   const child=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{

@@ -19,7 +19,7 @@ import {UI_MESSAGES} from './dist/ui-messages.js';
 import {progressMetrics} from './dist/progress-label.js';
 import {trackStillTask} from './dist/still-review.js';
 import {presenterFingerprint,takeFingerprint} from './dist/edit-state.js';
-import {adoptAudio,hasApprovedAudio,keepVoiceCandidate,sameVoiceContext,sceneWithoutVoiceReview,
+import {adoptAudio,hasApprovedAudio,keepVoiceCandidate,receiveBatchDrafts,sameVoiceContext,sceneWithoutVoiceReview,
   voiceCandidates,voiceContext} from './dist/audio-review.js';
 
 const jobPattern=/^j-[a-f0-9]{16}$/u;
@@ -189,9 +189,42 @@ async function voiceTracks(ctx,p,job){
   });
 }
 
+function voiceRecovery(ctx,job){
+  if(job.kind!=='voice-batch'||!['error','paused'].includes(job.status))return '';
+  return ctx.lang==='zh'?
+    '配音任务已中断。请在项目的最近任务中选择「恢复任务」，保留已完成的音轨。恢复后用原 jobId 检查，完成前不要重复提交。':
+    'Narration was interrupted. Select “Resume job” in the project’s recent jobs to keep completed tracks. Inspect the same jobId after resuming; do not submit again.';
+}
+
+// With the editor closed a completed batch can still be a job receipt only.
+// Stage it on the request's local draft. Inspection never calls store().
+async function collectVoiceReceipt(ctx,p){
+  const d=p.draft,b=d.voiceBatch;
+  if(!b?.id)return;
+  const job=await ownedJob(ctx,p,b.id);
+  requireInput(ctx,job.kind==='voice-batch','配音任务不匹配。','Unexpected narration job.');
+  if(job.status==='done'){
+    const tracks={};
+    for(const item of await voiceTracks(ctx,p,job)){
+      const id=sceneNumber(item.scene),slot=b.slots?.[id];
+      if(!item.stale&&slot?.key&&slot.key===d.scenes[item.scene-1]?.manuscriptKey&&
+        slot.ref===d.voiceRef&&sameVoiceContext(slot,item))tracks[id]=job.tracks[id];
+    }
+    receiveBatchDrafts(d.scenes,b,{...job,tracks},d.voiceRef);
+  }
+  return job;
+}
+
 async function inspect(ctx,p,input){
   const state=projectState(p,ctx.lang);
-  if(!input.jobId)return {...state,voiceJobId:p.draft.voiceBatch?.id,portraitJobId:p.draft.stillTasks?.anchor?.id};
+  if(!input.jobId){
+    const ids={voiceJobId:p.draft.voiceBatch?.id,portraitJobId:p.draft.stillTasks?.anchor?.id};
+    if(!ids.voiceJobId||state.next!=='voices')return {...state,...ids};
+    const batch=await collectVoiceReceipt(ctx,p);
+    if(batch.status==='done')return {...projectState(p,ctx.lang),...ids};
+    const warning=voiceRecovery(ctx,batch);
+    return {...state,...ids,...progress(batch),next:warning?'review':'inspect',...(warning?{warning}:{})};
+  }
   const job=await ownedJob(ctx,p,input.jobId);
   const result={...state,...progress(job)};
   if(job.kind==='anchor'){
@@ -224,6 +257,8 @@ async function inspect(ctx,p,input){
   }
   if(job.kind==='voice-batch'){
     result.tracks=await voiceTracks(ctx,p,job);
+    const warning=voiceRecovery(ctx,job);
+    if(warning)return {...result,next:'review',warning};
     if(result.tracks.some(t=>!t.stale&&!Number.isFinite(t.alignedSeconds)))result.warning=ctx.lang==='zh'?
       '部分实测音轨无法用于单段视频，请查看各段秒数。过长可按原文拆段，过短可合并；不要自行删改台词。':
       'Some measured tracks do not fit a single take. Check durations, split long segments or combine short ones without cutting copy.';
@@ -269,10 +304,35 @@ async function voices(ctx,p,input){
     for(const slot of Object.values(slots))slot.ref=refAsset;
   }
   const old=draft.voiceBatch;
-  if(old?.id&&input.regenerate!==true){
+  if(old?.id){
     const prior=await ownedJob(ctx,p,old.id);
-    if(Object.keys(slots).some(k=>old.slots?.[k]?.ref===draft.voiceRef&&sameVoiceContext(slots[k],old.slots[k])&&
-      (prior.tracks?.[k]||['running','paused'].includes(prior.status))))
+    requireInput(ctx,prior.kind==='voice-batch','原任务不是批量配音，请先核对项目。','Check the project: the previous job is not a narration batch.');
+    if(prior.status==='running')return {...ref(p),...progress(prior),submitted:false,next:'inspect'};
+    if(input.regenerate!==true){
+      const requested=Object.values(slots);
+      const overlap=Object.entries(old.slots||{}).filter(([,slot])=>slot?.ref===draft.voiceRef&&
+        requested.some(s=>s.key===slot.key&&sameVoiceContext(s,slot)));
+      // A line that was never requested can be submitted. One missing
+      // from its own previous batch requires recovery or explicit consent.
+      const warning=voiceRecovery(ctx,prior);
+      if(overlap.length&&warning)
+        return {...ref(p),...progress(prior),submitted:false,next:'review',warning};
+      if(overlap.some(([id])=>!supportedTrack.test(prior.tracks?.[id]?.asset)))
+        return {...ref(p),...progress(prior),submitted:false,next:'review',warning:ctx.lang==='zh'?
+          '原配音任务缺少对应音轨，未重复提交。请核对原任务，经确认重做才传 regenerate:true。':
+          'A track is missing from the previous batch. Nothing submitted. Inspect that job first; only use regenerate:true with permission.'};
+    }
+    // The live view can show a receipt before an editor has persisted its
+    // candidates. Collect those takes before replacing the sole receipt.
+    // Like the editor, bind by stable scene key and never approve on arrival.
+    receiveBatchDrafts(draft.scenes,old,prior,draft.voiceRef);
+    if(input.regenerate!==true){
+      for(const id of Object.keys(slots)){
+        const scene=draft.scenes[Number(id)-1];
+        if(voiceCandidates(scene).some(c=>usableCandidate(scene,c,draft.voiceRef)))delete slots[id];
+      }
+    }
+    if(!Object.keys(slots).length)
       return {...ref(p),...progress(prior),next:'inspect',reused:true};
   }
   const body={kind:'voice-batch',projectId:p.id,projectRev:p.rev,voiceBatchScenes:Object.keys(slots),
@@ -290,8 +350,14 @@ async function approve(ctx,p,input){
   let job,available;
   if(input.jobId){
     job=await ownedJob(ctx,p,input.jobId);
-    requireInput(ctx,job.kind==='voice-batch'&&job.status==='done','请等待配音任务完成。','Wait until the voice batch completes.');
+    const warning=voiceRecovery(ctx,job);
+    requireInput(ctx,job.kind==='voice-batch'&&job.status==='done',
+      warning||'请等待配音任务完成。',warning||'Wait until the voice batch completes.');
     available=await voiceTracks(ctx,p,job);
+  }else if(p.draft.voiceBatch?.id&&input.tracks.some(t=>!voiceCandidates(p.draft.scenes[t.scene-1]||{}).some(c=>c.asset===t.asset))){
+    // A single explicit selection may span an earlier audition and a newly
+    // completed receipt. Never require a second submission to persist it.
+    await collectVoiceReceipt(ctx,p);
   }
   for(const requested of input.tracks){
     const {scene,asset}=requested||{};

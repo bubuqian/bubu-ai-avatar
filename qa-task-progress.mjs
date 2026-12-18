@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {progressTracker} from './task-progress.mjs';
+import {progressTracker,videoTiming} from './task-progress.mjs';
 
 function fixture(kind='full'){
   let now=1_800_000_000_000;
@@ -11,6 +11,39 @@ function fixture(kind='full'){
 const prior={id:'old',status:'done',kind:'test',stats:{videoSeconds:10,modelSeconds:100,
   width:1024,height:768,compositionSeconds:10,joinSeconds:2},
   quality:{rows:{first:{selected:1,attempts:[{n:1,modelSeconds:100}]}}}};
+
+test('damaged history cannot break preflight timing or prevent later valid samples',()=>{
+  const {j,p,read}=fixture();
+  assert.equal(videoTiming(null),null);
+  p.remember(null);
+  for(const first of [null,{attempts:{}},{selected:1,attempts:[null]},{attempts:[{modelSeconds:5}]}]){
+    const damaged={...prior,id:'broken',quality:{rows:{first}}};
+    assert.equal(videoTiming(damaged).model,null);
+    p.remember(damaged);
+  }
+  p.begin(j,{total:1});
+  p.layout(j,[{fresh:true,seconds:10,done:()=>false}],'1024x768');
+  assert.equal(read().etaSeconds,null);
+  p.remember({...prior,runClock:{videoRates:'broken'}});
+  assert.equal(read().etaSeconds,112);
+});
+
+test('voice timing ignores missing tracks and uses the newest six matching observations',()=>{
+  const {j,p,read}=fixture('voice');
+  p.begin(j);
+  const add=(id,seconds)=>p.remember({id,kind:'voice',status:'done',stats:{synth_seconds:seconds}});
+  add('first',900);
+  const tracks=[2,4,6,8,10,12].map(synth_seconds=>({stats:{synth_seconds}}));
+  p.remember({id:'batch',kind:'voice-batch',status:'done',tracks:{...tracks,broken:null,missing:{}}});
+  p.remember({id:'other',kind:'background',status:'done',stats:{modelSeconds:999}});
+  assert.equal(read().samples,6);
+  assert.equal(read().etaSeconds,7);
+  add('first',200);
+  assert.equal(read().etaSeconds,9);
+  add('batch',20);
+  assert.equal(read().samples,2);
+  assert.equal(read().etaSeconds,110);
+});
 
 test('queued time, actual sampler and elapsed time are independent of the completed segment counter',()=>{
   const {j,p,advance,read}=fixture();let done=false;

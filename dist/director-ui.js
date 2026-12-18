@@ -422,7 +422,7 @@ export function makeDirectorPreview({request,provider,getData,getProject,getInde
         const {id:projectId,rev}=getProject();
         let polling=false,done=false;
         const timer=setInterval(async()=>{
-          if(polling||done)return;
+          if(polling||done||document.hidden)return;
           polling=true;
           try{
             const info=await request('/api/director/status',{projectId,scene:index+1});

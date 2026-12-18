@@ -24,7 +24,7 @@ import {pipeline} from 'node:stream/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {DESK_RIG,DESK_COMPOSITE_PROFILE,PROFILE,MOTION,STAGE,MOTION_REFERENCE_PROFILE,ANCHOR_RULES,ANCHOR_COMPOSITE_PROFILE,ANCHOR_SCENE_PROFILE,BACKGROUND_SCENE_PROFILE,MANUSCRIPT_PROFILE,VIDEO_QC,VIDEO_TAIL,LEGACY_VIDEO_TAIL,normalizePlan,videoPrompt,imagePrompt,backgroundPrompt,motionReferenceFor,tailAnchorFor,previewVideoPrompt,sha,framePlan,clean} from './profile.mjs';
 import {ORIGIN,api,checkGraph,compute,download,imageGraph,backgroundGraph,queueIdle,upload,videoGraph} from './comfy.mjs';
-import {exec,ff,finish,normalizeAudio,probe,renderScene,sizeFor} from './render.mjs';
+import {alignedForJob,exec,ff,finish,probe,renderScene,sizeFor} from './render.mjs';
 import {inspectMotionReference,makeVideoReference,referenceModes} from './reference-media.mjs';
 import {ACTIONS,ACTION_VERSION,MAX_CUES,MOMENTS,actionCues} from './actions.mjs';
 import {listDirectorModels,testDirector,ACTION_PROVIDER_LABELS,DEFAULT_ACTION_MODEL,planManuscript,planPresentation,planPerformance,recommendActions,translatePromptActions} from './openai-actions.mjs';
@@ -321,10 +321,8 @@ function qualityRow(s,scene){
   return qualityState(s).rows[scene.id]||=( {id:scene.id,rerunnable:isFreshShot(scene),attempts:[],selected:null} );
 }
 async function timingFor(dir,scene,plan){
-  const p=`voice-${scene.id}`,cached=join(dir,`${p}.json`);
-  if(await exists(cached))return objectFile(cached);
-  const clip=await requireAsset(scene.audio,audio,`第 ${scene.id} 段音轨`);
-  const timing=await normalizeAudio(dir,clip,p,{tailAnchor:tailAnchorFor(plan,scene),tailProfile:plan.tailAnchorProfile===VIDEO_TAIL.id?VIDEO_TAIL:LEGACY_VIDEO_TAIL});await saveJson(cached,timing);return timing;
+  return alignedForJob(dir,`voice-${scene.id}`,()=>requireAsset(scene.audio,audio,`第 ${scene.id} 段音轨`),
+    {tailAnchor:tailAnchorFor(plan,scene),tailProfile:plan.tailAnchorProfile===VIDEO_TAIL.id?VIDEO_TAIL:LEGACY_VIDEO_TAIL});
 }
 const animationError=(id,message)=>Object.assign(Error(message),{uiId:'animation.'+id});
 async function readAnimationHtml(asset){
@@ -443,7 +441,7 @@ async function verifyExisting(s,dir,plan){
     await update(s,{},{completed:++checked});
   }
 }
-async function finalizeQuality(s,dir,plan,{stitch=true}={}){
+async function finalizeQuality(s,dir,plan,{stitch=true,aligned}={}){
   const scenes=videoScenes(s,plan),q=qualityState(s);
   const selected=scenes.map(scene=>{const row=q.rows[scene.id];return row?.attempts.find(take=>take.n===row.selected);});
   const pending=selected.filter(t=>!t).length;
@@ -452,7 +450,7 @@ async function finalizeQuality(s,dir,plan,{stitch=true}={}){
       step:pending?`有 ${pending} 段待复核或重跑${s.output?' · 上一版成片保留':''}`:'检查完成 · 原成片保留，可单独重跑或采用候选'});
     return;
   }
-  const timings=await Promise.all(scenes.map(scene=>timingFor(dir,scene,plan)));
+  const timings=aligned??await Promise.all(scenes.map(scene=>timingFor(dir,scene,plan)));
   let seq=q.revisions.length+1;
   let name=seq===1?'final.mp4':`final-r${String(seq).padStart(2,'0')}.mp4`;
   // A completed rename without its job commit can be reused on resume.
@@ -523,7 +521,7 @@ async function workVideo(s,dir,plan){
     progress.checkpoint(s);
     await update(s,{},{completed:scenes.filter(sc=>s.quality.rows[sc.id]?.selected).length});
   }
-  await finalizeQuality(s,dir,plan);
+  await finalizeQuality(s,dir,plan,{aligned:timings});
 }
 async function work(s,body){
   const dir=join(jobs,s.id),plan=body.plan;
@@ -1220,11 +1218,13 @@ const server=http.createServer(async(req,res)=>{
       const matched=list.filter(j=>(!review||j.full)&&(scope==='unassigned'?!j.projectId:j.projectId===scope));
       const offset=Math.max(0,Math.floor(Number(url.searchParams.get('offset')))||0);
       const shown=await jobIndex.load(matched.slice(offset,offset+8),active),visible=new Set(shown.map(j=>j.id));
-      await Promise.all(shown.filter(j=>PROJECT_ID.test(j.projectId)&&j.presentationMode==='studio'&&!j.partial&&j.kind==='full'&&j.status==='done').map(async j=>{
+      const tracked=await jobIndex.load(list.filter(j=>watch.has(j.id)&&!visible.has(j.id)&&(!j.projectId||j.projectId===scope)),active);
+      // The player and agents can resolve an off-page take from the timeline.
+      // The adopted cut must be the same regardless of the current history page.
+      await Promise.all([...shown,...tracked].filter(j=>PROJECT_ID.test(j.projectId)&&j.presentationMode==='studio'&&!j.partial&&j.kind==='full'&&j.status==='done').map(async j=>{
         const selected=await editions.activeOutput(j.projectId,j.id).catch(()=>null);
         if(selected&&selected!==j.output)j.studioAdopted=selected;
       }));
-      const tracked=await jobIndex.load(list.filter(j=>watch.has(j.id)&&!visible.has(j.id)&&(!j.projectId||j.projectId===scope)),active);
       return response(res,200,{items:shown.map(withProgress),tracked:tracked.map(withProgress),total:matched.length,active:active||null});
     }
     const asset=/^\/assets\/([^/]+)$/u.exec(path);
