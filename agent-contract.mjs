@@ -118,8 +118,13 @@ const catalog={
  doctor:['检查当前安装和队列，不启动服务','Inspect this installation and queue, without starting a service'],
  media_info:['经授权只读检查一份本机图片、音频或视频。用实测时长，不自行计算。未导入项目。','With consent, measure one local image, audio or video file without importing. Use the reported durations.',
    {file:txt,consent:bool},['file','consent']],
- start:['在本机启动布布 AI 数字人，不打开网页','Start Bubu AI Avatar on loopback without a browser'],
- guide:['按材料、目的和成片比例选型。展示 aspectLabel；如有 styleChoice，询问推荐、浏览图册或自定义。','Recommend a format by material, goal and output ratio. Show aspectLabel; when styleChoice applies, offer automatic, gallery or custom styling.',
+ start:['在本机启动布布 AI 数字人，不打开网页。若返回 confirm-update，先问用户本次更新或稍后，再原样传回 updateId 和选择。启动许可不等于更新许可。',
+   'Start Bubu AI Avatar on loopback without a browser. For confirm-update, ask the user to install this version or defer, then pass the returned updateId and choice. Startup approval alone is not update approval.',
+   {updateChoice:choice(['install','later']),updateId:{type:'string',pattern:'^[a-f0-9]{64}$'}}],
+ updates:['读取应用更新设置。check 仅检查 GitHub 正式版；configure 需用户明确同意策略和间隔，尤其是静默更新。不会启动或重启。',
+   'Read app update settings. check only queries stable GitHub releases; configure needs explicit approval of the policy and interval, especially silent updates. No start or restart.',
+   {action:choice(['status','check','configure']),mode:choice(['ask','auto','off']),intervalDays:{type:'integer',minimum:1,maximum:30},approved:bool}],
+ guide:['新片先确认出镜人。缺人物时先问 portrait.question 并等待；已有照片或已选人物时传 presenter:true，不代表授权。再按素材和目标选型。展示 aspectLabel；如有 styleChoice，询问推荐、浏览图册或自定义。','For new videos ask portrait.question first and wait if the presenter is missing. A supplied photo or selected presenter means presenter:true, not consent. Then recommend a format. Show aspectLabel; when styleChoice applies, offer automatic, gallery or custom styling.',
  {material:choice(guideOptions.material),goal:choice(guideOptions.goal),orientation,presenter:bool,topic:txt,graphicStyle,themeScope}],
  presenters:['列出可用数字人，不发送素材','List usable local presenter profiles without opening media'],
  projects:['经用户同意后列出进行中的项目摘要（每页 12 个），不含台词和路径。选定后用 inspect 接续。','With consent list active project summaries (12 per page), excluding scripts and paths. Use inspect on the selected project to resume.',
@@ -134,8 +139,8 @@ const catalog={
    'Choose the format first. With nativePortrait:1 pass type, mode (if present) and orientation from guide.portraitDefaults; do not guess target. Reuse a suitable look or request a front-facing waist-up photo with shoulders and arms. Bust portraits and headshots can stay close. Use portrait_route only for missing body detail. Local cutout, backdropId OR background. Show the delivery view from inspect with the script for approval.',
  {...portraitProject,title:txt,photo:txt,background:txt,backdropId,stage:choice(['plain','studio','green']),shot:choice(['half','wide','medium','close']),position:choice(['center','left','right']),
    target:choice(framingTargets),zoom:{type:'integer',minimum:85,maximum:115},wideCropTop:{type:'integer',minimum:0,maximum:WIDE_MAX_TOP},consent:bool},['photo','consent']],
- create:['新建项目。验收本次定妆后从 inspect 原样传入 portraitDraft、anchorAsset 和 stage，继续同一项目。orientation 传成片比例；知识讲解用 16:9。知识讲解和所有演示版式可从 templates 选择 graphicStyle。themeScope 可选 show（整片主题，需 themePackaging:1）或 graphics（仅图解）。',
- 'Create from an approved look and a script, scenes or deck; use absolute paths. For a new portrait pass portraitDraft, anchorAsset and stage from inspect to continue in place. Pass the video ratio in orientation; use 16:9 for explainers. Explainers and all presentation modes accept graphicStyle from templates and themeScope: show (whole video, requires themePackaging:1) or graphics (graphics only).',
+ create:['新建项目。没有人物先向用户要照片；严禁用占位图、代替用户授权或验收。验收本次定妆后从 inspect 原样传入 portraitDraft、anchorAsset 和 stage，继续同一项目。orientation 传成片比例；知识讲解用 16:9。知识讲解和所有演示版式可从 templates 选择 graphicStyle。themeScope 可选 show（整片主题，需 themePackaging:1）或 graphics（仅图解）。',
+ 'Create from an approved look and a script, scenes or deck; use absolute paths. Ask for a missing photo; never use a placeholder or grant consent or approval for the user. For a new portrait pass portraitDraft, anchorAsset and stage from inspect to continue in place. Pass the video ratio in orientation; use 16:9 for explainers. Explainers and all presentation modes accept graphicStyle from templates and themeScope: show (whole video, requires themePackaging:1) or graphics (graphics only).',
  {type:template,title:txt,language:lang,consent:bool,anchorApproved:bool,presenterId:txt,anchor:txt,anchorAsset:txt,voiceRef:txt,voiceClip,graphicStyle,themeScope,
  portraitDraft:object({...project,jobId,rev:positive},['projectId','jobId','rev']),
  showId:{...txt,pattern:'^show-[a-f0-9]{24}$'},showRev:positive,
@@ -168,7 +173,7 @@ const catalog={
 export function toolsFor(language){
  return Object.entries(catalog).map(([cmd,[zh,en,fields,required]])=>({
    name:'avatar_'+cmd,description:language==='zh'?zh:language==='en'?en:en+' / '+zh,
-   inputSchema:object({ui:lang,...fields},required),annotations:{readOnlyHint:['portrait_route','doctor','media_info','guide','templates','backdrops','projects','presenters','shows','progress','inspect','report','capabilities','creative_guide','next_step','scene_brief','last_art'].includes(cmd),destructiveHint:false,openWorldHint:['direct','rehearse'].includes(cmd)}
+   inputSchema:object({ui:lang,...fields},required),annotations:{readOnlyHint:['portrait_route','doctor','media_info','guide','templates','backdrops','projects','presenters','shows','progress','inspect','report','capabilities','creative_guide','next_step','scene_brief','last_art'].includes(cmd),destructiveHint:false,openWorldHint:['direct','rehearse','updates','start'].includes(cmd)}
  }));
 }
 // The planner can keep renderer metadata; callers must receive a recipe that
@@ -204,6 +209,9 @@ export function validate(cmd,input){
    else if(typeof v!==s.type||s.type==='number'&&(!Number.isFinite(v)||v<s.minimum||v>s.maximum)||s.enum&&!s.enum.includes(v)||s.pattern&&!new RegExp(s.pattern).test(v))err();
  };
  walk(input,spec.inputSchema,cmd);
+ if(cmd==='start'&&!!input.updateChoice!==!!input.updateId)throw Error('请同时提供版本标识和选择 / Supply updateId and updateChoice together.');
+ if(cmd==='updates'&&input.action==='configure'&&(!input.approved||!input.mode||![1,7,30].includes(input.intervalDays)))
+   throw Error('请确认更新方式和检查周期（1、7 或 30 天） / Confirm update mode and interval (1, 7 or 30 days).');
  if(input.expectations&&input.expectations.targetSeconds===undefined&&
     (input.expectations.toleranceSeconds!==undefined||!input.expectations.visuals))
    throw Error(input.ui==='zh'?'请提供时长目标或画面要求；设置容差时必须提供目标秒数。':'Provide a duration target or required visuals. A tolerance needs targetSeconds.');

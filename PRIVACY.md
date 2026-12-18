@@ -42,6 +42,9 @@ The agent normally installs the portable Skill itself. GitHub installation may u
 
 ## 本机数据与其他网络操作 / Local storage and other network activity
 
+- 支持应用更新的 Windows 包默认每天访问 GitHub 查询正式版；仅在你同意本次更新或已开启静默更新时下载程序包。GitHub 可见请求 IP 等常规网络信息，更新器不上传项目、素材或密钥。在「通用设置 → 应用更新」选「不自动检查」可关闭定期联网；点「立即检查」仍会联网。
+- Windows packages with the updater contact GitHub daily by default to check stable releases. Downloads require your approval or opt-in to silent updates. GitHub receives normal request metadata such as your IP address, not projects, media or credentials. **Settings → App updates → Manual checks only** disables scheduled requests. **Check now** still goes online.
+
 - 照片、音视频、课件、项目、中间物和成片默认保存在程序目录的 `local-data/`；可另配数据路径。应用通过回环地址连接 ComfyUI，不跟随其接口重定向，也不搜寻或移动其他项目的文件。ComfyUI 仍可能在其输入、输出目录留存副本。
 - 上传的自包含 HTML 动画和录制预览存储在本机数据目录。应用在隔离页面录制，禁止加载外部资源，预览显示录制后的 MP4。主动从公开 URL 导入 HTML 演示文稿则会向该网站请求页面。确认补装依赖时，包管理器会访问分发源。浏览器、系统、ComfyUI 节点及第三方运行时各有自己的联网设置。
 - 本机配置、检查报告、工作流快照、日志和项目 JSON 可能含路径、用户名、页文、台词或素材信息。公开提问时只提交脱敏摘要，不上传整个 `local-data/`、`Setup-Report.json` 或本机配置。应用无多用户身份验证，保持回环监听，不直接发布到局域网或公网。

@@ -308,9 +308,11 @@ body[data-phase=production] #manuscript-panel:has(#manuscript-production[hidden]
 #app-settings :is(.ai-buttons,.ai-pair,.ai-token,#director-api-settings>label){margin-top:.7rem}
 #app-settings .ai-buttons{display:flex;gap:.6rem;flex-wrap:wrap}
 #app-settings .quiet{line-height:1.5;margin:.45rem 0;overflow-wrap:anywhere}
-#app-settings :is(#director-status,#director-mode-note):empty{display:none}
-#director-status{margin:.7rem 0;font-size:.9rem;overflow-wrap:anywhere;color:var(--accent)}
-#director-status.error,#director-lan{color:var(--bad)}
+#app-settings :is(#director-status,#director-mode-note,#update-status,#update-version):empty{display:none}
+#director-status,#update-status{margin:.7rem 0;font-size:.9rem;overflow-wrap:anywhere;color:var(--accent)}
+#director-status.error,#director-lan,#update-status.error{color:var(--bad)}
+#update-settings .section-head{flex-wrap:wrap;gap:.5rem}
+#update-settings h3,#update-status{margin:0}
 @media(max-width:540px){#app-settings .ai-pair{grid-template-columns:minmax(0,1fr)}}
 .ux-confirm .row{justify-content:flex-end;margin-top:1rem}
 .ux-beats{padding:1rem 1rem 1rem 2.35rem;background:var(--card);border-radius:10px}

@@ -20,7 +20,7 @@ Already installed? Give your agent the original app folder instead of downloadin
 
 > Use Bubu AI Avatar to help me make a presenter video.
 
-Stay in this chat. The agent asks for your topic and duration. For explainers or presentations, let it choose a style, ask to see the full gallery or describe your own look. Usually you review the portrait and plan together, then hear the complete narration and decide whether to render.
+Stay in this chat. For a new video, the agent asks for a clear, front-facing, waist-up photo or a saved presenter if you haven't supplied one, then checks the topic and duration. For explainers or presentations, let it choose a style, ask to see the full gallery or describe your own look. Usually you review the portrait and plan together, then hear the complete narration and decide whether to render.
 
 **Prefer the editor?** Double-click **Start-Bubu-AI-Avatar.bat** in the app folder. In the browser, select **Projects → New project** and choose a format.
 

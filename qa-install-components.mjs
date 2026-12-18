@@ -16,7 +16,7 @@ const entry=new Script(`(async()=>{
   ${source.replace(/^import .*$/gmu,'').replaceAll('import.meta.url',"'file:///C:/fixture/setup-windows.mjs'")}
 })()`,{filename:'setup-windows.mjs'});
 
-async function run(locale,args,{python=true,ready=false,brokenPdf=false}={}){
+async function run(locale,args,{python=true,ready=false,brokenPdf=false,upgrading=false}={}){
   const calls=[],forbidden=[],out=[],err=[];
   const process={argv:['node','setup-windows.mjs','-Language',locale,...args],platform:'win32',env:{},exitCode:0};
   const block=name=>()=>{forbidden.push(name);throw Error('Unexpected '+name);};
@@ -32,6 +32,11 @@ async function run(locale,args,{python=true,ready=false,brokenPdf=false}={}){
     ...language,fixture,process,URL,fileURLToPath:()=>'C:/fixture',join:win32.join,resolve:win32.resolve,
     HYPERFRAMES_VERSION:'fixture',GSAP_VERSION:'fixture',
     console:{log:line=>out.push(line),error:line=>err.push(line)},
+    existsSync:path=>{
+      assert.equal(path,win32.join('C:/fixture','.upgrade-lock'));
+      if(upgrading)assert.deepEqual(calls,[]);
+      return upgrading;
+    },
     statSync:()=>({isFile:()=>false,isDirectory:()=>false}),winsupport:()=>true,managedPaths:()=>({}),
     installNative:kind=>{calls.push(kind);return {};},
     AbortSignal:{timeout:()=>null},fetch:block('fetch'),spawn:block('spawn'),spawnSync:block('spawnSync'),createInterface:block('prompt'),
@@ -44,6 +49,9 @@ async function run(locale,args,{python=true,ready=false,brokenPdf=false}={}){
 
 const confirmed=ids=>['-InstallComponents',ids,'-ConfirmInstall'];
 for(const locale of ['en','zh']){
+  test(`${locale}: an unfinished upgrade prevents even confirmed component installs`,async()=>{
+    await assert.rejects(run(locale,confirmed('ffmpeg'),{upgrading:true}),/升级未完成.*Upgrade unfinished/u);
+  });
   test(`${locale}: reject unconfirmed, malformed or mixed component requests before installation`,async()=>{
     const valid=confirmed('ffmpeg');
     for(const args of [

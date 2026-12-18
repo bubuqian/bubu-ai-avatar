@@ -30,6 +30,31 @@ test('four types, six modes, bilingual and format conflicts',()=>{
   assert.equal(recommend({material:'deck',orientation:'portrait',language}).mode,'vertical');
  }
 });
+test('new-video intake asks for a presenter first without implying authorization or suppressing format checks',()=>{
+ const starts=[{}, {material:'notes',topic:'Tea'}, {material:'script',goal:'talk'},
+   {material:'clips',goal:'manual'}, {material:'deck',orientation:'portrait'},
+   ...['preserve','host','split','dynamic','redesign'].map(goal=>({material:'deck',goal}))];
+ for(const ui of ['zh','en']){
+   for(const input of starts){
+     const g=recommend({...input,language:ui});
+     assert.equal(g.next,'presenter');
+     const known=recommend({...input,language:ui,presenter:true});
+     assert.deepEqual(g.missing.slice(1),known.missing);
+     assert.equal(known.next,known.missing[0]||'review');
+     assert.deepEqual(known.createDefaults,g.createDefaults);
+     assert.equal(known.createDefaults.consent,undefined);
+     assert.equal(known.createDefaults.anchorApproved,undefined);
+   }
+   for(const presenter of [false,true]){
+     const out=run(['guide','-'],JSON.stringify({ui,material:'deck',goal:'redesign',presenter}));
+     assert.equal(out.status,0,out.stderr);
+     const result=JSON.parse(out.stdout);
+     assert.equal(result.next,presenter?'review':'presenter');
+     if(presenter)assert.equal(result.portrait,undefined);
+     else assert.match(result.portrait.question,ui==='zh'?/半身照.*已有数字人/u:/photo.*saved presenter/u);
+   }
+ }
+});
 test('CLI rejects unknown fields and accepts Unicode on stdin',()=>{
  const bad=run(['render','{"approval":true}']);assert.equal(bad.status,1);
  const good=run(['guide','-'],JSON.stringify({material:'none',topic:'关于设计',ui:'zh'}));
@@ -70,6 +95,9 @@ test('CLI and MCP: prefer final aspect ratios, preserve legacy guide responses, 
    for(const [i,res] of results.entries()){
      const args=requests[i],g=JSON.parse(res.content[0].text);
      assert.equal(res.isError,false);
+     assert.equal(g.missing[0],'presenter');
+     assert.ok(g.portrait.question);
+     if(i<4)assert.equal(g.next,'presenter');
      assert.equal(g.aspect,args.orientation);
      assert.ok(g.aspectLabel.startsWith(args.orientation));
      assert.equal(/\p{Script=Han}/u.test(g.aspectLabel),ui==='zh');

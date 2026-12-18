@@ -2124,6 +2124,9 @@ try{const settings=await req('/api/config');useSetupUiLanguage(settings.uiLangua
   projectsUI.setTemplateSupport(settings.visualTemplates===true,settings.themePackaging===true);
   serviceVersion=settings.serviceVersion;
   serviceInstance=settings.serviceInstance;
+  // Keep settings usable when the running service predates the updates module.
+  if(settings.appUpdates===1&&serviceInstance&&$('update-settings'))void import('./update-settings.js').then(({mountUpdateSettings})=>
+    mountUpdateSettings(serviceInstance)).catch(()=>{ $('update-settings').hidden=true; });
   deskRigReady=settings.deskRig===1;
   portraitReady=settings.portraitFraming===1;
   nativeReady=settings.nativePortrait===1;

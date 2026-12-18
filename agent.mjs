@@ -1,6 +1,9 @@
 import {readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
+import {execFile} from 'node:child_process';
+import {installedVersion} from './service-control.mjs';
 import {projectTheme,THEME_SCOPES,toolsFor,validate,publicDirectorScene,studioViewInstructions} from './agent-contract.mjs';
 import {showStudio} from './studio-view.mjs';
 import {client} from './agent-client.mjs';
@@ -24,7 +27,10 @@ function help(ui){
 function portraitGuide(ui){
  const zh=ui==='zh';
  return {command:'portrait',backgrounds:'backdrops',method:'cutout',requiresH3Image:false,ifBodyMissing:'portrait_route',
+   question:zh?'请先发一张出镜人的清晰正面半身照，或告诉我想用哪位已有数字人。':
+     'Please send a clear, front-facing, waist-up photo of the speaker, or tell me which saved presenter to use.',
    policy:zh?[
+     '新片未提供人物时先问照片，等用户回答后再问其他需求。已有指定人物或定妆照不重复索取。不得使用占位图、代替用户授权或确认定妆。',
      '原照短边至少 600 像素，不限比例；定妆照短边至少 768 像素。先用 guide 定制作类型、版式和比例，服务支持 nativePortrait:1 时将 portraitDefaults 传给 portrait。经授权用 media_info 实测；请人工检查下颌、肩线和发丝，不保证已经消除所有白边。',
      '先复用适合本次构图且已验收的定妆照。制作新定妆照首选原照本地抠图合成。只换背景，不重绘人像。',
      '胸像与头像可直接用近景。确需补身体且没有更合适原照时，先用 portrait_route 核实当前助手的原图编辑能力；本机 H3 Image 是最后的可选方案。',
@@ -34,6 +40,7 @@ function portraitGuide(ui){
      '重绘可能改变长相，仅在必须换装、改姿势或原照无法满足构图时才建议。先告知风险并征得同意，再用原照一次生成，不要反复重绘。portrait 本身仅抠图合成。',
      '先确认素材授权，再传 consent:true。集中确认两次：① 用 inspect 展示成片取景和讲稿、分镜概要；验收后把 anchorAsset、stage 和可用的 portraitDraft 传给 create。② 提供完整试听，询问是否采用并正式生成；只在明确同意后继续。'
    ]:[
+     'For a new video without a presenter, ask for a photo first and wait before asking about the brief. Do not ask again for a supplied portrait or a selected presenter. Never use placeholders or approve rights or portraits for the user.',
      'Source photo: any aspect ratio, shortest edge at least 600 px. The finished portrait needs a 768 px minimum edge. Choose the format first with guide. With nativePortrait:1 use portraitDefaults for portrait. With consent check dimensions via media_info. Review hair, jaw and shoulders; edge blending cannot guarantee a clean outline.',
      'Reuse a suitable approved portrait. For a new one prefer a local cutout of the original. Never redraw the person just to change a background.',
      'Check the framing first. If only a head is visible but a torso is needed, ask for a better photo or agree on a supported tighter crop. Cutout cannot invent missing anatomy.',
@@ -61,6 +68,8 @@ function styleGuide(type,input,ui){
    template:{...templateDirection(id,ui),command:'templates',input:{id,ui,source:true}}};
 }
 async function execute(cmd,input){
+ if(existsSync(new URL('./.upgrade-lock',import.meta.url)))
+   throw Error('程序升级中或尚未完成。请等待，若已中断请用原升级包 --rollback。 / Upgrade unfinished. Wait or use --rollback from the matching package.');
  const lang=input?.ui||input?.language||'en';
  if(cmd==='help')return help(lang);
  validate(cmd,input);
@@ -102,7 +111,13 @@ async function execute(cmd,input){
  const ctx=client(lang);
  if(cmd==='portrait_route'&&(!input.needsBody||!['unavailable','local-only'].includes(input.editor)))
    return portraitRoute(input,{lang});
- if(cmd==='start')return ctx.start();
+ if(cmd==='start')return ctx.start(input);
+ if(cmd==='updates'){
+   const {updates}=await import('./updates.mjs');
+   if(input.action==='check')return updates.check(true);
+   if(input.action==='configure')return updates.configure(input);
+   return updates.status();
+ }
  const running=await ctx.identity();
  if(cmd==='portrait_route')return portraitRoute(input,running?ctx:{lang});
  if(cmd==='capabilities')return {...capabilities(lang,running,ctx.nativeVersion()),
@@ -156,6 +171,33 @@ async function execute(cmd,input){
 }
 const message=e=>({error:e.message,...(e.errorId?{errorId:e.errorId}:{}),...(e.http?{http:e.http}:{})});
 const send=o=>process.stdout.write(JSON.stringify(o)+'\n');
+// An MCP transport can outlive an in-place update. Do not mix its old
+// imported modules with a new server. Use the newly installed CLI for
+// subsequent calls until this MCP connection closes. Never replay a call.
+function freshCli(command,input){
+ return new Promise((resolve,reject)=>{
+   const failed=()=>reject(Error('无法确认新版助手响应，请重新连接并检查进度 / Reconnect and check progress; new CLI response not confirmed.'));
+   const proc=execFile(process.execPath,[join(import.meta.dirname,'agent.mjs'),command,'-'],
+     {cwd:import.meta.dirname,windowsHide:true,encoding:'utf8',maxBuffer:32*1024*1024},(err,out)=>{
+       let result;try{result=JSON.parse(out);}catch{return failed();}
+       if(err)return result?.error?reject(Object.assign(Error(result.error),result)):failed();
+       resolve(result);
+     });
+   proc.stdin.on('error',failed);
+   proc.stdin.end(JSON.stringify(input));
+ });
+}
+let latestTools;
+async function mcpClient(){
+ if(existsSync(new URL('./.upgrade-lock',import.meta.url)))throw Error('升级尚未完成 / Upgrade unfinished');
+ const disk=await installedVersion();
+ if(disk===RELEASE_VERSION)return {tools:toolsFor(),run:execute};
+ if(!disk)throw Error('无法确认程序版本，请重新连接 / Reconnect to verify the installation.');
+ const info=latestTools?.version===disk?latestTools:await freshCli('help',{});
+ if(info.version!==disk||!Array.isArray(info.commands))throw Error('版本变化，请重新连接 / Version changed; reconnect.');
+ latestTools=info;
+ return {tools:info.commands,run:freshCli};
+}
 async function mcp(){
  const lines=createInterface({input:process.stdin,crlfDelay:Infinity});
  let ready=false;
@@ -182,13 +224,16 @@ async function mcp(){
          '复用 viewId 取回模板选择并绑定项目，不代表授权。优先复用已验收的形象，否则首选 avatar_backdrops 和 avatar_portrait 本地抠图合成，考虑重绘前先核对 portrait 规则。若有 nativePortrait:1 先用 portraitDefaults 确定取景。问需求时提供代选、看全部模板和自定义选项，优先在制作现场浏览，对话回退时用 avatar_templates（gallery:true，展示两页）。用 id、source:true 研读范例，创建知识讲解或演示讲解时把 id 传给 graphicStyle。themeScope 可选 show（整片主题，需 themePackaging:1）或 graphics（仅图解）。按栏目制作时通过 avatar_shows 读取栏目版本。默认自己创作，按 next_step 交接。未经明确同意不调用第二个模型。仅在本地运行，先确认素材权限，再集中两次确认：定妆与讲稿、试听与明确出片授权。Made by bubuqian.'}});
    }else if(method==='ping')reply({result:{}});
    else if(!ready)fail(-32002,'Initialize first');
-   else if(method==='tools/list')reply({result:{tools:toolsFor()}});
+   else if(method==='tools/list'){
+     try{reply({result:{tools:(await mcpClient()).tools}});}catch(e){fail(-32603,e.message);}
+   }
    else if(method==='tools/call'){
-     if(!toolsFor().some(t=>t.name===params?.name)){fail(-32602,'Unknown tool');continue}
      const output=(obj,isError=false,images=[])=>reply({result:{content:[{type:'text',text:JSON.stringify(obj)},...images],isError}});
      const call=async()=>{
        try{
-         const result=await execute(params.name.slice(7),params.arguments??{});
+         const current=await mcpClient();
+         if(!current.tools.some(t=>t.name===params?.name)){fail(-32602,'Unknown tool');return}
+         const result=await current.run(params.name.slice(7),params.arguments??{});
          // Only bundled gallery files are attached. Never embed user media.
          const images=params.name==='avatar_templates'&&result.gallery?
            await Promise.all(result.gallery.map(async({file})=>({type:'image',mimeType:'image/jpeg',data:await readFile(file,'base64')}))):[];

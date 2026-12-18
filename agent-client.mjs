@@ -67,15 +67,25 @@ export function client(lang='en'){
    serverVersion=typeof info.releaseVersion==='string'?info.releaseVersion:null;
    return true;
  }
- async function start(){
+ async function start(input={}){
    if(await identity())return {running:true,reused:true};
+   const update=process.env.BUBU_SETUP_HANDOFF==='1'?null:await (await import('./updates.mjs')).startupCheck(input);
+   if(update?.status==='available'){
+     const {available:v,updateId,bytes}=update;
+     const size=(bytes/1048576).toFixed(1)+' MB';
+     return {running:false,next:'confirm-update',update,
+       question:tr('有正式版 '+v+'（'+size+'）。现在从 GitHub 下载并更新程序再启动，还是先用当前版？项目和模型不变。',
+         'Stable '+v+' ('+size+') is available on GitHub. Update before starting or use the current app? Projects and models stay in place.'),
+       choices:['install','later'].map(updateChoice=>({command:'start',input:{ui:lang,updateChoice,updateId}}))};
+   }
    const setup=existsSync(join(home,'setup-windows.mjs'))&&process.platform==='win32';
    const args=setup?['setup-windows.mjs','--launch-no-browser']:['server.mjs'];
-   const child=spawn(process.execPath,args,{cwd:home,windowsHide:true,detached:true,stdio:'ignore',env:{...process.env,AVATAR_STUDIO_DATA:root}});
+   const child=spawn(process.execPath,args,{cwd:home,windowsHide:true,detached:true,stdio:'ignore',
+     env:{...process.env,AVATAR_STUDIO_DATA:root,BUBU_AGENT_LAUNCH:'1'}});
    let err;child.on('error',e=>{err=e});child.unref();
    for(let n=0;n<80;n++){
      await wait(250);
-     if(await identity())return {running:true,reused:false,pid:child.pid};
+     if(await identity())return {running:true,reused:false,pid:child.pid,serverVersion,...(update?{update}:{})};
      if(err||child.exitCode!==null)break;
    }
    throw Error(tr('启动失败，请检查首次配置与服务端口。','Startup failed. Check first-run setup and port availability.'));

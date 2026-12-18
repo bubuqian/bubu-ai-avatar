@@ -38,6 +38,39 @@ common.original¦查看原图¦View original
 common.pending¦尚未验收¦Not approved yet
 common.reset¦恢复默认¦Restore defaults
 settings.title¦通用设置¦Settings
+updates.title¦应用更新¦App updates
+updates.mode¦启动时¦At startup
+updates.ask¦更新前询问我¦Ask before updating
+updates.auto¦静默更新¦Update silently
+updates.off¦不自动检查¦Manual checks only
+updates.interval¦检查间隔¦Check interval
+updates.day¦每天¦Daily
+updates.week¦每 7 天¦Every 7 days
+updates.month¦每 30 天¦Every 30 days
+updates.note¦工作室和 Agent 共用此设置。定期检查 GitHub 正式版，只在启动前安装。手动检查不会安装或重启。¦Studio and agents share this setting. Stable GitHub releases are checked periodically and installed only before startup. A manual check never installs or restarts anything.
+updates.manualNote¦工作室和 Agent 启动时都不会检查更新。手动检查只查询 GitHub 正式版，不会安装或重启。¦Neither Studio nor agents will check at startup. A manual check only looks up stable GitHub releases. It won’t install anything or restart Studio.
+updates.confirm¦开启静默更新？今后从工作室或 Agent 启动时，可自动下载并安装经校验的 GitHub 正式版，不再逐次询问。只替换程序文件，不改项目、配置或模型。¦Enable silent updates? When you or an agent start Studio, it can download and install verified stable GitHub releases without asking again. Only app files change, not projects, settings or models.
+updates.check¦立即检查¦Check now
+updates.retry¦重读设置¦Reload settings
+updates.version¦已安装 v{version}¦Installed v{version}
+updates.checked¦上次检查：{date}¦Last checked: {date}
+updates.reading¦正在读取更新设置…¦Reading update settings…
+updates.checking¦正在检查 GitHub 正式版…¦Checking for stable GitHub releases…
+updates.saving¦正在保存更新设置…¦Saving update settings…
+updates.saved¦更新设置已保存。¦Update settings saved.
+updates.error¦无法确认更新设置。请重新读取后再试。¦Could not verify update settings. Reload the settings and try again.
+updates.foreign¦此页面已连接到另一套工作室，无法更改设置。请从原安装目录重新打开。¦This tab now points to a different installation. Reopen Studio from the original folder to change settings.
+updates.available¦发现正式版 v{version}。¦Stable release v{version} is available.
+updates.nextAsk¦下次启动前会询问是否更新。¦You’ll be asked before the next launch.
+updates.nextAuto¦下次启动前会尝试自动更新。¦An automatic update will be attempted before the next launch.
+updates.nextOff¦如需在启动时更新，请改为“更新前询问我”或“静默更新”。¦To update at startup, choose “Ask before updating” or “Update silently”.
+updates.current¦未发现更新的正式版。¦No newer stable release found.
+updates.offline¦暂时无法连接 GitHub。可以继续创作，稍后再检查。¦Can’t reach GitHub. You can keep working and check again later.
+updates.unsupported¦开发目录或缺少发行清单的安装不支持原地自动更新，请使用官方 Windows 发行包。¦In-place updates require an official Windows package. Development folders and installations without a release manifest are not supported.
+updates.unverified¦未找到可校验的同版别安装包，未安装更新。¦No verifiable package for this edition was found. Nothing was installed.
+updates.failed¦上次更新未完成。请检查可用空间和程序文件，再试一次。¦The last update didn’t finish. Check free space and application files before retrying.
+updates.updated¦已在启动前完成更新。¦Updated before startup.
+updates.deferred¦已推迟更新，可继续使用当前版本。¦Update postponed. You can keep using this version.
 ai.unlisted¦不在目录中¦Not in list
 ai.missingCli¦上次保存的模型不在当前目录中，请重新选择或先测试。¦The saved model is not in the current list. Choose another one or test before use.
 ai.connection¦AI 连接¦AI connection

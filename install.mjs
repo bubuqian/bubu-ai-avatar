@@ -5,6 +5,7 @@ import {isAbsolute,join,delimiter} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const self=fileURLToPath(import.meta.url), root=fileURLToPath(new URL('.',import.meta.url));
+if(existsSync(join(root,'.upgrade-lock')))throw Error('升级未完成，请等待或回退 / Upgrade unfinished; wait or use --rollback.');
 const args=process.argv.slice(2);
 let language='zh',target='',url='',approved=false,checkFor='',replace=false;
 const clients=['codex','claude','workbuddy'];
@@ -59,7 +60,8 @@ function independentNode(){
   throw Error(tr('需要独立 Node.js 22.19+。可运行 Setup-Bubu-AI-Avatar.bat。','Standalone Node.js 22.19+ required. Run Setup-Bubu-AI-Avatar.bat.'));
 }
 function run(file,argv,parseJson=true){
-  const result=spawnSync(process.execPath,[join(root,file),...argv],{cwd:root,windowsHide:true,encoding:'utf8',timeout:180000,maxBuffer:4*1024*1024});
+  const result=spawnSync(process.execPath,[join(root,file),...argv],{cwd:root,windowsHide:true,encoding:'utf8',timeout:180000,maxBuffer:4*1024*1024,
+    env:{...process.env,BUBU_SETUP_HANDOFF:'1'}});
   if(result.status!==0){
     let detail;
     if(file==='agent.mjs')try{detail=JSON.parse(result.stdout);}catch{}

@@ -3,6 +3,7 @@ import {templatePreview} from './template-library.mjs';
 import {framedPreview} from './theme-packaging.mjs';
 import {once} from 'node:events';
 import {serviceControl} from './service-control.mjs';
+import {updates,updateRoute} from './updates.mjs';
 import {studioRuntime} from './studio-motion.mjs';
 import {progressTracker} from './task-progress.mjs';
 import {requestKind} from './dist/request-kinds.js';
@@ -14,7 +15,7 @@ import {alignCaptions,projectSrt,renderedCaptions} from './caption-tools.mjs';
 import {createPresenterShelf,productionReport,analyzeSeams} from './production-tools.mjs';
 import {createShowShelf} from './show-shelf.mjs';
 import {showExporter} from './show-export.mjs';
-import {createReadStream,createWriteStream} from 'node:fs';
+import {createReadStream,createWriteStream,existsSync} from 'node:fs';
 import {access,copyFile,mkdir,mkdtemp,readFile,readdir,rename,stat,unlink,writeFile} from 'node:fs/promises';
 import {basename,extname,isAbsolute,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -55,6 +56,7 @@ import {inspectVideoAnimationClip,videoAnimationClip,overlayWindow,htmlSourceEnd
 import {HTML_ANIMATION_MAX_BYTES,inspectHtml,renderHtmlAnimation} from './animation-html.mjs';
 
 const home=fileURLToPath(new URL('.',import.meta.url)), root=resolve(process.env.AVATAR_STUDIO_DATA||join(home,'local-data'));
+if(existsSync(join(home,'.upgrade-lock')))throw Error('程序升级未完成，请等待或用原升级包回退 / Upgrade unfinished; wait or use --rollback from the matching package.');
 const assets=join(root,'assets'), jobs=join(root,'jobs'), htmlAssets=join(root,'animations'), htmlPreviews=join(root,'animation-previews');
 await Promise.all([assets,jobs,htmlAssets,htmlPreviews].map(p=>mkdir(p,{recursive:true})));
 const projects=await openProjectStore(join(root,'projects'),PROFILE.id);
@@ -740,6 +742,8 @@ const server=http.createServer(async(req,res)=>{
     if(post)finishOperation=service.beginWrite();
     else if(req.method==='GET'&&/^\/(?:assets\/|media\/|studio-media\/|animation-preview\/|author-film\.|api\/portable\/download\/)/u.test(path))
       finishOperation=service.beginTransfer();
+    if(path==='/api/studio/updates')return await routeUpdates(req,res);
+    if(req.method==='GET'&&path==='/update-settings.js')return await serve(req,res,join(home,'dist','update-settings.js'));
     if(['GET','HEAD'].includes(req.method)){
       if(path==='/live'||['/live.js','/live.css','/live-gallery.js','/live-gallery.css'].includes(path))
         return await serve(req,res,join(home,'dist',path==='/live'?'live.html':basename(path)));
@@ -1200,7 +1204,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(post)return response(res,404,{error:'未知操作'});
     if(!['GET','HEAD'].includes(req.method))return response(res,405,{error:'不支持该请求'});
-    if(path==='/api/config')return response(res,200,{profile:PROFILE,serviceVersion:RELEASE_VERSION,serviceInstance,motion:MOTION,stage:STAGE,manuscript:MANUSCRIPT_PROFILE,videoTail:VIDEO_TAIL,presentationComposition:PRESENTATION_COMPOSITION,presentationModes:Object.keys(PRESENTATION_MODES),projectTrash:true,studioVersions:true,studioStyleFreeform:true,visualTemplates:true,themePackaging:true,backdrops:true,deskRig:1,graphics:1,portraitFraming:1,nativePortrait:1,bodyExtension:1,talkFormats:1,...studioMotionStatus(),uiLanguageDefault:process.env.AVATAR_SETUP_UI_LANGUAGE==='en'?'en':'zh',actionPlanner:{version:ACTION_VERSION,kinds:ACTIONS,moments:MOMENTS,max:MAX_CUES,providers:ACTION_PROVIDER_LABELS,defaultModel:DEFAULT_ACTION_MODEL}});
+    if(path==='/api/config')return response(res,200,{profile:PROFILE,serviceVersion:RELEASE_VERSION,serviceInstance,appUpdates:1,motion:MOTION,stage:STAGE,manuscript:MANUSCRIPT_PROFILE,videoTail:VIDEO_TAIL,presentationComposition:PRESENTATION_COMPOSITION,presentationModes:Object.keys(PRESENTATION_MODES),projectTrash:true,studioVersions:true,studioStyleFreeform:true,visualTemplates:true,themePackaging:true,backdrops:true,deskRig:1,graphics:1,portraitFraming:1,nativePortrait:1,bodyExtension:1,talkFormats:1,...studioMotionStatus(),uiLanguageDefault:process.env.AVATAR_SETUP_UI_LANGUAGE==='en'?'en':'zh',actionPlanner:{version:ACTION_VERSION,kinds:ACTIONS,moments:MOMENTS,max:MAX_CUES,providers:ACTION_PROVIDER_LABELS,defaultModel:DEFAULT_ACTION_MODEL}});
     if(path==='/api/health'){
       try{const sys=(await api('/system_stats')).system;const idle=await queueIdle();return response(res,200,{online:true,idle,version:sys.comfyui_version,torch:sys.pytorch_version,active});}
       catch(e){return response(res,200,{online:false,message:`请核对并启动本机现有 ComfyUI（${ORIGIN}）`,active});}
@@ -1241,6 +1245,8 @@ const server=http.createServer(async(req,res)=>{
   finally{finishOperation?.();}
 });
 const serviceInstance=sha(home+'\n'+root);
+const routeUpdates=updateRoute({instance:serviceInstance,readBody,respond:response});
+server.on('listening',()=>server.once('close',updates.schedule()));
 const service=serviceControl({instance:serviceInstance,operations,server,readBody,respond:response,backendIdle:queueIdle,
   motionStatus:studioMotionStatus,checkMotion:studioRuntime,
   localBusy:()=>Boolean(active||htmlPreviewActive||directors||deckImports||movingToTrash.size||

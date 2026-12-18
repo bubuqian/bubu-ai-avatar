@@ -2,7 +2,7 @@
 import {PROJECT_TYPES} from './project-types.js';
 import {PRESENTATION_MODES} from './presentation-options.js';
 // The app release is independent of saved recipes, model presets and MCP protocol versions.
-export const RELEASE_VERSION='1.0.0-rc.21';
+export const RELEASE_VERSION='1.0.0';
 export const guideOptions=Object.freeze({
  material:['none','script','notes','deck','clips'],
  goal:['talk','explain','preserve','host','split','dynamic','redesign','manual'],
@@ -33,11 +33,11 @@ export function recommend(input={}){
     vertical:tr('手机竖屏：上方原页，下方居中人物，底部单列字幕。','Phone format: slide above a centered presenter, with a separate caption strip.')
  };
  const missing=[],notes=[];
+ if(!input.presenter)missing.push('presenter');
  if(material==='none'&&!String(input.topic||'').trim()&&!deck)missing.push('topic');
  if(type==='presentation'&&material!=='deck')missing.push('deck');
  if(type==='free')missing.push('scenes');
  else if(material!=='script'&&type!=='presentation')missing.push('script');
- if(!input.presenter)missing.push('presenter');
  if(portrait&&!talk&&type!=='presentation')notes.push(tr('此模式不支持竖屏。请改用纯口播或演示讲解。','For portrait output choose a presenter-only video or presentation instead.'));
  if(portrait&&mode&&goal&&['host','split','redesign'].includes(goal))notes.push(tr('竖屏演示固定上下分屏，不能同时使用横屏版式。','Portrait presentations require a vertical split, not a landscape layout.'));
  if(!PROJECT_TYPES[type]||(mode&&!PRESENTATION_MODES[mode]))throw Error('Template unavailable');

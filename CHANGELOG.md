@@ -1,5 +1,20 @@
 # Bubu AI Avatar · 更新日志 / Changelog
 
+## v1.0.0 · 首个正式版 / First stable release · 2026-12-18
+
+从讲稿、演示文稿、一个选题或手动编排开始，在 Windows 本机制作数字人视频。网页和外部 Agent 共用项目、试听和验收流程。内置 22 套视觉主题、6 个背景。应用和独立 Skill 分开下载，模型权重另行配置。
+
+Create local presenter videos on Windows from a script, slides, a topic or a manual timeline. The editor and external agents share projects, audio previews and reviews. Includes 22 visual themes and six backdrops. The Windows app and standalone Skill are separate downloads; model weights require separate setup.
+
+### 从 RC21 升级 / Changes since RC21
+
+- 新数字人任务先确认出镜照片或已有数字人，再问内容需求。不使用占位图代替用户验收。
+- 同机升级在原安装路径按程序清单替换文件，提供只读预览和程序回退；项目、配置、模型及外部 Skill 不搬迁。
+- Windows 发行版定期检查 GitHub 正式版，桌面和 Agent 启动共用设置。默认更新前询问，可选静默更新或关闭检查；制作中不替换程序。
+- For new videos the agent first asks for a photo or a saved presenter. A placeholder is not approval.
+- Same-PC updates preview changes and replace only managed program files in place. Rollback restores software, not projects. Settings, models and external Skills stay in place.
+- Windows packages check GitHub for stable releases. Desktop and agent launches share one policy: ask by default, opt into silent updates or disable checks. Running sessions stay on their current version.
+
 ## v1.0.0-rc.21 · 2026-12-18
 
 - 内置 PPTX 解析器可显示原生表格并保留单元格关系。复杂对象与截断按页提示，演讲者备注需主动加入。改进中文百分比、分隔符与图解单位校验。

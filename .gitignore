@@ -1,6 +1,7 @@
 local-data/
 .upgrade-private-*/
 .upgrade-lock
+.bubu-updates/
 avatar-studio.local.json
 avatar-node.path
 avatar-studio.local.json.*.new

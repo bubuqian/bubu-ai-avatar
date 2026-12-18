@@ -171,7 +171,7 @@ function agentSteps(container){
         '用 Bubu AI Avatar 帮我做一条数字人视频。',
         'Use Bubu AI Avatar to help me make a presenter video.'
       ],'help-agent-example'),
-      node('p',['助手会引导你选主题、时长和画幅。第一次用自己的形象和声音？准备一张清晰的正面半身照，以及一段 4–15 秒的自拍视频或录音，只需你一人说话。','Your agent will ask about the topic, duration and aspect ratio. For a new presenter, prepare a clear front-facing upper-body photo and a 4–15 second selfie video or audio clip of just you speaking.'],'help-agent-hint'),
+      node('p',['新片没给照片时，助手先请你发照片或指定已有数字人，再确认主题、时长和画幅。第一次用自己的形象和声音？准备一张清晰的正面半身照，以及一段 4–15 秒的自拍视频或录音，只需你一人说话。','For a new video, your agent first asks for a photo or a saved presenter if missing, then checks the topic, duration and aspect ratio. For a new presenter, prepare a clear front-facing upper-body photo and a 4–15 second selfie video or audio clip of just you speaking.'],'help-agent-hint'),
       node('small',['想自己操作？在「项目库」点「新建项目」。下次双击安装目录里的 Start-Bubu-AI-Avatar.bat 即可打开。','Prefer manual editing? Choose Projects → New project. Double-click Start-Bubu-AI-Avatar.bat in the app folder to reopen it.'],'help-agent-hint'));
     renderMethod();
   }

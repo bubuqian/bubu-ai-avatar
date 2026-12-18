@@ -4,6 +4,14 @@ cd /d "%~dp0"
 set "AVATAR_SETUP_INTERACTIVE=0"
 set "AVATAR_SETUP_LANGUAGE="
 set "AVATAR_SETUP_CP="
+if exist ".upgrade-lock" (
+  call :utf8_console
+  if exist "%~dp0setup-console\upgrade.zh.txt" type "%~dp0setup-console\upgrade.zh.txt"
+  echo Upgrade unfinished. Wait or use --rollback from the matching package. See START.md.
+  if "%~1"=="" pause
+  set "AVATAR_SETUP_RESULT=1"
+  goto finish
+)
 if not "%~1"=="" goto read_args
 set "AVATAR_SETUP_INTERACTIVE=1"
 call :utf8_console

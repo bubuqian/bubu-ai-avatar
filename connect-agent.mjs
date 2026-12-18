@@ -34,8 +34,8 @@ export function firstVideo(language='zh'){
   return {
     manual:t('双击安装目录里的 Start-Bubu-AI-Avatar.bat，在「项目库」点「新建项目」。',
       'Double-click Start-Bubu-AI-Avatar.bat in the app folder. In Projects, choose New project.'),
-    materials:t('要用自己的形象和声音，准备一张正面半身照和一段 4–15 秒的自拍视频或录音，只录你本人清晰说话。',
-      'For your own likeness and voice, prepare a front-facing, waist-up photo and a 4–15 second selfie video or audio clip with only your clear speech.'),
+    materials:t('开始新片先提供正面半身照或指定已有数字人。需要新音色时，再准备一段 4–15 秒的自拍视频或录音，只录你本人清晰说话。',
+      'Start a new video with a front-facing, waist-up photo or select a saved presenter. For a new voice, prepare a 4–15 second selfie video or audio clip with only your clear speech.'),
     prompt:t('用 Bubu AI Avatar 帮我做一条数字人视频。','Use Bubu AI Avatar to help me make a presenter video.')
   };
 }

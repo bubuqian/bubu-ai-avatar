@@ -12,6 +12,8 @@ Skill 负责引导，不包含应用或模型。读本文不代表授权。安�
 
 **给助手的沟通规则。** 下面的命令、状态字段和验收表供你内部核实，不是给用户照读的台词。用用户的语言，先说明“我先检查能复用什么，改动前会问你”。只在有实质进展、需要选择或遇到阻碍时简报；不要逐条发命令、版本号、检查清单、日志或任务编号。下载、联网、费用、权限、文件改动与跳过影响要在决定前讲清楚，不能为求简短省略。出错说清影响和下一步，不掩盖失败；技术细节按需展开。接入外部助手不用探测或安装 Codex CLI，不用查微软商店。
 
+**首次接入不升级。** 之后启动 Windows 发行版时，`start` 会遵循「通用设置 → 应用更新」。仅在程序要求确认时问「本次启动前更新，还是稍后？」按回答继续；勿代开静默更新或中断正在运行的服务。用户明确要求[手动升级或回退](START.md#同机升级与回退)时，另行解压可信的同版别包，先预览再确认。不要覆盖解压、搬动数据或改写外部 Skill。
+
 ### 1. 先找应用，不要先下载
 
 1. 如果用户已给出应用目录，优先核实那里。否则在通用 Skill 目录用 `node scripts/locate.mjs` 只读查找；也可从任意目录运行 `node "<Skill 绝对目录>/scripts/locate.mjs" --app "<应用绝对目录>"` 核实指定位置（替换引号内路径）。没有 Node 时先核实文件，按第 2 步处理。未找到就问原目录；不要扫描私人目录、假定 Skill 上两级是应用，或因新工作区为空就重装。
@@ -57,7 +59,7 @@ Skill 负责引导，不包含应用或模型。读本文不代表授权。安�
 
 **接入成功后，主动告诉用户怎么开始。** 优先用自然语言转达 `firstVideo`，没有该项时也给出以下指引，不贴字段名或示例题材：
 
-- **让当前助手带着做**：在当前对话说「用 Bubu AI Avatar 帮我做一条数字人视频。」主题、时长和画幅由助手按需询问。
+- **让当前助手带着做**：在当前对话说「用 Bubu AI Avatar 帮我做一条数字人视频。」开始新片时，未提供照片就先请用户发照片或指定已有数字人，再按需确认主题、时长和画幅。
 - **自己操作**：双击应用目录的 **Start-Bubu-AI-Avatar.bat**，在网页点 **项目库 → 新建项目**。
 - **用自己的形象和声音**：准备一张清晰正面半身照和一段 4–15 秒本人单独清晰讲话的自拍视频或音频（推荐 6–10 秒）。已有合适的数字人可以复用，不要在安装时索要私人素材。
 
@@ -79,6 +81,8 @@ Skill 负责引导，不包含应用或模型。读本文不代表授权。安�
 The Skill is a guide, not the app or models. Reading this file is not permission to install, download, change settings, start services or render. Without local command access, explain the limitation and offer [manual setup](FIRST-RUN.en.md#manual-setup). Connecting alone requires no model downloads or MCP registration.
 
 **For the agent:** The commands, fields and evidence below are internal checks, not a script to read aloud. Use the user's language. Explain that you’ll check for reusable tools first and ask before changing anything. Keep updates to meaningful progress, decisions and blockers. Don't recite commands, versions, checklists, logs or job IDs. Explain downloads, network use, costs, permissions, file changes and the effect of skipping before the user decides. Report failures, impact and one next step; show diagnostics as needed. Connecting an external agent does not require probing for or installing Codex CLI or checking the Microsoft Store.
+
+**Do not upgrade during initial connection.** Later, `start` follows **Settings → App updates** on packaged Windows editions. Only if prompted, ask “Update before starting, or do it later?” Follow the user's answer. Never enable silent updates on their behalf or interrupt a running service. For a requested [manual upgrade or rollback](START.md#same-pc-upgrades-and-rollback), extract a trusted package of the same edition separately, preview changes and ask for approval. Never extract over the app, move data or rewrite an external Skill.
 
 ### 1. Locate the app before downloading
 
@@ -125,7 +129,7 @@ Run these from the **verified app folder**, not a standalone Skill folder. **For
 
 **After a successful connection, tell the user how to start.** Paraphrase `firstVideo` when available, or give these instructions. Don't print field names or ask for a sample scenario.
 
-- **Use this agent:** In this chat say “Use Bubu AI Avatar to help me make a presenter video.” Ask about the topic, duration and format as needed.
+- **Use this agent:** In this chat say “Use Bubu AI Avatar to help me make a presenter video.” For a new video, ask for a missing presenter photo or a saved presenter first, then check the topic, duration and format as needed.
 - **Edit manually:** Double-click **Start-Bubu-AI-Avatar.bat** in the app folder, then choose **Projects → New project** in the browser.
 - **Use your own face and voice:** Prepare a clear front-facing, waist-up photo and a 4–15 second selfie video or audio recording of just you speaking clearly (6–10 seconds is ideal). Reuse a suitable presenter if available. Don't request private media during setup.
 

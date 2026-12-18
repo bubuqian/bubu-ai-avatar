@@ -1,6 +1,8 @@
 # Bubu AI Avatar · Local AI avatar video generator
 
-[中文](README.md) · [Agent setup](INSTALL.md#english) · [Manual setup](FIRST-RUN.en.md#manual-setup) · [System requirements](SYSTEM-REQUIREMENTS.md#english) · [User guide](START.md#english) · [v1.0.0-rc.21](CHANGELOG.md)
+[中文](README.md) · [Agent setup](INSTALL.md#english) · [Manual setup](FIRST-RUN.en.md#manual-setup) · [System requirements](SYSTEM-REQUIREMENTS.md#english) · [User guide](START.md#english) · [v1.0.0](CHANGELOG.md)
+
+[Download for Windows](https://github.com/bubuqian/bubu-ai-avatar/releases/latest/download/Bubu-AI-Avatar-Share-Windows-Bilingual.zip) · [Agent Skill only](https://github.com/bubuqian/bubu-ai-avatar/releases/latest/download/Bubu-AI-Avatar-Skill.zip)
 
 Turn a script, slide deck or idea into a video with your face and voice. **Generate avatar footage on your Windows PC without paying for a cloud video API or video credits.**
 
@@ -18,6 +20,8 @@ The [Skill](skills/avatar-studio/SKILL.md) guides setup and calls the local app.
 
 **No local shell access?** Stop and follow [manual setup](FIRST-RUN.en.md#manual-setup). Reuse your existing folder. For a first install, get the [official Windows Share release](https://github.com/bubuqian/bubu-ai-avatar/releases), or the [main ZIP](https://github.com/bubuqian/bubu-ai-avatar/archive/refs/heads/main.zip) if no release is available. Viewing the page doesn’t download the app. Extract a verified ZIP to a new folder. Don’t use mirrors or create an empty install folder.
 
+**Already using the Windows app?** In **Settings → App updates**, choose silent updates or manual checks only. By default, the app checks GitHub daily for stable releases and asks before installing at startup. Desktop and agent launches share the setting and never interrupt production. [Manual upgrades and rollback](START.md#same-pc-upgrades-and-rollback)
+
 ### Make your first video
 
 **With your agent.** Say this in the same chat:
@@ -26,7 +30,7 @@ The [Skill](skills/avatar-studio/SKILL.md) guides setup and calls the local app.
 Use Bubu AI Avatar to help me make a presenter video.
 ```
 
-Your agent will ask about your topic, duration and aspect ratio. To use your own face and voice, have a clear front-facing upper-body photo and a **4–15 second** selfie video or audio recording of just you speaking (6–10 seconds is ideal). No need to extract the audio or write a script first. Point the agent to the local files when asked.
+For a new video, your agent first asks for a presenter photo or a saved presenter if you haven't provided one. Then it checks the topic, duration and aspect ratio. To use your own face and voice, have a clear front-facing upper-body photo and a **4–15 second** selfie video or audio recording of just you speaking (6–10 seconds is ideal). No need to extract the audio or write a script first. Point the agent to the local files when asked.
 
 **Follow along in Live studio.** Review the portrait, listen to narration, track progress and watch the finished video on one page with the same header and footer as the main studio. The Skill asks your agent to show the local page in its built-in browser first, then use the system browser only if it can’t show the page there. To avoid pop-ups, say “Just send me the local link.” Closing the page won’t stop submitted jobs.
 

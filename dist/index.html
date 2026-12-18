@@ -36,6 +36,27 @@
     </div>
     <p class="quiet"><!--i18n:settings.privacy-->表演优化和提示词翻译不发送图片。AI 导演会提交创作要求、相关文字、时间点和所需的动画代码。仅在你同意看图复核时，才会向所选 AI 服务发送可能含人脸的预演截图。不会发送原始音视频文件。</p>
   </section>
+  <section id="update-settings" aria-labelledby="update-title" hidden>
+    <div class="section-head">
+      <h3 id="update-title"><!--i18n:updates.title-->应用更新</h3>
+      <button type="button" class="secondary" id="update-check" aria-describedby="update-note" disabled></button>
+    </div>
+    <p class="quiet" id="update-version"></p>
+    <div class="ai-pair" id="update-controls" hidden>
+      <label><!--i18n:updates.mode-->启动时<select id="update-mode" aria-describedby="update-note">
+        <option value="ask"><!--i18n:updates.ask-->更新前询问我</option>
+        <option value="auto"><!--i18n:updates.auto-->静默更新</option>
+        <option value="off"><!--i18n:updates.off-->不自动检查</option>
+      </select></label>
+      <label><!--i18n:updates.interval-->检查间隔<select id="update-interval">
+        <option value="1"><!--i18n:updates.day-->每天</option>
+        <option value="7"><!--i18n:updates.week-->每 7 天</option>
+        <option value="30"><!--i18n:updates.month-->每 30 天</option>
+      </select></label>
+    </div>
+    <p class="quiet" id="update-note"></p>
+    <p id="update-status" role="status" aria-live="polite"></p>
+  </section>
 <section aria-label="界面语言" data-i18n-aria-label="app.uiLanguage"><h3><!--i18n:app.uiLanguage-->界面语言</h3><div class="mode-group ui-language" role="group" aria-label="界面语言" data-i18n-aria-label="app.uiLanguage"><button type="button" data-ui-language="zh" lang="zh-CN" aria-pressed="true">中文</button><button type="button" data-ui-language="en" lang="en" aria-pressed="false">English</button></div></section></dialog>
 <main>
   <div id="project-intro" class="intro" hidden><div><span class="label">LOCAL PRODUCTION</span><h1><!--i18n:app.intro-->从定妆到成片</h1><p><!--i18n:app.introHint-->视频在本机生成，无需付费调用云端视频模型 API，也不消耗云视频生成 Token。</p><small><!--i18n:app.planningCost-->如果选用 AI 写稿或编排服务，服务商可能另行收费。</small></div><span id="version" class="chip"><!--i18n:app.production-->固定生产版</span></div>

@@ -1,5 +1,5 @@
 // Portable Windows setup. The BAT bootstrap needs no PowerShell script execution.
-import {readdirSync,readFileSync,statSync} from 'node:fs';
+import {existsSync,readdirSync,readFileSync,statSync} from 'node:fs';
 import {copyFile,mkdir,mkdtemp,rename,writeFile} from 'node:fs/promises';
 import {spawn,spawnSync} from 'node:child_process';
 import {dirname,join,resolve} from 'node:path';
@@ -15,6 +15,7 @@ import {S,chooseSetupLanguage,setupGuide,setupHandoff,setupLanguage,setupList,va
 import {setupReadiness,formatReadiness,presenterChecklist} from './setup-readiness.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
+if(existsSync(join(root,'.upgrade-lock')))throw Error('程序升级未完成，请等待或用原升级包回退 / Upgrade unfinished; wait or use --rollback from the matching package.');
 const data=resolve(process.env.AVATAR_STUDIO_DATA||join(root,'local-data')), reports=join(data,'setup');
 const motionVendor=join(root,'vendor','motion');
 const motionManifests=['package.json','package-lock.json'];

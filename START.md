@@ -6,7 +6,7 @@
 
 第一次用？推荐先让能访问本机的 Agent 阅读 [INSTALL.md](INSTALL.md)，检查环境后按需配置。不用助手时，参考[手动安装](FIRST-RUN.md)。
 
-**接入后**，对助手说「用 Bubu AI Avatar 帮我做一条数字人视频。」它会依次询问主题、时长和画幅。第一次用自己的形象和声音时，准备清晰正面半身照，以及 4–15 秒本人单独讲话的自拍视频或录音。自己操作可双击 `Start-Bubu-AI-Avatar.bat`，选择「项目库 → 新建项目」。
+**接入后**，对助手说「用 Bubu AI Avatar 帮我做一条数字人视频。」没给照片时，它会先请你发照片或指定已有数字人，再确认主题、时长和画幅。第一次用自己的形象和声音时，准备清晰正面半身照，以及 4–15 秒本人单独讲话的自拍视频或录音。自己操作可双击 `Start-Bubu-AI-Avatar.bat`，选择「项目库 → 新建项目」。
 
 **想先看效果？** 新建「演示讲解」时，在「视觉主题」下切换「风格样片」和「PPT 包装」，就能比较 [22 套内置模板](VISUAL-TEMPLATES.md)，不必先生成数字人。选「整片主题」统一版式与字幕，或只换图解。做知识讲解或演示的智能自由编排时，还能请自己的 Agent 参考示例源码，为这一段另做动效。
 
@@ -43,14 +43,34 @@
 
 - 点项目标题旁「版本」手动保存、比较、恢复或分支。版本指向原素材，不替代备份。运行中心的存储分析只提供线索，未发现引用不代表可删。
 - JSON 是编辑配方；.avstudio 包含单个项目和相关素材，但不包含所有历史。完整备份应在退出后保留整个旧目录及自定义数据目录。素材包未加密。
-- 同一台 Windows 电脑：将新版解压到另一个**未启动、未配置**的目录，在新版目录打开终端。先执行下面的第一行，仅预览。检查路径和可用空间后，保存旧项目并退出工作室，再决定是否执行第二行。路径请换成原程序目录。自定义数据路径需手工备份，不使用此工具。
+
+### 同机升级与回退
+
+**先看「通用设置 → 应用更新」。** 带更新器和 `program-files.json` 的 Windows 发行包默认每天联网检查一次 [GitHub 正式版](https://github.com/bubuqian/bubu-ai-avatar/releases)，不跟随代码提交、草稿、预发布或 RC。可改为每 7 天或 30 天检查，或选「不自动检查」。「立即检查」只查询，不安装。
+
+- **启动前更新。** 完全停止工作室后，双击启动器或让 Agent 用 `start` 启动，规则相同。默认先问，选「稍后」就继续用现有版本；只有你主动开启「静默更新」，程序才会免确认下载并安装。没有同版别新版、离线或校验不通过时，保留现有版本。
+- **制作中不切换。** 服务运行时只按周期查版本，复用服务不会打断任务。要应用新版，先保存并等任务空闲，点「工作室状态 → 停止工作室」，再从原入口启动。只关标签页不算退出；服务退出后没有常驻更新进程。
+- **没有这个设置？** RC21 等旧包不能自行获取更新器。如果安装目录符合下方条件，请手动升级一次。
+
+程序备份存放在原安装目录的 `.bubu-updates`，只支持回退最近一次升级，旧备份不会自动清理。升级中断时不要手删 `.upgrade-lock`；等升级进程退出后，用对应升级包按下方回退步骤恢复。若改用过自定义端口，请在原端口设置下执行。
+
+**手动升级（可离线）。** 和启动前更新一样，只按发行清单替换原目录中的程序文件，不搬动项目、素材、配置或模型。快捷方式和 Agent 仍指向原目录。已装进外部助手的 Skill 需单独更新。下面的 `upgrade.mjs` 命令不联网。
+
+1. 将来源可信、与原版同类型的 Windows 新包（Clean 或 Share）解压到另一个空目录，**不要覆盖原安装目录**。不支持 Git 克隆或修改过的程序；没有清单的旧版仅支持工具可识别的 RC21 官方包。
+2. 在**新包**里找到 `upgrade.mjs`，在它所在的目录打开 PowerShell。把下方路径换成**原安装目录**。先运行第一行，只读预览。
+3. 确认预览无误后，保存项目，等队列空闲，退出工作室并确认端口空闲。建议先单独备份重要数据。无需停止 ComfyUI。确认升级时才运行第二行。
 
 ```powershell
-node upgrade.mjs --from "D:\Apps\Bubu-Previous"
-node upgrade.mjs --from "D:\Apps\Bubu-Previous" --apply
+node upgrade.mjs --from "D:\Apps\Bubu-AI-Avatar"
+node upgrade.mjs --from "D:\Apps\Bubu-AI-Avatar" --apply
 ```
 
-工具复制 local-data、同机配置及 Node 路径，逐文件校验，不覆盖目标。旧版仍可单独启动，两个副本之后不会自动同步。更新桌面快捷方式与 Agent 目录。中断时旧版不变，新目录可能含私有中间文件，勿上传。
+升级后从**原安装目录**启动。请保留新包。要退回上一个程序版本，建议先关闭自动检查，再从**本次升级所用的同一份新版包**运行下方第一行预览。若是在启动时更新的，请另行下载并解压与此次更新完全匹配的包。确认工作室已退出、端口空闲，且确实需要回退后再运行第二行。**回退不会恢复用户数据。**
+
+```powershell
+node upgrade.mjs --rollback "D:\Apps\Bubu-AI-Avatar"
+node upgrade.mjs --rollback "D:\Apps\Bubu-AI-Avatar" --apply
+```
 
 ## 兼容性与计划
 
@@ -75,7 +95,7 @@ These screenshots use an offline sample. Editing does not require ComfyUI and is
 
 [Agent setup](INSTALL.md#english) · [Requirements](SYSTEM-REQUIREMENTS.md#english) · [First clip](README.en.md)
 
-**Once connected**, say “Use Bubu AI Avatar to help me make a presenter video.” Your agent will ask about the topic, duration and aspect ratio. For your own likeness, prepare a clear front-facing upper-body photo and a 4–15 second selfie video or audio recording of just you speaking. To work manually, double-click `Start-Bubu-AI-Avatar.bat` and choose **Projects → New project**.
+**Once connected**, say “Use Bubu AI Avatar to help me make a presenter video.” Your agent first asks for a photo or a saved presenter if missing, then checks the topic, duration and aspect ratio. For your own likeness, prepare a clear front-facing upper-body photo and a 4–15 second selfie video or audio recording of just you speaking. To work manually, double-click `Start-Bubu-AI-Avatar.bat` and choose **Projects → New project**.
 
 **Compatibility:** Windows x64 and standalone Node.js 22.19+ for editing and Agent use. FFmpeg for assembly; local browser and motion tools for animated HTML. Configure ComfyUI and FastH3 for video. First/last frames reuse your portrait. API checks do not guarantee inference. One-click restart requires the new launcher, an idle queue and no active transfers. Local single-user access only. Next checks: clean Windows hardware, different VRAM tiers and long-running series. No ARM release or automated cross-device migration promised.
 
@@ -106,4 +126,30 @@ These screenshots use an offline sample. Editing does not require ComfyUI and is
 
 **Data:** draft versions support comparison, restore and branches, but depend on original assets. Storage analysis is not proof that a file can be deleted. JSON is a recipe. An unencrypted .avstudio package includes one project and its linked assets, not every revision. Back up your entire installation and custom data roots while stopped.
 
-**Same-PC upgrade:** extract into a separate fresh directory before opening or configuring it. From there run the first command above with your old installation path to preview. Save, exit Studio and check disk space before using --apply. Copies and verifies local-data, local settings and Node path; refuses to overwrite. Back up custom data directories manually instead. Update shortcuts and Agent paths. The previous copy remains a rollback option; changes do not sync. Treat interrupted staging files as private.
+### Same-PC upgrades and rollback
+
+**Open Settings → App updates.** Windows packages with the updater and `program-files.json` check [GitHub Releases](https://github.com/bubuqian/bubu-ai-avatar/releases) daily by default. Only stable releases qualify, not commits, drafts, prereleases or RCs. You can check every 7 or 30 days or select **Manual checks only**. **Check now** never installs anything.
+
+- **Before startup:** Launching from the desktop or using an agent’s `start` follows the same policy when Studio is stopped. By default, choose whether to update now or keep using the current version. Only **Update silently** authorizes unattended downloads and installation. If offline, verification fails or no newer package matches your edition, the installed version stays in place.
+- **While working:** Studio only checks on schedule. Reusing a running service never replaces files. Save your work, wait for idle, choose **Studio status → Stop Studio**, then start again to apply an update. Closing a tab does not stop Studio. No background updater runs when Studio is closed.
+- **No update setting?** Older packages such as RC21 cannot fetch the updater themselves. If eligible, upgrade manually once as described below.
+
+Program backups stay in `.bubu-updates` in the original folder. Only the latest upgrade can be reverted; older backups are not automatically removed. After an interruption, leave `.upgrade-lock` in place, wait for the updater to exit and use the matching package to roll back as shown below. If you changed the port, keep the same port setting.
+
+**Manual upgrade (works offline).** Like startup updates, it replaces only managed program files in place. Projects, media, settings and models stay put. Shortcuts and agents keep using the original folder. Update any Skill installed in an external agent separately. The `upgrade.mjs` commands below do not access the network.
+
+1. Extract a trusted new Windows package of the same edition (Clean or Share) into a separate empty folder. **Do not extract over the original installation.** Git clones and modified installations are unsupported. For older versions without a manifest, only recognized official RC21 packages qualify.
+2. Open PowerShell in the **new package** folder containing `upgrade.mjs`. Replace the example path with the **original installation folder**. Run the first line for a read-only preview.
+3. Review the plan, save your work, wait for the queue to clear, exit Studio and check that its port is free. Back up important data separately. Leave ComfyUI running. Run the second line only if you approve the upgrade.
+
+```powershell
+node upgrade.mjs --from "D:\Apps\Bubu-AI-Avatar"
+node upgrade.mjs --from "D:\Apps\Bubu-AI-Avatar" --apply
+```
+
+Launch from the **original installation** after upgrading. Keep the extracted package. Before rolling back, consider disabling automatic checks. Preview with the first command below from **the same new package**. For a startup update, download and extract the exact matching package separately. Run the second command only after exiting Studio, checking its port is free and approving the rollback. **Rollback does not restore user data.**
+
+```powershell
+node upgrade.mjs --rollback "D:\Apps\Bubu-AI-Avatar"
+node upgrade.mjs --rollback "D:\Apps\Bubu-AI-Avatar" --apply
+```

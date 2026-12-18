@@ -1,6 +1,8 @@
 # Bubu AI Avatar · 本地数字人视频生成
 
-[English](README.en.md) · [Agent 安装](INSTALL.md) · [手动安装](FIRST-RUN.md#手动安装) · [系统要求](SYSTEM-REQUIREMENTS.md) · [使用指南](START.md) · [v1.0.0-rc.21](CHANGELOG.md)
+[English](README.en.md) · [Agent 安装](INSTALL.md) · [手动安装](FIRST-RUN.md#手动安装) · [系统要求](SYSTEM-REQUIREMENTS.md) · [使用指南](START.md) · [v1.0.0](CHANGELOG.md)
+
+[下载 Windows 版](https://github.com/bubuqian/bubu-ai-avatar/releases/latest/download/Bubu-AI-Avatar-Share-Windows-Bilingual.zip) · [单独下载 Agent Skill](https://github.com/bubuqian/bubu-ai-avatar/releases/latest/download/Bubu-AI-Avatar-Skill.zip)
 
 用自己的形象和声音，把讲稿、PPT 或一个选题做成视频。**在 Windows 本机生成数字人，无需付费云视频 API 或视频额度。**
 
@@ -18,6 +20,8 @@
 
 **没有本机命令权限？** 请助手停下，按[手动安装](FIRST-RUN.md#手动安装)继续。已有程序就用原目录。首次下载选[官方 Windows Share 发行包](https://github.com/bubuqian/bubu-ai-avatar/releases)，没有再用 [main ZIP](https://github.com/bubuqian/bubu-ai-avatar/archive/refs/heads/main.zip)。能打开网页不代表下载成功；拿到有效 ZIP 后才解压到新目录，不换镜像或建空目录。
 
+**已安装 Windows 版？** 在「通用设置 → 应用更新」中可选静默更新或关闭自动检查。默认每天检查 GitHub 正式版，发现新版时在启动前询问。桌面和 Agent 共用设置，不中断制作。[手动升级与回退](START.md#同机升级与回退)
+
 ### 安装好，怎么做第一条视频？
 
 **交给助手。** 直接在当前对话说：
@@ -26,7 +30,7 @@
 用 Bubu AI Avatar 帮我做一条数字人视频。
 ```
 
-助手会一步步问你想讲什么、做多长、用什么画幅。第一次用自己的形象和声音，准备一张清晰的正面半身照，再准备一段 **4–15 秒**（建议 6–10 秒）只有你一人清楚讲话的自拍视频或录音。无需自己提取音频，也不用提前写好讲稿。等助手问到时再指定本机文件。
+新视频先确定谁出镜。没给照片时，助手会先请你发一张，或指定已有数字人，再确认主题、时长和画幅。第一次用自己的形象和声音，准备一张清晰的正面半身照，再准备一段 **4–15 秒**（建议 6–10 秒）只有你一人清楚讲话的自拍视频或录音。无需自己提取音频，也不用提前写好讲稿。等助手问到时再指定本机文件。
 
 **边聊边看「制作现场」。** 它和工作室共用页头、页脚。你可以在同一页看定妆照、试听配音、跟踪进度和播放成片。Skill 会引导助手优先用内置浏览器向你展示本机页面，无法展示时再用系统默认浏览器。不想弹窗就说「只发本机链接」。关闭网页不会停止已提交的任务。
 

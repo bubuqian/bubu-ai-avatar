@@ -4,6 +4,27 @@ import {fork} from 'node:child_process';
 import {once} from 'node:events';
 import {client} from './agent-client.mjs';
 import {RELEASE_VERSION} from './dist/guide.js';
+import {createInterface} from 'node:readline/promises';
+
+async function checkBeforeLaunch(tr){
+  const {startupCheck}=await import('./updates.mjs');
+  let result=await startupCheck();
+  if(result.status==='available'&&process.stdin.isTTY&&process.stdout.isTTY){
+    const terminal=createInterface({input:process.stdin,output:process.stdout});
+    const size=(result.bytes/1048576).toFixed(1)+' MB',version=result.available;
+    let answer;
+    try{
+      answer=await terminal.question(tr(
+        'GitHub 正式版 '+version+'（'+size+'）。只更新程序，不动项目和模型。现在下载更新再启动？[y/N] ',
+        'Stable '+version+' on GitHub ('+size+'). Only program files change, not projects or models. Update before launch? [y/N] '));
+    }finally{terminal.close();}
+    result=await startupCheck({updateChoice:/^(?:y|yes|是)$/iu.test(answer.trim())?'install':'later',updateId:result.updateId});
+  }
+  if(result.status==='updated'&&result.previous)
+    console.log(tr('已更新至 ','Updated to ')+result.installed);
+  if(['failed','unverified'].includes(result.status))
+    console.warn(tr('未能验证或安装更新，继续使用当前版本。','Could not verify or install the update. Starting the current version.'));
+}
 
 export async function launchStudio({env,open,language='zh',announce}){
   const agent=client(language),tr=(zh,en)=>language==='en'?en:zh;
@@ -29,6 +50,9 @@ export async function launchStudio({env,open,language='zh',announce}){
     return;
   }
 
+  // Agent already made its decision before spawning us. Never prompt on
+  // a hidden stdin, apply twice or update during a UI-requested restart.
+  if(process.env.BUBU_AGENT_LAUNCH!=='1')await checkBeforeLaunch(tr);
   // Re-read the installer config and all modules on each approved restart.
   // Keep the same terminal for desktop users; hidden Agent launches stay hidden.
   let show=open;
