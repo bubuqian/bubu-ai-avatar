@@ -4,7 +4,7 @@ import {editorialGraphic} from './editorial-render.mjs';
 import {ff} from './render.mjs';
 import {overlayWindow} from './animation-clip.mjs';
 import {CORNERS,graphicValue,graphicSlots,overlayNoSpace} from './dist/presentation-options.js';
-import {MOBILE_OUTPUT,VERTICAL_DECK} from './dist/output-options.js';
+import {MOBILE_OUTPUT,VERTICAL_DECK,nativeWindow} from './dist/output-options.js';
 import {contentLanguage,wrapText} from './render-text.mjs';
 
 const font=()=>String(process.env.AVATAR_PRESENTATION_FONT||process.env.AVATAR_FONT||'Microsoft YaHei UI').replace(/[,\r\n]/gu,'');
@@ -90,9 +90,14 @@ export async function graphicTake(dir,g,frames,stem){
 }
 
 // Source decks are fitted rather than stretched in every presentation layout.
-export function deckComposition(layout,corner='bottom-right',captions=false,presenterSide='left'){
+export function deckComposition(layout,corner='bottom-right',captions=false,presenterSide='left',nativeAspect){
   const fit=(width,height,color='0x141a20')=>'fps=24,scale='+width+':'+height+':force_original_aspect_ratio=decrease:force_divisible_by=2,pad='+width+':'+height+':(ow-iw)/2:(oh-ih)/2:color='+color+',setsar=1,setpts=PTS-STARTPTS';
-  const p=(w,h)=>'[1:v]fps=24,scale='+w+':'+h+',setsar=1,setpts=PTS-STARTPTS[person]';
+  const frame=nativeAspect==='16:9'?nativeWindow(nativeAspect):null;
+  // An occasional split in a wide show must not stretch the same presenter
+  // into a 4:3 slot. Keep the full approved camera, fitting it into the slot.
+  const p=(w,h)=>frame?
+    `[1:v]fps=24,crop=${frame.width}:${frame.height}:${frame.x}:${frame.y},scale=${w}:-2:flags=lanczos,setsar=1,setpts=PTS-STARTPTS[person]`:
+    '[1:v]fps=24,scale='+w+':'+h+',setsar=1,setpts=PTS-STARTPTS[person]';
   if(layout==='stack'){
     const {width:w,height:h}=MOBILE_OUTPUT,{pageTop,pageHeight,personTop,personHeight}=VERTICAL_DECK;
     const color='0x141a20';
@@ -109,13 +114,13 @@ export function deckComposition(layout,corner='bottom-right',captions=false,pres
     const host=layout==='host',w=host?830:640,side=1280-w,h=720,personW=host?824:628,personH=host?618:472;
     const right=!host&&presenterSide==='right';
     const canvas='[deck]pad=1280:720:'+(right?0:w)+':0:color=0x141a20[stage]';
-    return '[0:v]'+fit(side,h)+'[deck];'+canvas+';'+p(personW,personH)+';[stage][person]overlay='+(right?646:6)+':'+Math.round((720-personH)/2)+':shortest=1[composed]';
+    return '[0:v]'+fit(side,h)+'[deck];'+canvas+';'+p(personW,personH)+';[stage][person]overlay='+(right?646:6)+':'+(frame?'(H-h)/2':Math.round((720-personH)/2))+':shortest=1[composed]';
   }
   throw Error('演示版式不支持');
 }
 
 // The v1 graph stays available for old snapshots and their quality reruns.
-export function deckCompositionV2(layout,plan,seconds,{presenterSide,animation,theme}={}){
+export function deckCompositionV2(layout,plan,seconds,{presenterSide,animation,theme,nativeAspect}={}){
   const start='fps=24,setsar=1,setpts=PTS-STARTPTS';
   const fit=(w,h,color='0x141a20',x='(ow-iw)/2')=>`${start},scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${w}:${h}:${x}:(oh-ih)/2:color=${color},setsar=1`;
   const crop=p=>`crop=${p.width}:${p.height}:${p.x}:${p.y}`;
@@ -123,10 +128,10 @@ export function deckCompositionV2(layout,plan,seconds,{presenterSide,animation,t
     const {presenter:p,slide:s}=plan;
     const paper='0x'+theme.colors[0].slice(1);
     return `[0:v]${fit(s.w,s.h,paper)},pad=1280:720:${s.x}:${s.y}:color=${paper}[deck];`+
-      `[1:v]${start},scale=${p.w}:${p.h}:flags=lanczos,setsar=1[person];`+
+      `[1:v]${start},${nativeAspect==='16:9'?crop(nativeWindow(nativeAspect))+',':''}scale=${p.w}:${p.h}:flags=lanczos,setsar=1[person];`+
       `[deck][person]overlay=${p.x}:${p.y}:shortest=1[composed]`;
   }
-  if(layout==='board'||layout==='split')return deckComposition(layout,undefined,undefined,presenterSide);
+  if(layout==='board'||layout==='split')return deckComposition(layout,undefined,undefined,presenterSide,nativeAspect);
   if(layout==='stack'){
     const {width,page,person,captionTop,out}=plan;
     return `[0:v]${fit(width,page,'white')}[deck];[1:v]${start},${crop(plan.crop)},scale=${width}:${person}:flags=lanczos,setsar=1[person];`+

@@ -1,6 +1,7 @@
 // Review the selected recipe using the same sizing and gesture builders as
 // production. Never treat an audition, an estimate or an old job as approval.
 import {PROFILE,previewVideoPrompt} from './profile.mjs';
+import {nativeVideoSize} from './dist/output-options.js';
 import {sizeFor} from './render.mjs';
 import {aspectLabel} from './agent-aspect.mjs';
 import {PRESENTER_GESTURES} from './prompt-language.mjs';
@@ -57,7 +58,8 @@ export function productionSummary(plan,lang,{rows,indices}={}){
         label:approved?tr('已采用','Approved'):tr('尚未采用','Not approved')}};
   });
   return {source:rows?'preflight':'draft',output:{width,height,aspect,label:aspectLabel(aspect,lang),fps:PROFILE.fps,
-      ...(format==='wide'?{wideCropTop:plan.wideCropTop??null,
+      ...(plan.nativeAspect?{nativeAspect:plan.nativeAspect,raster:nativeVideoSize(plan.nativeAspect),framing:tr('按定妆画幅满幅生成','Generated at the approved aspect')}:
+        format==='wide'?{wideCropTop:plan.wideCropTop??null,
         framing:plan.wideCropTop==null?tr('保留全高，侧边柔化延展','Full height with softened sides'):tr('满幅裁切','Full-bleed crop')}:{})},
     portrait:{asset:plan.anchor||null,approved:Boolean(plan.anchor&&plan.anchorApproved),method,
       label:sourceNames[method][zh?0:1],stage:plan.stage,backdropId:plan.backdropId},

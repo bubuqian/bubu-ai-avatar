@@ -73,6 +73,7 @@ export function canReusePortable(draft,clip){
     !hasApprovedAudio(s)||s.avatar||s.videoSource==='reuse'||s.voicePending)return false;
   if(s.captionTrack?.audio===s.audio&&(!Number.isFinite(clip.seconds)||s.captionTrack.durationMs>Math.round(clip.seconds*1000)))return false;
   for(const k of ['mode','stage','anchor','motionRef','tailAnchor'])if(!equal(basis[k],draft[k]))return false;
+  if((basis.nativeAspect??'4:3')!==(draft.nativeAspect??'4:3'))return false;
   for(const k of ['text','audio','avatar','language','motion','directionMode','actionPlan','performancePlan','videoSource']){
     if(!equal(basis.scene[k],s[k]))return false;
   }

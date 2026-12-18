@@ -13,6 +13,7 @@ from PIL import Image, ImageOps
 
 
 SIZE = (1536, 1152)
+PLATE_SIZES = {"4:3": SIZE, "16:9": (1536, 864), "9:16": (864, 1536)}
 MATTE_SIZE = 2048
 STAGES = {"green": (6, 191, 8), "plain": (235, 234, 230)}
 SHOT = {"half": .82, "wide": .60, "medium": .70, "close": .84}
@@ -106,7 +107,10 @@ def comfy_matte(rgb, comfy, weights, device):
 
 
 def compose(foreground, background, stage, shot, position, desk=None, rig=None, qc_python=None, delivery=None):
-    w, h = SIZE
+    aspect = (delivery or {}).get("aspect", "4:3")
+    if not isinstance(aspect, str) or aspect not in PLATE_SIZES:
+        raise ValueError("不支持的定妆照比例 / Unsupported portrait aspect ratio")
+    canvas = w, h = PLATE_SIZES[aspect]
     alpha = foreground.getchannel("A")
     box = alpha.point(lambda x: 255 if x >= 128 else 0).getbbox()
     if not box:
@@ -124,13 +128,22 @@ def compose(foreground, background, stage, shot, position, desk=None, rig=None, 
         min(extent[2], r + guard), min(extent[3], b + guard),
     )
     fg = foreground.crop(crop)
+    # Fit the empty scene once, before sizing the subject or adding props.
+    # Reuse the exact crop when transforming masks in the desk renderer.
+    view = None
+    if background:
+        from desk_foreground import fit_scene
+        scene = load_rgba(background)
+        if not desk and not (delivery and shot == "half"):
+            scene = scene.convert("RGB")
+        base, view = fit_scene(scene, canvas, desk or (delivery or {}).get("backdropId"))
+    else:
+        base = Image.new("RGBA", canvas, STAGES[stage] + (255,))
     if desk or (delivery and shot == "half"):
         from desk_foreground import composite
-        base = (ImageOps.fit(load_rgba(background), SIZE, method=Image.Resampling.LANCZOS)
-                if background else Image.new("RGBA", SIZE, STAGES[stage] + (255,)))
         bounds = (l-crop[0], t-crop[1], r-crop[0], b-crop[1])
         return composite(base, fg, bounds, desk, rig, shot, POSITION[position], foreground, crop[:2],
-                         qc_python, delivery, bool(background))
+                         qc_python, delivery, bool(background), view)
     zoom = delivery["zoom"] / 100 if delivery else 1
     scale = min(1., SHOT[shot] * h / bh * zoom, (w - 32) / fg.width, (h - 24) / fg.height)
     size = (max(1, round(fg.width * scale)), max(1, round(fg.height * scale)))
@@ -141,10 +154,8 @@ def compose(foreground, background, stage, shot, position, desk=None, rig=None, 
     y = max(16, h - fg.height - (0 if crop[3] >= foreground.height - 3 else round(.04 * h)))
     if background:
         from portrait_edges import blend
-        base = ImageOps.fit(load_rgba(background).convert("RGB"), SIZE, method=Image.Resampling.LANCZOS).convert("RGBA")
         base = blend(base, fg, (x, y), source=foreground, origin=crop[:2], extent=extent)
     else:
-        base = Image.new("RGBA", SIZE, STAGES[stage] + (255,))
         base.alpha_composite(fg, (x, y))
     return base.convert("RGB"), {
         "edgeBlend": "natural-v1" if background else "off",
@@ -203,7 +214,7 @@ def main():
         **stats, "maskMethod": method, "maskDevice": device,
         "maskSize": MATTE_SIZE if device else None, "maskSeconds": round(mask_seconds, 3),
         "seconds": round(time.perf_counter() - start, 3),
-        "width": SIZE[0], "height": SIZE[1],
+        "width": result.width, "height": result.height,
     }), flush=True)
 
 

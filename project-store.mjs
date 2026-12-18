@@ -15,6 +15,7 @@ export function assertPresentationMode(record,requested){
   if(locked&&Object.hasOwn(PRESENTATION_MODES,locked)&&requested!==locked)
     throw Object.assign(new ProjectError('制作模式已锁定。要换模式，请新建演示项目。',409),{uiId:'deck.modeLocked'});
 }
+import {projectFrameTarget} from './dist/output-options.js';
 export function editorDraft(input,type,profile){
   if(!input||typeof input!=='object'||input.profile!==profile||!Array.isArray(input.scenes)||!input.scenes.length||input.scenes.length>30||
     input.scenes.some(s=>!s||typeof s!=='object'||Array.isArray(s))||!['talk','lecture'].includes(input.mode))throw new ProjectError('项目版本或片段结构不兼容');
@@ -210,6 +211,11 @@ export async function openProjectStore(dir,profile){
       // Never orphan manual checkpoints by changing their owner's type.
       if((await history.run(id,{action:'list',rev})).total||busy())conflict();
       const next=editorDraft(draft,type,profile);
+      if(job.framing?.aspect&&(
+        (source.portraitIntent?.type&&source.portraitIntent.type!==type)||
+        job.framing.target!==projectFrameTarget(next)||
+        job.framing.aspect!==(next.nativeAspect??'4:3')))
+        throw new ProjectError('制作类型或镜位已变化，请先重新确认定妆。 / Project or camera changed; reframe and review the portrait.',409);
       for(const key of ['photo','anchorFraming','anchorMethod','draftStage','backgroundMode','backdropId','backgroundUpload'])
         if(source[key]!==undefined)next[key]=source[key];
       delete next.agentPortraitDraft;

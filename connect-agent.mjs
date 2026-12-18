@@ -42,7 +42,7 @@ export function firstVideo(language='zh'){
 export function showFirstVideo(language,log=console.log){
   const t=copy(language),{manual,materials,prompt}=firstVideo(language);
   log(manual);
-  log(t('已接入助手？在新对话中说：“','Using a connected agent? In a new chat, say: “')+prompt+'”');
+  log(t('已接入助手？在当前对话中说：“','Using a connected agent? In this chat, say: “')+prompt+'”');
   log(materials);
 }
 function launchInfo(dir){

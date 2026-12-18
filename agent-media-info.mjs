@@ -3,6 +3,7 @@ import {execFile} from 'node:child_process';
 import {readFile,lstat,realpath} from 'node:fs/promises';
 import {extname,basename} from 'node:path';
 import {promisify} from 'node:util';
+import {anchorAspect} from './dist/output-options.js';
 import {ANCHOR_RULES} from './profile.mjs';
 import {localMediaPath} from './agent-client.mjs';
 
@@ -66,7 +67,8 @@ export async function mediaInfo({file,consent},lang='en'){
   if(kind==='image'){
     const short=Math.min(v.width,v.height);
     return {...result,photoSizeOK:short>=ANCHOR_RULES.sourceMin,
-      anchorSizeOK:short>=ANCHOR_RULES.approvedMin&&Math.abs(v.width/v.height-4/3)<=ANCHOR_RULES.aspectTolerance};
+      anchorSizeOK:short>=ANCHOR_RULES.approvedMin&&Boolean(anchorAspect(v.width,v.height)),
+      ...(anchorAspect(v.width,v.height)&&anchorAspect(v.width,v.height)!=='4:3'?{nativeAspect:anchorAspect(v.width,v.height)}:{})};
   }
   const audioSeconds=kind==='video'&&a?(pos(a.duration)??await measureAudio(file,a.sample_rate)):duration(a,data.format);
   if(kind==='video'){

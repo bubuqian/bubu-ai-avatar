@@ -10,6 +10,29 @@ import {normalizePlan,videoPrompt,VIDEO_PROMPT,PROFILE} from './profile.mjs';
 import {PRESENTATION_MODES} from './dist/presentation-options.js';
 import {validate} from './agent-contract.mjs';
 import {openProjectStore} from './project-store.mjs';
+import {portraitDraft,intendedPortrait} from './agent-scene.mjs';
+
+test('Native portraits pin the intended delivery before the first media import',async()=>{
+  const ctx={lang:'en',portraitFraming:()=>1,nativePortrait:()=>1,asset:async()=>anchor};
+  for(const [type,mode,orientation,target,aspect] of [
+    ['explainer',undefined,'16:9','lecture','16:9'],['manuscript',undefined,'16:9','wide','16:9'],
+    ['manuscript',undefined,'9:16','portrait','9:16'],['free','talk','4:3','native','4:3'],
+    ['presentation','vertical','9:16','stack','4:3'],['presentation','slides','16:9','pip','4:3'],
+    ['presentation','side-by-side','16:9','split','4:3'],['presentation','studio','16:9','lecture','16:9']
+  ]){
+    const input={type,mode,orientation,stage:'plain',photo:'photo.png',consent:true};
+    const {draft}=await portraitDraft(ctx,input);
+    assert.equal(draft.anchorFraming.target,target);
+    assert.equal(draft.anchorFraming.aspect,aspect);
+  }
+  await assert.rejects(portraitDraft(ctx,{type:'explainer',target:'wide',stage:'plain',photo:'p.png',consent:true}),/disagree/u);
+  const f=fixture(),original=f.ctx.api;
+  f.ctx.api=(r,v)=>r==='anchor/check'?{width:1536,height:864}:original(r,v);
+  await assert.rejects(pipeline('create',{...basic,orientation:'9:16'},f.ctx),/Reframe/);
+  const plan=await pipeline('create',{...basic,orientation:'16:9'},f.ctx);
+  assert.equal(plan.production.output.nativeAspect,'16:9');
+  assert.equal(f.p.draft.nativeAspect,'16:9');
+});
 
 const jobId='j-'+('e'.repeat(16)),pid='p-'+('f'.repeat(24)),voice='a-'+('5'.repeat(16))+'.wav';
 const anchor='a-'+('b'.repeat(16))+'.png',recording='a-'+('c'.repeat(16))+'.wav';
@@ -650,4 +673,13 @@ test('headless create → uploaded narration review → preflight → real graph
   assert.equal(preflight.production.output.aspect,'16:9');
   assert.equal(preflight.production.scenes[0].frames,'both');
   assert.equal(preflight.production.scenes[0].audio.measuredSeconds,3);
+});
+
+test('Standalone portrait respects explicit ratios before a project type is chosen',()=>{
+  const ctx={lang:'en'};
+  for(const [orientation,target] of [['16:9','wide'],['9:16','portrait'],['4:3','native']]){
+    assert.equal(intendedPortrait(ctx,{orientation}),target);
+  }
+  assert.throws(()=>intendedPortrait(ctx,{orientation:'16:9',target:'9:16'}));
+  assert.throws(()=>intendedPortrait(ctx,{mode:'slides'}));
 });

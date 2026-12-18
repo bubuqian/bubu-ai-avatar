@@ -9,7 +9,7 @@ import {makeExplainerUI} from './explainer-ui.js';
 import {graphicEditor,updateSceneGraphic} from './graphic-editor.js';
 import {confirmDirectorReplacement,makeDirectorPreview} from './director-ui.js';
 import {EXPLAINER_LAYOUTS,EXPLAINER_VERSION} from './explainer-options.js';
-import {NATIVE_AVATAR,PORTRAIT_ALIGN,PORTRAIT_FRAMING,portraitAlignFor,portraitFramingFor,portraitCrop,talkFormat,validWideTop,WIDE_CROP_HEIGHT,WIDE_MAX_TOP} from './output-options.js';
+import {nativePhotoSize,frameAspect,NATIVE_AVATAR,PORTRAIT_ALIGN,PORTRAIT_FRAMING,portraitAlignFor,portraitFramingFor,portraitCrop,talkFormat,validWideTop,WIDE_CROP_HEIGHT,WIDE_MAX_TOP} from './output-options.js';
 import {PRESENTATION_LAYOUTS,verticalPresentationSelected,offCenterAnchor,verticalAnchorIssue,studioAnimationRole} from './presentation-options.js';
 import {installUiLanguage,useSetupUiLanguage,t,setText,bindAttr,uiCopy,uiOption,jobStep,apiError} from './ui-language.js';
 import {makeSceneTimeline} from './scene-timeline.js';
@@ -51,7 +51,7 @@ const hydrate=draft=>restoreAudioApprovals({...defaults(),...portraitTalkDefault
   scenes:(draft?.scenes||[blank()]).map(s=>({...blank(),...s,visual:{...blank().visual,...s.visual}}))});
 // New projects can use the scene library. Keep hydrate() and legacy migration
 // on their original defaults so a saved solid or green backdrop never changes.
-let library=null,deskRigReady=false,talkFormats=false,portraitReady=false;
+let library=null,deskRigReady=false,talkFormats=false,portraitReady=false,nativeReady=false;
 const newDefaults=()=>library?{...defaults(),backgroundMode:'library',backdropId:library.BACKDROPS[0].id}:defaults();
 let data=hydrate(),assetOps=0;
 let current=0,working=false,lastJobs='',lastRunning=false,directorConfig=null,aiSettings=null,sharedQueue='unknown';
@@ -128,13 +128,14 @@ const projectsUI=projectLibrary({request:req,upload,defaults,newDefaults,hydrate
   canLeave:()=>!sceneEditorLocked()&&!presentationUI.busy&&!explainerUI.busy,onHistoryChange:()=>{if(receipt)say('');jobOffset=0;lastJobs='';projectsUI.showShell();void refresh();},download:exportProject});
 const presentationUI=makePresentationUI({request:req,getProject:()=>projectsUI.record,getData:()=>data,save,
   rehearsalBusy:()=>directing,
-  provider:aiConfiguration,onBusy:()=>{busy(working);},onModeChange:()=>showAnchor(),exportDraft:()=>exportProject(JSON.stringify({...data,projectType:'presentation',sourceProjectId:projectsUI.record.id},null,2),'avatar-presentation.json'),
+  provider:aiConfiguration,onBusy:()=>{busy(working);},onModeChange:()=>{if(invalidateMismatchedPortrait())save();showAnchor();},exportDraft:()=>exportProject(JSON.stringify({...data,projectType:'presentation',sourceProjectId:projectsUI.record.id},null,2),'avatar-presentation.json'),
   onSideChange:()=>{showScenes();showAnchorFraming();},onPlanningChange:toggleProjectPlanning,
   onApply:(p,index)=>{
     if(sceneEditorLocked()||lastRunning)throw Error(t('project.busy'));
     const backup=structuredClone(data),stamp=crypto.randomUUID();
     if(data.presentation&&p.mode!==data.presentation.mode)throw apiError({errorId:'deck.modeLocked'});
     data.mode='lecture';data.presentation={version:p.version,mode:p.mode,deckId:p.deckId,...(p.presenterSide?{presenterSide:p.presenterSide}:{}),...(p.design?{design:p.design}:{})};delete data.voiceBatch;
+    invalidateMismatchedPortrait();
     if(p.mode==='studio'&&p.directorStyle)data.presentation.directorStyle=p.directorStyle;
     data.scenes=p.scenes.map((s,i)=>({...blank(),...s,...keptNarration(s,backup.scenes[i]),directionMode:'manual',manuscriptKey:stamp+':'+i}));
     resetSceneSelection(index);presentationUI.finishPlanning();projectsUI.setPlanning(false);save(backup);showTop();showScenes();
@@ -288,7 +289,10 @@ function showBodyChoice(tab){
   $('body-upgrade').hidden=bodyReady;
   $('body-enable').hidden=!bodyReady;
 }
-setText($('body-prompt'),()=>t('body.prompt'));
+function syncBodyPrompt(){
+  const aspect=workingAnchorFraming().aspect??'4:3',size=nativePhotoSize(aspect);
+  setText($('body-prompt'),()=>t('body.prompt',{aspect,size:size.width+'×'+size.height}));
+}
 $('body-copy').onclick=async()=>{
   const prompt=$('body-prompt');
   try{
@@ -357,12 +361,18 @@ function workingAnchorFraming(settings){
     isExplainer()||data.mode==='lecture'?'lecture':format==='landscape'?'native':format;
   return normalizeAnchorFraming({shot,position,target,zoom:makerMethod()==='cutout'?zoom:100,
     right:presentation?.presenterSide==='right',align:data.portraitAlign,portraitSize:data.portraitFraming,
-    ...(target==='wide'&&validWideTop(data.wideCropTop)?{wideCropTop:data.wideCropTop}:{})});
+    ...(nativeReady?{aspect:frameAspect(target)}:target==='wide'&&validWideTop(data.wideCropTop)?{wideCropTop:data.wideCropTop}:{})});
 }
 let previewKey='',previewTimer,previewBlob;
 function clearDeliveryImage(img){
   img.onload=img.onerror=null;img.hidden=true;img.removeAttribute('src');
   if(previewBlob){URL.revokeObjectURL(previewBlob);previewBlob=null;}
+}
+function invalidateMismatchedPortrait(){
+  if(!data.nativeAspect||data.nativeAspect===frameAspect(workingAnchorFraming().target))return false;
+  data.anchorApproved=false;delete data.nativeAspect;delete data.wideCropTop;
+  say(()=>t('frame.mismatch'),true);
+  return true;
 }
 function showDeliveryPreview(){
   const asset=data.anchorCandidate;
@@ -373,7 +383,8 @@ function showDeliveryPreview(){
   const framing=workingAnchorFraming(data.anchorCandidateFraming??{shot:'half'});
   const job=stillStates.get(data.anchorCandidateJob);
   const reused=job?.framingPreview&&job.asset===asset&&JSON.stringify(job.framing)===JSON.stringify(framing);
-  const key=JSON.stringify([asset,framing,reused]);
+  const legacyCrop=framing.target==='wide'&&validWideTop(data.wideCropTop)?data.wideCropTop:undefined;
+  const key=JSON.stringify([asset,framing,reused,legacyCrop]);
   if(previewKey===key)return;
   clearTimeout(previewTimer);previewKey=key;
   setText($('anchor-delivery-title'),()=>t('frame.preview',{target:t('frame.target.'+framing.target)}));
@@ -403,12 +414,13 @@ function showDeliveryPreview(){
   // Uploaded, historical, or different output crop. Debounce the 16:9 crop slider.
   previewTimer=setTimeout(async()=>{
     try{
-      const {preview}=await req('/api/anchor/check',{asset,preview:framing});
+      const {preview}=await req('/api/anchor/check',{asset,preview:framing,legacyCrop});
       present(preview,preview?.image);
     }catch{present(null,null);}
   },240);
 }
 function showAnchorFraming(){
+  syncBodyPrompt();
   const {shot,position,target,zoom}=workingAnchorFraming();
   $('anchorShot').value=shot;$('anchorPosition').value=position;
   $('anchorPosition').disabled=wantsCenteredAnchor();
@@ -574,9 +586,12 @@ function syncTalkOutput(){
   $('talk-output-panel').hidden=data.mode!=='talk'||!manuscript&&projectsUI.record?.type!=='free';
   $('talk-format').querySelector('[value="wide"]').disabled=!talkFormats;
   $('talk-format').querySelector('[value="portrait"]').disabled=!manuscript&&!talkFormats;
-  $('talk-portrait-settings').hidden=!portrait;
+  const direct=nativeReady&&(!data.anchorApproved||!data.anchor||Boolean(data.nativeAspect));
+  $('talk-portrait-settings').hidden=!portrait||direct;
+  $('native-frame-hint').hidden=!direct||(!portrait&&!wide);
+  if(direct)setText($('native-frame-hint'),()=>t('frame.direct',{aspect:wide?'16:9':'9:16'}));
   $('talk-format').value=format;
-  $('talk-wide-settings').hidden=!wide;
+  $('talk-wide-settings').hidden=!wide||direct;
   const align=portraitAlignFor(data),framing=portraitFramingFor(data),img=$('talk-portrait-image'),asset=data.anchorApproved&&data.anchor?data.anchor:'';
   if(wide){
     const crop=validWideTop(data.wideCropTop),front=$('talk-wide-image'),room=$('talk-wide-room');
@@ -605,6 +620,9 @@ $('talk-format').onchange=()=>{
   const choice=$('talk-format').value;
   delete data.agentPortraitDraft;
   if(choice==='landscape')delete data.outputFormat;else data.outputFormat=choice;
+  if(invalidateMismatchedPortrait()){
+    showAnchor();syncManuscript();
+  }
   save();syncTalkOutput();syncTimeline();
 };
 function updateWide(){
@@ -1093,7 +1111,11 @@ for(const k of ['title','mode'])$(k).oninput=()=>{
   if(k==='mode'&&sceneEditorLocked()){$(k).value=data[k];return say(()=>t('project.busy'));}
   if(k==='mode'&&bodyChoice){resetBodyChoice();showAnchor();}
   if(k==='mode')delete data.agentPortraitDraft;
-  data[k]=$(k).value;save();if(k==='mode'){syncTalkOutput();showScenes();syncTailOption();}
+  data[k]=$(k).value;
+  if(k==='mode'&&invalidateMismatchedPortrait()){
+    showAnchor();
+  }
+  save();if(k==='mode'){syncTalkOutput();showScenes();syncTailOption();}
 };
 $('tailAnchor').onchange=()=>{data.tailAnchor=$('tailAnchor').checked;data.tailAnchorUserChoice=true;save();syncTailOption();};
 for(const k of ['consent','captions','aiLabel'])$(k).onchange=()=>{data[k]=$(k).checked;save();syncVoiceRows();syncManuscript();};
@@ -1221,7 +1243,7 @@ $('manuscript-apply').onclick=()=>{
   if(!pending||pending.owner!==data||pending.input!==JSON.stringify(manuscriptSource())||$('manuscript-apply').disabled)return;
   const stamp=crypto.randomUUID();
   const next={...data,mode:'talk',voiceBatch:null,scenes:pending.result.scenes.map((scene,i)=>({...blank(),...scene,...keptNarration(scene,data.scenes[i]),manuscriptKey:`${stamp}:${i}`}))};
-  const backup=data;data=next;resetSceneSelection(manuscriptSelected);manuscriptEditing=false;save(backup);manuscriptPreview=null;drawManuscriptPreview();
+  const backup=data;data=next;delete data.agentPortraitDraft;invalidateMismatchedPortrait();resetSceneSelection(manuscriptSelected);manuscriptEditing=false;save(backup);manuscriptPreview=null;drawManuscriptPreview();
   const applied=data.scenes.length;manuscriptMessage=()=>t('script.applied',{p0:applied});
   showTop();showScenes();
 };
@@ -1529,6 +1551,15 @@ $('use-anchor').onclick=async()=>{
     const shape=await req('/api/anchor/check',{asset:candidate});
     if(data.anchorCandidate!==candidate||selectedCandidateStage()!==stage||wantsCenteredAnchor()!==centered)return;
     resetBodyChoice();
+    const expected=workingAnchorFraming();
+    if(shape.nativeAspect&&shape.nativeAspect!==frameAspect(expected.target)||
+      data.anchorCandidateFraming?.aspect&&data.anchorCandidateFraming.target!==expected.target)return say(()=>t('frame.mismatch'),true);
+    if(shape.nativeAspect){data.nativeAspect=shape.nativeAspect;delete data.wideCropTop;}
+    else delete data.nativeAspect;
+    // A standalone Agent lecture draft becomes a regular talk if the
+    // editor adopts it here instead of continuing through the Agent.
+    if(data.agentPortraitDraft&&data.mode==='talk'&&!data.outputFormat&&shape.nativeAspect==='16:9')
+      data.outputFormat='wide';
     data.anchor=candidate;data.anchorSize=`${shape.width}×${shape.height}`;data.anchorApproved=true;
     delete data.agentPortraitDraft;
     data.anchorApprovedMethod=data.anchorCandidateMethod||stillStates.get(data.anchorCandidateJob)?.anchorMethod||(data.anchorCandidateJob?'h3':'import');
@@ -1718,6 +1749,7 @@ async function start(kind,{selection=null,confirmed=false}={}){
     if(!still){const missing=scenes.find(s=>!hasApprovedAudio(s));if(missing)throw apiError({errorId:'jobs.agreeAudio',errorArgs:{p0:data.scenes.indexOf(missing)+1}});}
     if(kind==='full'&&!confirmed&&!selection&&!confirmFilm()){say('');return;}
     const plan=still?{...data,mode:'talk',stage:kind==='anchor'?makerStage():'studio',scenes:[{...blank(),text:'定妆素材准备。'}]}:{...data,scenes:scenes.map(sceneWithoutVoiceReview),voiceApproved:true};
+    if(still)delete plan.nativeAspect;
     const inputs=still?[]:scenes.map(s=>({inputs:takeInputs(s),picture:presenterInputs(s),hadResult:segmentHasOutput(s)}));
     const extendBody=kind==='anchor'&&extendingBody();
     if(extendBody)Object.assign(plan,{anchorMethod:'h3',anchorFraming:workingAnchorFraming()});
@@ -1727,6 +1759,7 @@ async function start(kind,{selection=null,confirmed=false}={}){
       framing:kind==='anchor'?workingAnchorFraming():undefined,
       photoStyle:still?workingPhotoStyle():undefined,
       backgroundBrief:kind==='background'?data.backgroundBrief:undefined,
+      backgroundAspect:kind==='background'?workingAnchorFraming().aspect:undefined,
       backgroundVariation:kind==='background'&&Boolean(data.backgroundCandidate||data.generatedBackground)});
     if(extendBody&&owner===data){resetBodyChoice();showAnchor();}
     if(still&&owner===data){trackStillTask(data,j);save();stillStates.set(j.id,j);delete stillSubmit[kind];showStillProgress();scheduleRefresh();}
@@ -2088,6 +2121,7 @@ try{const settings=await req('/api/config');useSetupUiLanguage(settings.uiLangua
   serviceInstance=settings.serviceInstance;
   deskRigReady=settings.deskRig===1;
   portraitReady=settings.portraitFraming===1;
+  nativeReady=settings.nativePortrait===1;
   bodyReady=portraitReady&&settings.bodyExtension===1;
   $('anchorShot').querySelector('[value="half"]').disabled=!portraitReady;
   talkFormats=settings.talkFormats===1;projectsUI.setTalkFormats(talkFormats);

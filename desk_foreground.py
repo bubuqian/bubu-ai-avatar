@@ -6,9 +6,35 @@ import subprocess
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 from portrait_edges import blend
 from desk_face import detect
+
+
+# Position within the *available crop*, not a pixel translation. Keep one
+# shelf/light in phones, the newsroom header in wide shots, and the actual
+# desk surface (including its attached occluders) in either orientation.
+SCENE_FOCUS = {
+    "study":   (.15, .34),
+    "tech":    (.10, .65),
+    "news":    (.50, .00),
+    "desk":    (.26, 1.0),
+    "reading": (.84, 1.0),
+    "creator": (.75, .26),
+}
+
+
+def fit_scene(scene, size, scene_id=None):
+    w, h = size
+    if w*3 == h*4:
+        return ImageOps.fit(scene, size, method=Image.Resampling.LANCZOS).convert("RGBA"), None
+    cx, cy = SCENE_FOCUS.get(scene_id, (.5, .5))
+    # Return the camera window in original normalized plate coordinates.
+    scale = min(scene.width/w, scene.height/h)
+    dx, dy = w*scale/scene.width, h*scale/scene.height
+    left, top = (1-dx)*cx, (1-dy)*cy
+    return (ImageOps.fit(scene, size, method=Image.Resampling.LANCZOS, centering=(cx, cy)).convert("RGBA"),
+            (left, top, dx, dy))
 
 
 def _detector(gray, qc_python):
@@ -105,7 +131,7 @@ def _source_framing(bounds, mouth_y, span, method):
     return "unknown"
 
 
-def _desk_mask(size, desk, rear):
+def _desk_mask(size, desk, rear, view=None):
     # The rising rear edge and books are separate from the user's shoulder.
     # Plate coordinates are normalized; antialias at twice target resolution.
     w, h = size
@@ -116,8 +142,13 @@ def _desk_mask(size, desk, rear):
     else:
         edge = [(0,rear+.111),(.73,rear-.05),(.8025,.82),
                 (.81,.817),(.8947,.775),(1,.791)]
-    ImageDraw.Draw(mask).polygon([(round(2*w*x),round(2*h*y))
-                                  for x,y in edge+[(1,1),(0,1)]], fill=255)
+    # The polygons are traced on the original 4:3 plates. Moving the
+    # camera must move the table, laptop and books by exactly the same amount.
+    left, top, dx, dy = view or (0, 0, 1, 1)
+    ImageDraw.Draw(mask).polygon([
+        (round(2*w*(x-left)/dx), round(2*h*(y-top)/dy))
+        for x,y in edge+[(1,1),(0,1)]
+    ], fill=255)
     return mask.resize(size, Image.Resampling.LANCZOS)
 
 
@@ -140,7 +171,7 @@ def _microphone(base, mouth, span, rig):
 
 
 def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(0, 0), qc_python=None,
-              delivery=None, blend_edges=True):
+              delivery=None, blend_edges=True, view=None):
     w, h = base.size
     l, t, r, b = bounds
     alpha = fg.getchannel("A")
@@ -151,9 +182,16 @@ def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(
     framing = _source_framing(bounds, cy, span, method)
     zoom = delivery["zoom"] / 100 if delivery else 1.
     half = shot == "half" and delivery
+    aspect = (delivery or {}).get("aspect")
+    native = aspect in ("16:9", "9:16")
     # Never enlarge low-resolution faces. Fill to the bottom edge when
     # possible, even if the supplied portrait is cut short at the waist.
-    if half:
+    if half and native:
+        # These plates already have the intended framing. In particular,
+        # don't add extra headroom to anticipate a second 4:3 -> 16:9 crop.
+        room, max_room = delivery["headroom"], delivery["maxHeadroom"]
+        desired = delivery["nativeHeadWidth"][aspect] * w * zoom / max(1, span)
+    elif half:
         # A wide lecture crops the 4:3 image vertically. Reserve background
         # above the hair so this removes less of the speaker's torso.
         target, top = delivery["target"], delivery.get("wideCropTop")
@@ -168,8 +206,13 @@ def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(
         zoom *= rig["zoom"][shot]
         room = max(rig["minHeadroom"], rig["headroom"] + (1 - zoom) * .36)
         max_room = rig["maxHeadroom"]
-        desired = rig["headWidth"] * w * zoom / max(1,span)
-    floor = h * (rig["edge"] if desk == "desk" else 1)
+        # Rig presets describe face width on the legacy 4:3 sensor.
+        ref_width = h * 4/3 if native else w
+        desired = rig["headWidth"] * ref_width * zoom / max(1,span)
+    floor = h
+    if desk == "desk":
+        _, top, _, dy = view or (0, 0, 1, 1)
+        floor = h * min(1, max(0, (rig["edge"]-top)/dy))
     cover = (floor - h * max_room + 2) / (b - t)
     scale = min(1., max(cover, desired))
     if method == "bounds":
@@ -178,12 +221,19 @@ def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(
     # bottom edge, not a guessed waistline, remains the attachment point.
     uncertain_close = method == "bounds" and ((b-t) < .35*h or .58 <= (r-l)/(b-t) <= 1.28)
     close = framing == "head" or uncertain_close
-    if half and close:
+    if (half or native) and close:
         scale = min(scale, (floor - room*h + 2)/(b-t))
-    fit_width = not desk or (half and close)
+    fit_width = (not desk and aspect != "9:16") or ((half or native) and close)
     if fit_width:
         scale = min(scale, (w - 32) / fg.width)
-    x = round(position * w - cx * scale)
+    center = position * w
+    if native and not fit_width:
+        # Cropping the outer shoulders can be necessary on a phone. Keep
+        # the face and its hairline inside the frame for off-center shots.
+        scale = min(scale, (w-32)/(1.44*span))
+        margin = .72*span*scale
+        center = min(w-margin, max(margin, center))
+    x = round(center - cx * scale)
     if fit_width:
         x = max(16, min(w - 16 - round(fg.width * scale), x))
     # Tiny sources must not be pushed below the canvas by the normal overlap.
@@ -191,7 +241,7 @@ def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(
     y = round(max(room*h - t*scale, floor - b*scale + overlap))
     omit = None
     if desk in ("desk", "reading"):
-        mask = _desk_mask(base.size, desk, rig["edge"])
+        mask = _desk_mask(base.size, desk, rig["edge"], view)
         # Test the actual desk/books/laptop silhouette against an expanded
         # face region. If unsafe, put the portrait in front of the entire desk.
         mx, my = x + cx*scale, y + cy*scale
@@ -234,6 +284,12 @@ def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(
         stats.update(_microphone(base, mouth, span*scale, rig))
     elif desk:
         line = round(h*rig["edge"])
+        if view:
+            # For an angled table the actual contact point depends on both
+            # the camera window and the presenter's final horizontal position.
+            col = max(0, min(w-1, mouth[0]))
+            edge = mask.crop((col, 0, col+1, h)).point(lambda v: 255 if v >= 128 else 0).getbbox()
+            line = edge[1] if edge else h
         stats["deskLine"] = line
         # Soft contact shade on the desk only; source skin and clothing stay untouched.
         yy, xx = np.ogrid[:h, :w]
@@ -243,6 +299,6 @@ def composite(base, fg, bounds, desk, rig, shot, position, source=None, origin=(
         base.paste(original, mask=mask)
     end = min(floor, y + b*scale)
     if desk == "reading" and not omit:
-        end = min(end, line + (.5-position)*.22*h)
+        end = min(end, line if view else line + (.5-position)*.22*h)
     stats["personHeightPct"] = round(100*(end-y-t*scale)/h,1)
     return base.convert("RGB"), stats

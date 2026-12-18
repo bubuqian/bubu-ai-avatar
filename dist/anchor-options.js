@@ -1,3 +1,4 @@
+import {frameAspect} from './output-options.js';
 export const ANCHOR_FRAMING=Object.freeze({
   // Legacy jobs without framing must keep their original H3 prompt.
   defaultShot:'medium',defaultPosition:'center',
@@ -37,21 +38,24 @@ export function normalizeAnchorFraming(raw={}){
   const {shot=ANCHOR_FRAMING.defaultShot,position=ANCHOR_FRAMING.defaultPosition}=raw;
   if(typeof shot!=='string'||!Object.hasOwn(ANCHOR_FRAMING.shots,shot))throw Error('请选择支持的人物景别');
   if(typeof position!=='string'||!Object.hasOwn(ANCHOR_FRAMING.positions,position))throw Error('请选择支持的人物位置');
-  if(raw.target===undefined&&shot!=='half'&&raw.zoom===undefined&&raw.wideCropTop===undefined)return {shot,position};
+  if(raw.target===undefined&&shot!=='half'&&raw.zoom===undefined&&raw.wideCropTop===undefined&&raw.aspect===undefined)return {shot,position};
   const {zoom=100,wideCropTop}=raw;
   if(!framingTargets.includes(raw.target??'lecture')||!Number.isInteger(zoom)||zoom<85||zoom>115)
     throw Error('请确认成片画幅和缩放范围 / Check framing target and scale (85–115%).');
   const target=({'16:9':'lecture','4:3':'native','9:16':'portrait'})[raw.target]||raw.target||'lecture';
+  if(raw.aspect!==undefined&&(raw.aspect!==frameAspect(target)||wideCropTop!==undefined))
+    throw Error('定妆比例与镜位不一致 / Portrait and delivery framing do not match');
   if(wideCropTop!==undefined&&(target!=='wide'||!Number.isInteger(wideCropTop)||wideCropTop<0||wideCropTop>192||wideCropTop%2))
     throw Error('宽屏裁切位置无效 / Invalid widescreen crop offset');
   const crop=target==='portrait'?{
     align:Object.hasOwn(ANCHOR_FRAMING.positions,raw.align)?raw.align:position,
     portraitSize:raw.portraitSize==='compact'||(!raw.portraitSize&&shot==='wide')?'compact':'full'}:{};
-  return {shot,position:target==='stack'?'center':position,target,zoom,...crop,...(target==='split'&&raw.right===true?{right:true}:{}),...(wideCropTop!==undefined?{wideCropTop}:{})};
+  return {shot,position:target==='stack'?'center':position,target,zoom,...crop,...(raw.aspect?{aspect:raw.aspect}:{}),...(target==='split'&&raw.right===true?{right:true}:{}),...(wideCropTop!==undefined?{wideCropTop}:{})};
 }
 
 export function anchorFramingPrompt(raw){
-  const {shot,position,target,wideCropTop}=normalizeAnchorFraming(raw);
+  const {shot,position,target,wideCropTop,aspect}=normalizeAnchorFraming(raw);
+  if(aspect&&aspect!=='4:3')return `${ANCHOR_FRAMING.shots[shot].prompt} ${ANCHOR_FRAMING.positions[position].prompt} Compose one full-bleed ${aspect} photograph. Keep the entire head, shoulders and gesture space inside this frame. No borders or blurred side panels.`;
   const safe=shot!=='half'?'':target==='lecture'||wideCropTop!==undefined?' Allow the waist and head to fit inside the final horizontal 16:9 crop. Leave extra space above the hair.':
     target==='portrait'||target==='stack'?' Keep the arms close to the torso for a narrow vertical crop.':'';
   return `${ANCHOR_FRAMING.shots[shot].prompt} ${ANCHOR_FRAMING.positions[position].prompt} Keep the entire head and both shoulders visible in a landscape 4:3 photograph.${safe}`;

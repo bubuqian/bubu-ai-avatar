@@ -1,3 +1,4 @@
+import {anchorAspect,frameAspect,projectFrameTarget} from './output-options.js';
 import {uiLanguage,setText,t} from './ui-language.js';
 
 const tr=(zh,en)=>uiLanguage()==='en'?en:zh;
@@ -82,6 +83,11 @@ function openShelf({getData,apply,req,locked}){
     if(useMotion.checked&&draft.motionRef!==item.motionRef&&draft.scenes.some(s=>s.performancePlan||s.actionPlan))
       throw Error(tr('已有动作编排，请取消应用动作参考，或先在项目中调整表演。','Existing performances would conflict. Uncheck the motion option or revise the performances first.'));
     const backup=structuredClone(draft);
+    const aspect=anchorAspect(...String(item.size).split('×').map(Number));
+    if(aspect&&aspect!=='4:3'){
+      if(aspect!==frameAspect(projectFrameTarget(draft)))throw Error(t('frame.mismatch'));
+      draft.nativeAspect=aspect;delete draft.wideCropTop;
+    }else delete draft.nativeAspect;
     Object.assign(draft,{anchor:item.anchor,anchorApproved:true,anchorApprovedMethod:item.method,anchorApprovedPosition:item.position,
       anchorApprovedShot:item.shot,anchorSize:item.size,anchorTab:'existing',stage:item.stage,voiceRef:item.voiceRef,
       voiceVideo:'',voiceStart:0,consent:false});
@@ -121,7 +127,7 @@ const tips={
   recipe:['检查台词、画面或字幕设置','Review dialogue, visuals or captions'],text:['缺少台词','No script'],approve:['尚未采用音轨','Approve audio'],
   audio:['音轨不可读','Audio unreadable'],duration:['音轨不在 2–14.8 秒内','Audio must be 2–14.8 s'],
   source:['核对复用视频的分辨率、帧率或时长','Check reused clip size, FPS or length'],slide:['幻灯片与素材不匹配','Slide mismatch'],
-  visual:['缺少画面素材','Missing visual'],anchor:['需要可用且已验收的 4:3 定妆照','Approve a valid 4:3 portrait'],
+  visual:['检查画面素材与动画时长','Check visual and animation duration'],anchor:['需要已验收且符合镜位的定妆照','Approve a portrait matching the selected camera'],
   graphicRuntime:['图解需要可用的本机浏览器和动效组件，请检查环境','Check the local browser and motion runtime required for charts'],
   center:['确认竖屏人物居中','Confirm portrait framing'],motion:['动作参考缺失','Missing motion clip'],space:['建议先腾出空间','Low disk space'],
   pose:['人物区域变化较大','Large central change'],background:['背景两侧变化较大','Background change'],

@@ -8,9 +8,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
 from matte import SIZE, compose, load_rgba
-from desk_foreground import _detector, _face, _source_framing, composite
+from desk_foreground import (_desk_mask, _detector, _face, _source_framing,
+                             composite, fit_scene, SCENE_FOCUS)
 
 
 def synthetic():
@@ -35,6 +36,90 @@ def rim_portrait():
 
 
 class MatteTests(unittest.TestCase):
+    def test_native_plates_all_builtin_scenes_and_ratios(self):
+        # A consistent face box across installations, even without OpenCV.
+        person = Image.new("RGBA", (680, 1000), (12, 34, 56, 255))
+        opts = dict(zoom=100, headroom=.082, maxHeadroom=.174, scaleTolerance=1.055,
+                    headWidth={"native": .181}, nativeHeadWidth={"16:9": .145, "9:16": .38})
+        assets = Path(__file__).parent / "dist" / "backdrops"
+        self.assertEqual(set(SCENE_FOCUS), {"desk", "reading", "creator", "study", "tech", "news"})
+        for name in SCENE_FOCUS:
+            desk = name if name in ("desk", "reading", "creator") else None
+            rig = dict(edge=.948 if name == "desk" else .897, micGap=.53, micDrop=.36)
+            for aspect, size, target in [("16:9", (1536, 864), "lecture"),
+                                         ("9:16", (864, 1536), "portrait"),
+                                         ("4:3", (1536, 1152), "native")]:
+                with self.subTest(name=name, aspect=aspect), patch("desk_foreground._detector",
+                        return_value=([(215, 60, 250, 250)], "test")):
+                    img, stats = compose(person, assets / (name+".webp"), "studio", "half",
+                        "center", desk, rig, delivery=dict(opts, aspect=aspect, target=target, backdropId=name))
+                    self.assertEqual(img.size, size)
+                    self.assertEqual(stats["edgeBlend"], "natural-v1")
+                    self.assertLessEqual(stats["scale"], 1.)
+                    mx, my = stats["mouthEstimate"]
+                    self.assertEqual(mx, size[0]//2)
+                    self.assertEqual(img.getpixel((mx, my)), (12, 34, 56))
+                    self.assertNotIn("propOmitted", stats)
+                    if desk == "creator":
+                        self.assertLess(stats["micTip"][0], mx-100)
+                    if desk in ("desk", "reading"):
+                        self.assertTrue(my < stats["deskLine"] < size[1])
+                    if aspect == "16:9":
+                        # No extra 4:3 lecture crop reserve above the head.
+                        self.assertLess(stats["headTop"], .12)
+
+    def test_desk_mask_tracks_background_crop(self):
+        for name, rear in (("desk", .948), ("reading", .897)):
+            scene = Image.new("RGB", (1448, 1086))
+            original = _desk_mask(scene.size, name, rear)
+            for canvas in ((1536, 864), (864, 1536)):
+                with self.subTest(scene=name, canvas=canvas):
+                    _, view = fit_scene(scene, canvas, name)
+                    mask = _desk_mask(canvas, name, rear, view)
+                    expected = ImageOps.fit(original, canvas, centering=SCENE_FOCUS[name],
+                                            method=Image.Resampling.LANCZOS)
+                    mismatch = ImageStat.Stat(ImageChops.difference(mask, expected)).mean[0]
+                    self.assertLess(mismatch, .5)
+
+    def test_mobile_does_not_crop_head_or_paste_mic_across_a_close_face(self):
+        person = Image.new("RGBA", (1400, 1540), (43, 65, 87, 255))
+        opts = dict(zoom=115, headroom=.082, maxHeadroom=.174, scaleTolerance=1.055,
+                    nativeHeadWidth={"9:16": .38}, aspect="9:16", target="portrait")
+        rig = dict(headWidth=.241, headroom=.062, minHeadroom=.043, maxHeadroom=.18,
+                   zoom={"close":1.12}, micGap=.53, micDrop=.36)
+        for shot in ("half", "close"):
+            with self.subTest(shot=shot), patch("desk_foreground._detector",
+                    return_value=([(40, 60, 748, 748)], "test")):
+                base = Image.new("RGBA", (864, 1536))
+                img, stats = composite(base, person, (0, 0, *person.size), "creator", rig,
+                                       shot, .38, delivery=opts, blend_edges=False)
+                self.assertEqual(stats["sourceFraming"], "head")
+                self.assertEqual(stats["propOmitted"], "microphone")
+                self.assertNotIn("micTip", stats)
+                self.assertEqual(img.getpixel((0, 1500)), (0, 0, 0))
+                self.assertEqual(img.getpixel((863, 1500)), (0, 0, 0))
+                self.assertEqual(img.getpixel((432, 1535)), (43, 65, 87))
+
+    def test_full_bleed_upload_and_legacy_parity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "wide.png"
+            scene = Image.new("RGB", (1536, 864), (39, 55, 66))
+            scene.paste((220, 36, 51), (0, 0, 80, 864))
+            scene.paste((18, 57, 230), (1456, 0, 1536, 864))
+            scene.save(path)
+            fg = synthetic()
+            native, _ = compose(fg, path, "studio", "medium", "center",
+                                delivery=dict(zoom=100, aspect="16:9"))
+            for x in (0, 1535):
+                self.assertEqual(native.getpixel((x, 432)), scene.getpixel((x, 432)))
+            legacy, _ = compose(fg, path, "studio", "medium", "center")
+            explicit, _ = compose(fg, path, "studio", "medium", "center",
+                                  delivery=dict(zoom=100, aspect="4:3"))
+            self.assertEqual(legacy.size, SIZE)
+            self.assertEqual(legacy.tobytes(), explicit.tobytes())
+            with self.assertRaisesRegex(ValueError, "Unsupported portrait"):
+                compose(fg, path, "studio", "medium", "center", delivery={"aspect": "5:4"})
+
     def test_framing_is_a_hint_based_on_visible_source(self):
         bounds = (0, 0, 660, 1000)
         for method in ("face", "silhouette"):

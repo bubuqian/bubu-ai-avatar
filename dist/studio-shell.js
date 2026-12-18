@@ -118,7 +118,7 @@ export function mountStudioShell(ctx){
     if(!d.consent)return ['consent','先确认本项目的素材授权。','Confirm the rights to the project media.','前往确认','Review consent'];
     if(code==='script')return ['script','当前片段还没有台词。','This segment needs dialogue.','填写台词','Write dialogue'];
     if(code==='audio')return ['audio','为当前台词准备音轨，试听后再采用。','Prepare and review a voice track.','选择或生成音轨','Review audio'];
-    if(code==='anchor')return ['anchor','确认一个清晰的 4:3 定妆照。','Confirm an approved 4:3 portrait.','选择数字人','Select presenter'];
+    if(code==='anchor')return ['anchor','确认一张符合画幅的清晰定妆照。','Confirm a portrait matching the output frame.','选择数字人','Select presenter'];
     if(code==='missingClip')return ['clip','当前片段选择了复用视频。','This segment reuses existing footage.','选择视频','Choose clip'];
     const need=d.scenes.findIndex((x,i)=>i!==index()&&(!hasApprovedAudio(x)||(!state(x).row?.selected&&['review','error'].includes(state(x).job?.status))));
     if(need>=0)return ['jump','还有片段需要确认。','Other segments need attention.','前往第 '+(need+1)+' 段','Go to '+(need+1),need];

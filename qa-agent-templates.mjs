@@ -9,6 +9,7 @@ import {settingsFromDraft} from './dist/show-ui.js';
 import {episodeInput,showSettings} from './show-shelf.mjs';
 import {normalizePlan,PROFILE,sha} from './profile.mjs';
 import {pipeline} from './agent-pipeline.mjs';
+import {validate} from './agent-contract.mjs';
 
 const ids=VISUAL_TEMPLATES.map(t=>t.id);
 const create={title:'Demo',type:'explainer',consent:true,anchorApproved:true,language:'en',
@@ -39,6 +40,7 @@ test('CLI: offline bilingual discovery, source study and handoff to create',()=>
     }
     const graphicStyle='glass-v1',themeScope='graphics',selection=cli('guide',{ui,material:'deck',goal:'redesign',graphicStyle,themeScope});
     assert.equal(selection.createDefaults.graphicStyle,graphicStyle);
+    assert.equal(selection.styleChoice,undefined);
     assert.equal(selection.createDefaults.themeScope,themeScope);
     const guide=cli('creative_guide',{ui,type:selection.director.type,graphicStyle:selection.director.graphicStyle,themeScope:selection.director.themeScope});
     assert.equal(guide.graphicStyle,graphicStyle);
@@ -70,6 +72,7 @@ function mcp(calls,prelude){
   assert.equal(tool('templates').annotations.readOnlyHint,true);
   assert.equal(tool('templates').annotations.openWorldHint,false);
   assert.deepEqual(tool('templates').inputSchema.properties.id.enum,ids);
+  assert.equal(tool('templates').inputSchema.properties.gallery.type,'boolean');
   assert.equal(tool('backdrops').annotations.readOnlyHint,true);
   assert.equal(tool('backdrops').annotations.openWorldHint,false);
   assert.deepEqual(tool('portrait').inputSchema.properties.backdropId.enum,BACKDROPS.map(b=>b.id));
@@ -80,9 +83,63 @@ function mcp(calls,prelude){
   return responses.map(({id,result},i)=>{
     assert.equal(id,i+2);
     assert.equal(result.isError,calls[i][2]===true,result.content[0].text);
-    return JSON.parse(result.content[0].text);
+    const answer=JSON.parse(result.content[0].text);
+    if(calls[i][0]==='templates'&&calls[i][1].gallery===true&&!result.isError){
+      assert.equal(result.content.length,answer.gallery.length+1);
+      for(const [n,{file}] of answer.gallery.entries()){
+        const image=result.content[n+1];
+        assert.equal(image.type,'image');
+        assert.equal(image.mimeType,'image/jpeg');
+        assert.ok(Buffer.from(image.data,'base64').equals(readFileSync(file)));
+      }
+    }else assert.equal(result.content.length,1);
+    return answer;
   });
 }
+test('Offline gallery is opt-in, bilingual and complete, preserving non-contiguous printed numbers',()=>{
+  for(const ui of ['zh','en']){
+    const [choice]=mcp([['guide',{ui,material:'notes'}]]);
+    const {command,input}=choice.styleChoice.gallery;
+    assert.equal(command,'templates');
+    assert.deepEqual(input,{ui,gallery:true});
+    const [gallery]=mcp([[command,input],['templates',{...input,id:ids[0]},true],
+      ['templates',{...input,source:true},true],['templates',{...input,gallery:'true'},true]]);
+    assert.deepEqual(gallery,cli(command,input));
+    assert.deepEqual(gallery.templates,VISUAL_TEMPLATES.map(t=>({id:t.id,number:t.number,name:t[ui]})));
+    assert.deepEqual(gallery.gallery.flatMap(p=>p.numbers),VISUAL_TEMPLATES.map(t=>t.number));
+    assert.equal(gallery.gallery.length,2);
+    for(const {file,page} of gallery.gallery){
+      assert.ok(file.endsWith('gallery-'+ui+'-'+page+'.jpg'));
+      const data=readFileSync(file);
+      assert.equal(data.readUInt16BE(0),0xffd8);
+      assert.equal(data.readUInt16BE(data.length-2),0xffd9);
+      assert.ok(data.length>10000&&data.length<1024*1024);
+    }
+  }
+});
+test('Offer styles only to eligible projects and bind the portrait request to the chosen format',()=>{
+  const cases=[{material:'notes'},...['preserve','host','split','dynamic','redesign'].map(goal=>({material:'deck',goal})),
+    {material:'deck',orientation:'9:16'},{material:'script'}, {material:'script',orientation:'4:3'},
+    {material:'script',orientation:'9:16'},{material:'clips'},{material:'notes',orientation:'9:16'}];
+  const guides=mcp(cases.map(input=>['guide',input]));
+  assert.deepEqual(guides.filter(g=>g.type==='presentation').map(g=>g.mode).sort(),Object.keys(PRESENTATION_MODES).sort());
+  for(const [i,g] of guides.entries()){
+    if(g.next==='confirm-format'){
+      assert.equal(g.styleChoice,undefined);
+      assert.equal(g.portraitDefaults,undefined);
+      continue;
+    }
+    if(['presentation','explainer'].includes(g.type)){
+      assert.deepEqual(g.styleChoice.options,['auto','gallery','custom']);
+      assert.equal(g.styleChoice.default,'auto');
+    }else assert.equal(g.styleChoice,undefined);
+    const {type,mode}=g.createDefaults;
+    assert.deepEqual(g.portraitDefaults,{type,...(mode?{mode}:{}),orientation:cases[i].orientation||'16:9'});
+    const photo={...g.portraitDefaults,photo:'original.png',consent:true,backdropId:'creator'};
+    validate('portrait',photo);
+    validate('extend_portrait',{...photo,needsBody:true,editor:'local-only',redrawApproved:true});
+  }
+});
 test('CLI and MCP: discover the local cutout route and all backgrounds offline, reject mixed sources before connecting',()=>{
   const args={photo:'portrait.png',consent:true,backdropId:'study'};
   const invalid=[{...args,background:'custom.png'},{...args,stage:'green'},{...args,backdropId:'../study'},
@@ -156,7 +213,7 @@ test('MCP: negotiate templates and packaging independently before uploading any 
   const studio=fileURLToPath(new URL('.',import.meta.url));
   for(const [visualTemplates,themePackaging,deskRig] of [[undefined,undefined],[1,undefined],[1,1],[1,1,1]]){
     const identity={protocol:1,profile:PROFILE.id,instance:sha(studio+'\n'+import.meta.dirname),visualTemplates,themePackaging,
-      backdrops:themePackaging?1:undefined,deskRig};
+      backdrops:themePackaging?1:undefined,deskRig,nativePortrait:deskRig};
     const prelude='('+stub.toString()+')('+JSON.stringify(identity)+');';
     const [server,old,fresh,graphics,zh,en]=mcp([['capabilities',{}],['create',{...create,graphicStyle:'editorial-v1'}],
       ['create',{...create,graphicStyle:'neon-v1'},!visualTemplates],['create',{...create,themeScope:'graphics'}],
@@ -166,6 +223,8 @@ test('MCP: negotiate templates and packaging independently before uploading any 
     assert.equal(server.backdrops.count,BACKDROPS.length);
     assert.equal(server.backdrops.serverReady,identity.backdrops===1);
     assert.equal(server.backdrops.deskRig,deskRig??0);
+    assert.equal(server.nativePortrait,identity.nativePortrait??0);
+    assert.equal(server.templates.gallery,true);
     assert.deepEqual(server.templates.themeScopes,themePackaging?['show','graphics']:['graphics']);
     assert.equal(server.templates.count,ids.length);
     assert.equal(old.graphicStyle,'editorial-v1');

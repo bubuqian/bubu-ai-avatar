@@ -5,6 +5,7 @@ import {randomBytes} from 'node:crypto';
 import {join} from 'node:path';
 import {mkdir,readFile,readdir,rename,writeFile} from 'node:fs/promises';
 import {hasProjectType,PROJECT_TYPES} from './dist/project-types.js';
+import {anchorAspect,frameAspect,projectFrameTarget} from './dist/output-options.js';
 import {PRESENTATION_MODES,offCenterAnchor,FOLIO_STYLE,visualTemplate} from './dist/presentation-options.js';
 import {studioStyle} from './dist/studio-design.js';
 import {ProjectError} from './project-store.mjs';
@@ -106,6 +107,11 @@ function blankEpisode(show,title,look,profile){
   if(type==='presentation')draft.deckWork={mode:show.mode,language,pages:[],pageNotes:{},preview:null,
     ...(show.presenterSide?{presenterSide:show.presenterSide}:{})};
   if(type==='explainer')draft.explainerDraft={language,text:'',resources:''};
+  const ratio=anchorAspect(...String(look?.size).split('×').map(Number));
+  if(ratio&&ratio!=='4:3'){
+    if(ratio!==frameAspect(projectFrameTarget(draft)))throw Error('栏目与定妆照画幅不匹配。 / Series and portrait framing do not match.');
+    draft.nativeAspect=ratio;
+  }
   return episodeDefaults(show,draft);
 }
 export function createShowShelf({root,shelf,projects,profile}){

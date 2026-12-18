@@ -1,6 +1,6 @@
 # Bubu AI Avatar · Local AI avatar video generator
 
-[中文](README.md) · [Agent setup](INSTALL.md#english) · [Manual setup](FIRST-RUN.en.md#manual-setup) · [System requirements](SYSTEM-REQUIREMENTS.md#english) · [User guide](START.md#english) · [v1.0.0-rc.15](CHANGELOG.md)
+[中文](README.md) · [Agent setup](INSTALL.md#english) · [Manual setup](FIRST-RUN.en.md#manual-setup) · [System requirements](SYSTEM-REQUIREMENTS.md#english) · [User guide](START.md#english) · [v1.0.0-rc.16](CHANGELOG.md)
 
 Turn a script, slide deck or idea into a video with your face and voice. **Generate avatar footage on your Windows PC without paying for a cloud video API or video credits.**
 
@@ -20,13 +20,15 @@ The [Skill](skills/avatar-studio/SKILL.md) guides setup and calls the local app.
 
 ### Make your first video
 
-**With your agent.** Start a new chat in the same assistant and send just this:
+**With your agent.** Say this in the same chat:
 
 ```text
 Use Bubu AI Avatar to help me make a presenter video.
 ```
 
 Your agent will ask about your topic, duration and aspect ratio. To use your own face and voice, have a clear front-facing upper-body photo and a **4–15 second** selfie video or audio recording of just you speaking (6–10 seconds is ideal). No need to extract the audio or write a script first. Point the agent to the local files when asked.
+
+For explainers or slides, let your agent choose a look, pick a number from the gallery ([1](docs/gallery-en-1.jpg) / [2](docs/gallery-en-2.jpg)), or describe your style. Typically you review the presenter and plan together, then listen to the narration and decide whether to render.
 
 **On your own.** Double-click `Start-Bubu-AI-Avatar.bat` in the app folder, then choose **Projects → New project**. Presenter videos support **16:9 widescreen, 4:3 landscape and 9:16 portrait**. To explore first, open **Guided sample**.
 
@@ -72,7 +74,7 @@ External agents don't need Codex CLI or MCP registration. In-app AI is optional 
 
 ## First video
 
-New presenter-only projects default to **16:9 widescreen** with soft side fill. You can preview a full-bleed crop, keep the original 4:3 frame or choose phone-friendly 9:16. Existing projects keep their framing. Audition before shortening a script; the recorded length is what counts.
+New presenter-only projects default to **16:9 widescreen**. You can also choose 4:3 landscape or 9:16 portrait. Set the ratio first so the new portrait is composed for the intended frame. Existing projects keep their framing. Audition before shortening a script; the recorded length is what counts.
 
 Open the local app (default `http://127.0.0.1:8193/`) and choose **Projects → Guided sample → Create editable sample**. The first segment features a presenter, the second adds a visual and the third is a full-screen graphic. The sample includes no recordings or real identities.
 

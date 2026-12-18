@@ -16,7 +16,7 @@
 
 ### 从示例到第一条口播
 
-**口播画幅。** 新建「稿件口播」或「自由编排 → 纯口播」默认 16:9（1280×720）。在「项目与素材 → 成片方向」切换 4:3 原幅或 9:16 竖屏。宽屏默认完整保留上下构图，两侧虚化延展；若要铺满画面，选择裁切并拖动滑块，验收定妆照后检查头顶和手势空间。调整的是后期构图，原始人物素材仍为 1024×768。历史项目不自动转换。
+**口播画幅。** 新建「稿件口播」或「自由编排 → 纯口播」默认 16:9（1280×720）。也可选 4:3 横屏或 9:16 竖屏。先选比例，再按目标画幅合成定妆照，检查头顶、肩膀和手势空间。分屏或头像按人物所在区域另行取景。历史项目不自动转换。
 
 1. **选有数字人的片段。** 爆米花示例的第 1 段是人物，第 2 段有人物和图解，第 3 段是全屏图解。想检查口型就选前两段之一。想从空白开始可新建「自由编排」。
 2. **准备画面。** 直接复用已验收的定妆照，或选「从原照制作 → 保留原照，只换背景」。用坐姿半身照片试 [3 种桌前机位](SYSTEM-REQUIREMENTS.md#backdrops)。先看草稿里的肩膀、桌沿和麦克风，再决定是否采用。
@@ -85,7 +85,7 @@ These screenshots use an offline sample. Editing does not require ComfyUI and is
 
 ### Turn the sample into a real take
 
-**Presenter framing.** New scripted and free presenter-only projects default to 16:9 (1280×720). Switch to native 4:3 or vertical 9:16 under Output orientation. The widescreen default retains the entire shot with soft side fill. For full bleed, move the crop window and check headroom and gesture space on the approved portrait. Only composition changes: the source stays 1024×768. Existing projects keep their format.
+**Presenter framing.** New scripted and free presenter-only projects default to 16:9 (1280×720). You can also choose 4:3 landscape or 9:16 portrait. Select the ratio before compositing your portrait. Check headroom, shoulders and gesture space in the intended frame. Split and inset layouts frame the presenter for their own region. Existing projects keep their format.
 
 1. **Pick a presenter segment.** In the popcorn sample, segment 1 is the presenter, segment 2 adds a visual, and segment 3 is a full-screen graphic. Use 1 or 2 to check lip movement.
 2. **Choose a portrait.** Reuse an approved portrait or choose **Create from a source photo → Keep the original photo, replace the background**. Try a seated upper-body photo with the [three desk setups](SYSTEM-REQUIREMENTS.md#backdrops-en). Check the shoulders, desk edge and mic before approval.

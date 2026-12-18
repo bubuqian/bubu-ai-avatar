@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {PROFILE} from './profile.mjs';
@@ -36,6 +36,23 @@ test('preflight uses actual audio, separates explicit reuse and reports missing 
   assert.deepEqual(report.rows.map(r=>r.errors),[[],[],['visual']]);
   assert.deepEqual(report.problems,['consent']);assert.equal(report.estimate,null);
   assert.ok(report.total>12&&report.total<13);
+});
+test('HTML source range and destination timing are checked independently before generation',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'studio-animation-preflight-'));
+  const name='h-0123456789abcdef.html';
+  await mkdir(join(root,'animations'));
+  await writeFile(join(root,'animations',name),'<script type="application/json" id="avatar-animation">{"duration":12}</script>');
+  const audio='a-0000000000000001.wav',text='An example.',language='en';
+  const testClip=async animation=>{
+    const s={text,language,layout:'board',motion:'steady',animationHtml:name,animation,audio,audioApproval:{asset:audio,text,language}};
+    const plan={profile:PROFILE.id,title:'example',mode:'lecture',stage:'studio',consent:true,scenes:[s]};
+    const result=await productionReport({root,plan,owner:{type:'free'},recent:[],requireAsset:async x=>x,
+      probe:async()=>({streams:[{codec_type:'audio',duration:6.25}]})});
+    return result.rows[0];
+  };
+  assert.equal((await testClip({start:0,end:8})).visualIssue,'animation.rangeTooLong');
+  assert.equal((await testClip({start:10,end:13})).visualIssue,'animation.rangeInvalid');
+  assert.deepEqual((await testClip({start:2,end:8.2})).errors,[]);
 });
 test('no guessed estimate on cold start, no model cost for board and reuse, stable median',()=>{
   const history=[1,2,60].map(model=>({kind:'full',status:'done',stats:{videoSeconds:4,modelSeconds:model*4,compositionSeconds:1,joinSeconds:1},

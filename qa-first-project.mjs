@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import {launchManaged,closeManaged} from './browser-lifecycle.mjs';
-import {spawn} from 'node:child_process';
+import {execFileSync,spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {mkdtemp,readFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -95,6 +95,29 @@ test('first-run sample is opt-in, bilingual and opens an editable three-scene pr
       assert.equal(saved.draft.outputFormat,kind==='free'?'wide':undefined);
       if(kind==='manuscript')continue;
       await click('[data-workspace=materials]');
+      const wideAsset=await checkNativePortrait({page,click,show,root,path:'/api/projects/'+p,base});
+
+      // A 4:3 import remains usable in either delivery format; the old crop
+      // controls apply only once this legacy asset is actually adopted.
+      await page.select('#talk-format','wide');
+      await click('#anchor-tab-existing');
+      await (await page.$('#anchor')).uploadFile(join(import.meta.dirname,'dist','backdrops','study.webp'));
+      await show('#anchor-delivery-image');
+      assert.match(await page.$eval('#anchor-delivery-title',e=>e.textContent),/16:9/);
+      assert.equal(await page.$eval('#anchor-delivery-image',e=>e.naturalWidth),1280);
+      await page.select('#talk-format','portrait');
+      await page.waitForFunction(()=>document.querySelector('#anchor-delivery-image').naturalHeight===1280);
+      assert.match(await page.$eval('#anchor-delivery-title',e=>e.textContent),/9:16/);
+      assert(!(await (await fetch(base+'/api/projects/'+p)).json()).draft.anchorApproved);
+      await page.waitForFunction(async path=>!!(await (await fetch(path)).json()).draft.anchorCandidate,{},'/api/projects/'+p);
+      const {draft:{anchorCandidate}}=await (await fetch(base+'/api/projects/'+p)).json();
+      await click('#use-anchor');
+      await page.waitForFunction(async (path,asset)=>{
+        const {draft}=await (await fetch(path)).json();
+        return draft.anchorApproved&&draft.anchor===asset&&!draft.nativeAspect;
+      },{},'/api/projects/'+p,anchorCandidate);
+      await show('#talk-portrait-settings');
+      await page.select('#talk-format','wide');
       await show('#talk-wide-fit');
       await page.select('#talk-wide-fit','crop');await show('#talk-wide-top');
       await page.$eval('#talk-wide-top',e=>{e.value=80;e.dispatchEvent(new Event('input',{bubbles:true}));});
@@ -111,19 +134,8 @@ test('first-run sample is opt-in, bilingual and opens an editable three-scene pr
         const {draft}=await (await fetch(path)).json();
         return draft.outputFormat==='wide'&&!('wideCropTop' in draft);
       },{},'/api/projects/'+p);
-      await click('#anchor-tab-existing');
-      await (await page.$('#anchor')).uploadFile(join(import.meta.dirname,'dist','backdrops','study.webp'));
-      await show('#anchor-delivery-image');
-      assert.match(await page.$eval('#anchor-delivery-title',e=>e.textContent),/16:9/);
-      assert.equal(await page.$eval('#anchor-delivery-image',e=>e.naturalWidth),1280);
-      await page.select('#talk-format','portrait');
-      await page.waitForFunction(()=>document.querySelector('#anchor-delivery-image').naturalHeight===1280);
-      assert.match(await page.$eval('#anchor-delivery-title',e=>e.textContent),/9:16/);
-      assert(!(await (await fetch(base+'/api/projects/'+p)).json()).draft.anchorApproved);
-      await page.waitForFunction(async path=>!!(await (await fetch(path)).json()).draft.anchorCandidate,{},'/api/projects/'+p);
-      const {draft:{anchorCandidate}}=await (await fetch(base+'/api/projects/'+p)).json();
-      const handoff=async framing=>{
-        const draft={profile:PROFILE.id,mode:'talk',agentPortraitDraft:true,anchorCandidate,
+      const handoff=async (framing,candidate=anchorCandidate)=>{
+        const draft={profile:PROFILE.id,mode:'talk',agentPortraitDraft:true,anchorCandidate:candidate,
           anchorFraming:framing,anchorCandidateFraming:framing,anchorTab:'existing',scenes:[{text:''}]};
         const {id}=await (await fetch(base+'/api/projects',{method:'POST',body:JSON.stringify({type:'free',draft})})).json();
         await page.goto(base+'/?project='+id);
@@ -140,7 +152,9 @@ test('first-run sample is opt-in, bilingual and opens an editable three-scene pr
       await page.select('#talk-format','landscape');
       await page.waitForFunction(()=>document.querySelector('#anchor-delivery-image').naturalHeight===768);
       await page.waitForFunction(async path=>!(await (await fetch(path)).json()).draft.agentPortraitDraft,{},edited);
+      const checked=page.waitForResponse(r=>r.url().endsWith('/api/anchor/check')&&r.request().method()==='POST');
       const adopted=await handoff({target:'wide',shot:'half',wideCropTop:82});
+      assert.equal((await (await checked).json()).preview.window.y,82);
       assert.equal(await page.$eval('#talk-format',e=>e.value),'wide');
       assert.equal(await page.$eval('#talk-wide-top',e=>e.value),'82');
       await click('#use-anchor');
@@ -148,10 +162,87 @@ test('first-run sample is opt-in, bilingual and opens an editable three-scene pr
         const {draft}=await (await fetch(path)).json();
         return draft.anchorApproved&&!draft.agentPortraitDraft&&draft.outputFormat==='wide'&&draft.wideCropTop===82;
       },{},adopted);
+      assert.ok(wideAsset);
+      const native=await handoff({target:'lecture',shot:'half',aspect:'16:9'},wideAsset);
+      await click('#use-anchor');
+      await page.waitForFunction(async path=>{
+        const {draft}=await (await fetch(path)).json();
+        return draft.anchorApproved&&!draft.agentPortraitDraft&&draft.outputFormat==='wide'&&draft.nativeAspect==='16:9';
+      },{},native);
     }
     assert.deepEqual(faults,[]);
   }
 });
+
+async function checkNativePortrait({page,click,show,root,path,base}){
+  let wideAsset;
+  const draft=async()=>(await (await fetch(base+path)).json()).draft;
+  const direct=async text=>{
+    await show('#native-frame-hint');
+    assert.match(await page.$eval('#native-frame-hint',e=>e.textContent),text);
+    for(const sel of ['#talk-wide-settings','#talk-portrait-settings'])
+      assert(await page.$eval(sel,e=>e.hidden));
+  };
+  await direct(/16:9.*满幅/u);
+  await click('#anchor-tab-existing');
+  for(const [aspect,width,height] of [['16:9',1536,864],['9:16',864,1536]]){
+    const mobile=aspect==='9:16';
+    if(mobile){
+      await page.select('#talk-format','portrait');
+      await direct(/9:16.*满幅/u);
+      await page.waitForFunction(async path=>{
+        const {draft}=await (await fetch(path)).json();
+        return draft.outputFormat==='portrait'&&!draft.anchorApproved&&!draft.nativeAspect;
+      },{},path);
+      assert.doesNotMatch(await page.$eval('#anchor-current-status',e=>e.textContent),/^已验收/u);
+      // A previously approved wide image must not silently become a
+      // portrait. An explicit mismatched upload must not be adoptable either.
+      await (await page.$('#anchor')).uploadFile(join(root,'1536.png'));
+      await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('已加入待验收区'));
+      await page.waitForFunction(()=>document.querySelector('#anchor-delivery-note').classList.contains('warn'));
+      await click('#use-anchor');
+      await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('不匹配'));
+      assert(!(await draft()).anchorApproved);
+      await click('header [data-ui-language=en]');
+      await direct(/Full-frame 9:16/u);
+    }
+    // Synthetic original with bright stripes at both edges. Sampling the
+    // displayed PNG detects both cropping and blurred side fill.
+    const file=join(root,width+'.png');
+    execFileSync('ffmpeg',['-nostdin','-n','-v','error','-f','lavfi','-i',
+      'color=black:s='+width+'x'+height+',drawbox=x=0:y=0:w=36:h=ih:color=red:t=fill,drawbox=x=iw-36:y=0:w=36:h=ih:color=lime:t=fill',
+      '-frames:v','1',file],{windowsHide:true});
+    const previous=(await draft()).anchorCandidate;
+    await (await page.$('#anchor')).uploadFile(file);
+    await show('#anchor-delivery-image');
+    const preview=await page.$eval('#anchor-delivery-image',img=>{
+      const canvas=document.createElement('canvas');
+      const w=canvas.width=img.naturalWidth,h=canvas.height=img.naturalHeight;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(img,0,0);
+      return [w,h,ctx.getImageData(5,h/2,1,1).data[0],ctx.getImageData(w-5,h/2,1,1).data[1]];
+    });
+    assert.deepEqual(preview.slice(0,2),mobile?[720,1280]:[1280,720]);
+    assert(preview[2]>220&&preview[3]>220,'Both original edges must be visible');
+    await page.waitForFunction(async (path,old)=>{
+      const {draft}=await (await fetch(path)).json();
+      return draft.anchorCandidate&&draft.anchorCandidate!==old&&!draft.anchorApproved;
+    },{},path,previous);
+    const {anchorCandidate}=await draft();
+    await click('#use-anchor');
+    await page.waitForFunction(async (path,asset,aspect)=>{
+      const {draft}=await (await fetch(path)).json();
+      return draft.anchor===asset&&draft.anchorApproved&&draft.nativeAspect===aspect&&!draft.anchorCandidate;
+    },{},path,anchorCandidate,aspect);
+    const approved=await draft();
+    assert.equal(approved.anchorSize,width+'×'+height);
+    if(!mobile)wideAsset=approved.anchor;
+    assert.equal(approved.anchorApprovedMethod,'import');
+    assert(!('wideCropTop' in approved));
+    await direct(mobile?/Full-frame 9:16/u:/16:9.*满幅/u);
+  }
+  return wideAsset;
+}
 
 async function checkBackdropPicker({page,click,show,writes,base}){
   const projectUrl=page.url();
@@ -239,13 +330,13 @@ async function checkBackdropPicker({page,click,show,writes,base}){
   assert.equal(await page.$eval('#body-options',e=>e.open),false);
   await click('#body-options summary');
   assert(await page.$eval('#body-local',e=>e.hidden));
-  assert.match(await get('#body-prompt'),/cloud processing.*one pass.*4:3/u);
+  assert.match(await get('#body-prompt'),/cloud processing.*one pass.*16:9.*1536×864/u);
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:s=>{window.copied=s;}}}));
   await click('#body-copy');
   assert.equal(await page.evaluate(()=>window.copied),await get('#body-prompt'));
   assert.doesNotMatch(await get('#body-prompt'),/a-[a-f0-9]{16}|assets\/|study\.webp|[A-Z]:\\/u);
   await click('header [data-ui-language=zh]');
-  assert.match(await get('#body-prompt'),/授权.*云端.*原照.*一次性.*4:3/u);
+  assert.match(await get('#body-prompt'),/授权.*云端.*原照.*一次性.*16:9.*1536×864/u);
   await click('#body-needed');await click('#body-enable');await show('#body-active');
   assert.match(await page.$eval('#body-active',e=>e.textContent),/已启用/);
   await click('#body-cancel');
@@ -286,6 +377,8 @@ async function checkBackdropPicker({page,click,show,writes,base}){
   assert.equal(submissions.length,1);
   const first=submissions[0];
   assert.equal(first.anchorMethod,'cutout');
+  assert.equal(first.framing.aspect,'16:9');
+  assert.equal(first.framing.target,'lecture');
   assert.equal(first.plan.stage,'studio');
   assert.equal(first.plan.backdropId,'desk');
   assert.equal(first.plan.backgroundUpload,'');
@@ -337,6 +430,7 @@ async function checkBackdropPicker({page,click,show,writes,base}){
   assert.equal(submissions.length,3);
   assert.equal(submissions[2].anchorMethod,'h3');
   assert.equal(submissions[2].framing.shot,'half');
+  assert.equal(submissions[2].framing.aspect,'16:9');
   assert.equal(submissions[2].extendBody,true);
   assert.equal(submissions[2].photo,first.photo);
   const persisted=await (await fetch(base+'/api/projects/'+new URL(projectUrl).searchParams.get('project'))).json();
@@ -401,4 +495,5 @@ async function checkBackdropPicker({page,click,show,writes,base}){
   await page.select('#anchorMethod','cutout');
   assert.equal(await disabled(),false);
   assert.doesNotMatch(await hint(),/重启工作室/);
+  oldConfig=undefined; // Remaining scenarios exercise the current server.
 }

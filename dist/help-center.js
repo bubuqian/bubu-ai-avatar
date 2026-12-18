@@ -167,7 +167,7 @@ function agentSteps(container){
     content.replaceChildren(
       promptCard(['发给当前 Agent','Send to your current agent'],()=>agentPrompt(first,'portable',uiLanguage()),'help-agent-current'),
       node('p',agentMethods.portable.hint,'help-agent-hint'),
-      promptCard(['接入后，在新对话里发送','After setup, send this in a new chat'],[
+      promptCard(['接入后，在当前对话里发送','After setup, say this here'],[
         '用 Bubu AI Avatar 帮我做一条数字人视频。',
         'Use Bubu AI Avatar to help me make a presenter video.'
       ],'help-agent-example'),
@@ -177,7 +177,7 @@ function agentSteps(container){
   }
   function renderMethod(){
     const first=stage==='install',method=agentMethods[target];
-    const hint=method.hint||['个人 Skill 需确认后写入。安装后新建对话；移动程序目录后需重新接入。','A personal Skill needs your approval. Start a new chat after setup. Reconnect if you move the app.'];
+    const hint=method.hint||['个人 Skill 需确认后写入。安装后直接在当前对话使用；移动程序目录后需重新接入。','A personal Skill needs your approval. Stay in this chat after setup. Reconnect if you move the app.'];
     methods.replaceChildren();
     if(target==='portable'){
       methods.append(node('p',['请在助手里安装整个 skills/avatar-studio 目录，保留 scripts/locate.mjs。不能从 GitHub 直装时，可在支持上传的客户端（如 WorkBuddy）导入完整 Skill 包。只有一个 SKILL.md 不够。','Install the entire skills/avatar-studio folder, including scripts/locate.mjs. If direct GitHub installation is unavailable, import the full Skill package in a client that supports uploads, such as WorkBuddy. SKILL.md alone is not enough.'],'help-agent-hint'));

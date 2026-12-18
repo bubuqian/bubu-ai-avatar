@@ -6,7 +6,7 @@ import {VOICE_OPTIONS,VOICE_DELIVERY_VERSION} from './dist/voice-options.js';
 import {ANCHOR_FRAMING,ANCHOR_STYLES,anchorFramingPrompt,normalizeAnchorStyle} from './dist/anchor-options.js';
 import {PRESENTATION_VERSION,PRESENTATION_COMPOSITION,PRESENTATION_MODES,PRESENTATION_LAYOUTS,GRAPHICS,CORNERS,HORIZONTAL_SPLIT_MODE,presenterSideFor,usesNativeGraphics} from './dist/presentation-options.js';
 import {studioDesign} from './dist/studio-design.js';
-import {MOBILE_OUTPUT,NATIVE_AVATAR,WIDE_OUTPUT,validWideTop,portraitAlignFor,portraitFramingFor} from './dist/output-options.js';
+import {MOBILE_OUTPUT,NATIVE_AVATAR,WIDE_OUTPUT,validWideTop,portraitAlignFor,portraitFramingFor,frameAspect,projectFrameTarget,NATIVE_FRAMING_VERSION} from './dist/output-options.js';
 import {EXPLAINER_LAYOUTS,EXPLAINER_VERSION} from './dist/explainer-options.js';
 import {normalizeGraphic} from './dist/graphic-options.js';
 import {parseAnimationClip} from './animation-clip.mjs';
@@ -51,7 +51,7 @@ export const DESK_COMPOSITE_PROFILE='avatar-desk-composite@2.1.0';
 // Ratios refer to the unmodified 4:3 H3 plate. Frame for the delivery crop;
 // reserve several extra rows of background above the head in wide lectures.
 export const FINAL_FRAMING=Object.freeze({
-  id:'avatar-final-framing@1.0.0',headWidth:{lecture:.162,wide:.181,native:.181,portrait:.153,stack:.177,split:.185,pip:.211},
+  id:'avatar-final-framing@1.0.0',nativeHeadWidth:{'16:9':.145,'9:16':.38},headWidth:{lecture:.162,wide:.181,native:.181,portrait:.153,stack:.177,split:.185,pip:.211},
   headroom:.082,lectureRoom:.225,maxHeadroom:.174,maxLectureRoom:.277,
   maxHeadFraction:.425,scaleTolerance:1.055
 });
@@ -140,13 +140,14 @@ export function imagePrompt(stage,{background=false,backgroundDetails='',framing
   const green=stage==='green'?' Keep the green screen uniformly exposed and avoid green clothing, green accessories and green spill onto the person.':'';
   return `Use <Picture 1> as the only identity reference. A realistic eye-level photograph of the same person, front-facing and looking at the camera. Preserve facial geometry, apparent age, hair, complexion, clothing and natural proportions. Relaxed mouth, unobstructed face, sharp eyes and natural skin texture. Background: ${STAGE[stage]}.${green} ${composition} ${lighting} No text, logo or watermark.`;
 }
-export function backgroundPrompt(brief,photoStyle){
+export function backgroundPrompt(brief,photoStyle,aspect='4:3'){
+  if(!['16:9','9:16','4:3'].includes(aspect))throw Error('背景比例无效 / Invalid background aspect');
   if(typeof brief!=='string'||brief.trim().length>ANCHOR_RULES.briefMax||!brief.trim())throw Error(`请填写背景描述（1–${ANCHOR_RULES.briefMax} 字）`);
   const scene=clean(brief,ANCHOR_RULES.briefMax).replace(/[。.!?！？]+$/u,'');
   const lighting=ANCHOR_STYLES[normalizeAnchorStyle(photoStyle)];
   return /\p{Script=Han}/u.test(scene)?
-    `${scene}。${lighting.roomZh}写实空间摄影，横向 4:3，平视环境广角，中央留有开阔空间。空场景，场内无人，无人物倒影、文字、标志或水印。`:
-    `${scene}. ${lighting.roomEn} Photorealistic location photography, eye-level wide environmental view, landscape 4:3, with open space in the center. Empty location only, no people, human reflections, text, logos or watermarks.`;
+    `${scene}。${lighting.roomZh}写实空间摄影，${aspect==='9:16'?'竖向':'横向'} ${aspect}，平视环境广角，中央留有开阔空间。空场景，场内无人，无人物倒影、文字、标志或水印。`:
+    `${scene}. ${lighting.roomEn} Photorealistic location photography, eye-level wide environmental view, ${aspect==='9:16'?'portrait':'landscape'} ${aspect}, with open space in the center. Empty location only, no people, human reflections, text, logos or watermarks.`;
 }
 export const pictureSourceOf=s=>s.videoSource==='reuse'||(s.videoSource!=='new'&&s.avatar)?'reuse':'new';
 function spokenScene(s,newTake,i=0,hasVideo=false){
@@ -281,6 +282,12 @@ export function normalizePlan(raw){
   if(portrait){
     project.outputFormat='portrait';project.outputProfile=MOBILE_OUTPUT.id;
     if(raw.mode==='talk'){project.portraitAlign=portraitAlignFor(raw);project.portraitFraming=portraitFramingFor(raw);}
+  }
+  if(raw.nativeAspect!==undefined){
+    if(raw.nativeAspect!==frameAspect(projectFrameTarget(project))||raw.wideCropTop!==undefined)
+      throw Error('当前画幅与定妆照不匹配，请按新画幅重新定妆。 / Reframe the portrait for this output format.');
+    project.nativeAspect=raw.nativeAspect;
+    project.nativeProfile=NATIVE_FRAMING_VERSION;
   }
   project.videoPromptVersion=VIDEO_PROMPT;
   if(raw.tailAnchor!==false&&!project.motionRef){

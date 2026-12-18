@@ -149,6 +149,8 @@ for(const language of ['zh','en']){
     const {run}=await fixture(t);
     const {json}=await run(0,'portable','--yes','--language',language);
     const {manual,materials,prompt}=json.firstVideo;
+    assert.match(json.next,language==='zh'?/当前对话/u:/this chat/u);
+    assert.doesNotMatch(json.next,/新开|新对话|new chat|fresh chat/iu);
     assert.match(manual,/Start-Bubu-AI-Avatar\.bat/u);
     assert.match(manual,language==='zh'?/项目库.*新建项目/u:/Projects.*New project/u);
     assert.match(materials,/4–15/u);

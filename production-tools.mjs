@@ -1,12 +1,13 @@
 import {join} from 'node:path';
-import {stat,statfs} from 'node:fs/promises';
+import {stat,statfs,readFile} from 'node:fs/promises';
+import {anchorAspect,nativeVideoSize} from './dist/output-options.js';
 import {PROFILE,ANCHOR_RULES,PRODUCTION_REVIEW as RULE,normalizePlan,framePlan,withTailAnchor,tailAnchorFor} from './profile.mjs';
 import {hasApprovedAudio} from './dist/audio-review.js';
 import {graphNeeds,workBudget} from './dist/work-check.js';
 import {verticalAnchorIssue} from './dist/presentation-options.js';
-import {overlayWindow} from './animation-clip.mjs';
+import {overlayWindow,htmlSourceEnd} from './animation-clip.mjs';
 import {validateStudioEvidence} from './presentation-plan.mjs';
-import {hasGraphicRuntime} from './animation-html.mjs';
+import {hasGraphicRuntime,inspectHtml} from './animation-html.mjs';
 export {analyzeSeams} from './seam-tools.mjs';
 export {createPresenterShelf} from './presenter-shelf.mjs';
 
@@ -69,7 +70,8 @@ export async function productionReport({plan,owner,root,probe,decks,requireAsset
     if(mode==='reuse'){
       try{
         const v=(await info(scene.avatar,video)).streams.find(x=>x.codec_type==='video');
-        if(v.width!==PROFILE.width||v.height!==PROFILE.height||v.avg_frame_rate!=='24/1'||
+        const raster=nativeVideoSize(plan.nativeAspect);
+        if(v.width!==raster.width||v.height!==raster.height||v.avg_frame_rate!=='24/1'||
           (Number.isFinite(Number(v.nb_frames))?Number(v.nb_frames)/24<row.seconds:!(Number(v.duration)+.042>=row.seconds)))errors.push('source');
       }catch{errors.push('source');}
     }
@@ -89,12 +91,26 @@ export async function productionReport({plan,owner,root,probe,decks,requireAsset
       if(scene.broll)await requireAsset(scene.broll,/\.(mp4|webm|mov|png|jpg|webp)$/u,'visual');
       if(scene.animationHtml&&(!/^h-[0-9a-f]{16}\.html$/u.test(scene.animationHtml)||
         !(await stat(join(root,'animations',scene.animationHtml))).isFile()))errors.push('visual');
-    }catch{errors.push('visual');}
+      if(normalized?.animation&&row.seconds&&!errors.includes('visual')){
+        if(scene.animationHtml){
+          const meta=inspectHtml(await readFile(join(root,'animations',scene.animationHtml),'utf8'));
+          htmlSourceEnd(normalized.animation,meta.duration,row.seconds);
+        }else if(scene.broll){
+          const meta=await info(scene.broll,video);
+          const v=meta.streams.find(s=>s.codec_type==='video');
+          const duration=Number(v?.duration)||Number(meta.format?.duration);
+          const {start,end}=normalized.animation;
+          const stop=end??duration;
+          if(!v||!Number.isFinite(duration)||stop>duration+.00001||stop-start<1/24-.00001||stop-start>row.seconds+.00001)
+            errors.push('visual');
+        }
+      }
+    }catch(error){errors.push('visual');if(error.uiId)row.visualIssue=error.uiId;}
   }
   if(rows.some(r=>r.mode==='new')){
     try{
       const v=(await info(plan.anchor,/\.(png|jpg|webp)$/u)).streams.find(x=>x.codec_type==='video');
-      if(!plan.anchorApproved||Math.min(v.width,v.height)<ANCHOR_RULES.approvedMin||Math.abs(v.width/v.height-4/3)>ANCHOR_RULES.aspectTolerance)problems.push('anchor');
+      if(!plan.anchorApproved||Math.min(v.width,v.height)<ANCHOR_RULES.approvedMin||anchorAspect(v.width,v.height)!==(plan.nativeAspect??'4:3'))problems.push('anchor');
     }catch{problems.push('anchor');}
     if(plan.presentation?.mode==='vertical'&&verticalAnchorIssue(plan))problems.push('center');
     if(plan.motionRef)try{await requireAsset(plan.motionRef,video,'motion');}catch{problems.push('motion');}

@@ -4,7 +4,8 @@ import {basename} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {Readable} from 'node:stream';
 import {randomUUID} from 'node:crypto';
-import {PROFILE,ANCHOR_RULES,videoPrompt,imagePrompt,backgroundPrompt} from './profile.mjs';
+import {nativeVideoSize,nativePhotoSize} from './dist/output-options.js';
+import {PROFILE,videoPrompt,imagePrompt,backgroundPrompt} from './profile.mjs';
 
 export function localComfyOrigin(value){
   const endpoint=new URL(value);
@@ -16,7 +17,7 @@ export function localComfyOrigin(value){
 export const ORIGIN=localComfyOrigin(process.env.AVATAR_COMFY_URL||'http://127.0.0.1:8188');
 const node=(class_type,inputs)=>({class_type,inputs});
 const ref=id=>[String(id),0];
-export function videoGraph({scene,image,audio,length,prefix,motionClip='',seed=PROFILE.videoSeed,tailAnchor=false,promptVersion}){
+export function videoGraph({nativeAspect,scene,image,audio,length,prefix,motionClip='',seed=PROFILE.videoSeed,tailAnchor=false,promptVersion}){
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xFFFFFFFF)throw Error('视频种子无效');
   const graph={
     92:node('SaveVideo',{filename_prefix:prefix,format:'auto','format.codec':'auto',codec:'auto',video:ref(130)}),
@@ -29,7 +30,7 @@ export function videoGraph({scene,image,audio,length,prefix,motionClip='',seed=P
     128:node('CLIPLoader',{clip_name:PROFILE.videoEncoder,type:'minimax',device:'default'}),
     129:node('RandomNoise',{noise_seed:seed,control_after_generate:'fixed'}),
     130:node('CreateVideo',{fps:24,bit_depth:8,color_space:'sRGB',codec:'none',images:ref(122),audio:['136',2]}),
-    136:node('MiniMaxH3AudioConditioningT8',{prompt:ref(138),width:1024,height:768,length,ref_image_size:'match',clip:ref(128),
+    136:node('MiniMaxH3AudioConditioningT8',{prompt:ref(138),...nativeVideoSize(nativeAspect),length,ref_image_size:'match',clip:ref(128),
       audio_vae:ref(120),video_vae:ref(119),task_type:'Hybrid',audio_mode:'lock_source',audio_denoise_strength:0,
       add_source_as_reference:true,prompt_primary_audio_ordinal:1,strict_prompt_tags:true,reference_video_policy:'official_2_to_15s',
       drive_audio:ref(199),final_audio:ref(199),first_frame:ref(137)}),
@@ -48,10 +49,10 @@ export function videoGraph({scene,image,audio,length,prefix,motionClip='',seed=P
   }
   return graph;
 }
-function stillGraph({prompt,prefix,photo,background,seed=PROFILE.imageSeed}){
+function stillGraph({aspect,prompt,prefix,photo,background,seed=PROFILE.imageSeed}){
   if(!Number.isSafeInteger(seed)||seed<0)throw Error('生图种子无效');
   const graph={1:node('UNETLoader',{unet_name:PROFILE.imageModel,weight_dtype:'default'}),2:node('CLIPLoader',{clip_name:PROFILE.imageEncoder,type:'minimax',device:'default'}),
-    3:node('VAELoader',{vae_name:PROFILE.imageVae}),4:node('MiniMaxH3ImageConditioning',{clip:ref(2),vae:ref(3),prompt,width:ANCHOR_RULES.width,height:ANCHOR_RULES.height}),
+    3:node('VAELoader',{vae_name:PROFILE.imageVae}),4:node('MiniMaxH3ImageConditioning',{clip:ref(2),vae:ref(3),prompt,...nativePhotoSize(aspect)}),
     5:node('ConditioningZeroOut',{conditioning:ref(4)}),6:node('KSampler',{model:ref(1),positive:ref(4),negative:ref(5),latent_image:['4',1],
       seed,steps:PROFILE.imageSteps,cfg:1,sampler_name:'euler',scheduler:'simple',denoise:1}),
     7:node('VAEDecode',{samples:ref(6),vae:ref(3)}),8:node('SaveImage',{images:ref(7),filename_prefix:prefix})};
@@ -66,10 +67,10 @@ function stillGraph({prompt,prefix,photo,background,seed=PROFILE.imageSeed}){
 }
 export function imageGraph({stage,photo,background,backgroundDetails,framing,photoStyle,prefix,seed,extendBody}){
   if(!photo)throw Error('制作定妆照需要一张人物原照');
-  return stillGraph({photo,background,prefix,seed:seed??(background?PROFILE.anchorCompositeSeed:PROFILE.imageSeed),
+  return stillGraph({aspect:framing?.aspect,photo,background,prefix,seed:seed??(background?PROFILE.anchorCompositeSeed:PROFILE.imageSeed),
     prompt:imagePrompt(stage,{background:Boolean(background),backgroundDetails,framing,photoStyle,extendBody})});
 }
-export const backgroundGraph=({brief,prefix,seed,photoStyle})=>stillGraph({prefix,seed,prompt:backgroundPrompt(brief,photoStyle)});
+export const backgroundGraph=({brief,prefix,seed,photoStyle,aspect})=>stillGraph({prefix,seed,aspect,prompt:backgroundPrompt(brief,photoStyle,aspect)});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const types=graph=>[...new Set(Object.values(graph).map(n=>n.class_type))];
 export async function api(path, body){

@@ -3,19 +3,24 @@ import {fileURLToPath} from 'node:url';
 import {exec,ff,probe} from './render.mjs';
 import {MOBILE_OUTPUT,STACK_V2_CAPTION_HEIGHT} from './dist/output-options.js';
 import {pythonFor} from './runtime-paths.mjs';
+import {nativeVideoSize,nativeWindow} from './dist/output-options.js';
 
 const round2=x=>2*Math.round(x/2), limit=(x,a,b)=>Math.min(b,Math.max(a,x));
 const median=values=>values.toSorted((a,b)=>a-b)[Math.floor(values.length/2)];
 const valid=f=>Array.isArray(f)&&f.length===3&&f.every(v=>Number.isFinite(v)&&v>0&&v<1);
 const defaultFace=[.21,.50,.38];
-export function cameraWindow(face){
+export function cameraWindow(face,nativeAspect){
+  // A native wide shot has already been framed and accepted. Never run
+  // the historical 4:3 -> 16:9 face-tracking crop on it a second time.
+  if(nativeAspect==='16:9')return nativeWindow(nativeAspect);
   const f=valid(face)?face:defaultFace;
   return {width:1024,height:576,x:0,y:round2(limit(f[2]*768-f[0]*512-105,0,192))};
 }
-export function roundPortrait(faces,diameter){
+export function roundPortrait(faces,diameter,nativeAspect){
+  const {width,height}=nativeVideoSize(nativeAspect);
   const usable=faces.filter(valid),f=usable.length?[0,1,2].map(i=>median(usable.map(v=>v[i]))):defaultFace;
-  const span=round2(limit(f[0]*1024*1.96,260,662));
-  return {span,x:round2(limit(f[1]*1024-span/2,0,1024-span)),y:round2(limit(f[2]*768-span*.55,0,768-span)),diameter};
+  const span=round2(limit(f[0]*width*1.96,260,Math.min(662,width,height)));
+  return {span,x:round2(limit(f[1]*width-span/2,0,width-span)),y:round2(limit(f[2]*height-span*.55,0,height-span)),diameter};
 }
 export function verticalSlots(w,h){
   const width=MOBILE_OUTPUT.width,out=MOBILE_OUTPUT.height;
@@ -39,7 +44,7 @@ async function presenterFaces(dir,video,anchor,frames){
   }catch{return {face:defaultFace,samples:[],confidence:'fallback'};}
 }
 
-// Use the production anchor detector at its 1024×768 inference scale.
+// Use the production anchor detector for a still without a video.
 export function previewFace(dir,anchor){return presenterFaces(dir,anchor,anchor,1);}
 
 const QW=320,QH=180;
@@ -98,14 +103,16 @@ export function pipPlacement(paper,preferred='auto',captions=true){
   }
   return {...choose(116),paper:paper.color,policy:'corner-least-cover'};
 }
-function bounds(face,cam){
-  const x=face[1]*1280,y=(face[2]*768-cam.y)*1.25,s=face[0]*1280;
+function bounds(face,cam,source){
+  const scale=1280/cam.width;
+  const x=(face[1]*source.width-cam.x)*scale,y=(face[2]*source.height-cam.y)*scale,s=face[0]*source.width*scale;
   return [{x:x-s*.68,y:y-s*.74,w:s*1.36,h:s*1.40},
     {x:x-s*1.19,y:y+s*.48,w:s*2.38,h:Math.max(0,725-y-s*.48)}];
 }
 const overlaps=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
-export function hostSlot(detection,cam,ratio=16/9,side='auto',kind='slide'){
-  const obstacle=[detection.face,...detection.samples].flatMap(f=>bounds(f,cam));
+export function hostSlot(detection,cam,ratio=16/9,side='auto',kind='slide',nativeAspect){
+  const source=nativeVideoSize(nativeAspect);
+  const obstacle=[detection.face,...detection.samples].flatMap(f=>bounds(f,cam,source));
   const sides=side==='auto'?(detection.face[1]>.5?['left','right']:['right','left']):[side];
   const widths=kind==='slide'?[440,404,372,340,304,270,236,200,168,136]:[322,298,276,252,226,202,176,146];
   for(const width of widths){
@@ -125,7 +132,7 @@ export function fitInsideSlot(slot,ratio){
   const h=Math.max(2,Math.min(slot.h,round2(slot.w/ratio)));
   return {...slot,x:slot.x+round2((slot.w-w)/2),y:slot.y+round2((slot.h-h)/2),w,h};
 }
-export async function layoutFor(dir,{visual,avatar,anchor,layout,frames,captions,corner,layered,cornerOnly,tightInset=false}){
+export async function layoutFor(dir,{visual,avatar,anchor,layout,frames,captions,corner,layered,cornerOnly,tightInset=false,nativeAspect}){
   if(layout==='stack'){
     const src=(await probe(dir,visual)).streams.find(s=>s.codec_type==='video');
     return verticalSlots(src.width,src.height);
@@ -136,11 +143,11 @@ export async function layoutFor(dir,{visual,avatar,anchor,layout,frames,captions
     const out=await ff(dir,['-i',visual,'-vf',`scale=${QW}:${QH}:force_original_aspect_ratio=decrease,pad=${QW}:${QH}:(ow-iw)/2:(oh-ih)/2:color=white,format=rgb24`,
       '-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'});
     const place=(cornerOnly?pipPlacement:pipPlacementV2)(paperRegions(out.stdout),corner,captions);
-    return {...place,crop:roundPortrait(detection.samples.length?detection.samples:[detection.face],place.d),confidence:detection.confidence};
+    return {...place,crop:roundPortrait(detection.samples.length?detection.samples:[detection.face],place.d,nativeAspect),confidence:detection.confidence};
   }
-  const cam=cameraWindow(detection.face);
-  if(layered)return {cam,left:hostSlot(detection,cam,1,'left','layer'),right:hostSlot(detection,cam,1,'right','layer'),confidence:detection.confidence};
+  const cam=cameraWindow(detection.face,nativeAspect);
+  if(layered)return {cam,left:hostSlot(detection,cam,1,'left','layer',nativeAspect),right:hostSlot(detection,cam,1,'right','layer',nativeAspect),confidence:detection.confidence};
   const src=(await probe(dir,visual)).streams.find(s=>s.codec_type==='video');
-  const ratio=src.width/src.height,slot=hostSlot(detection,cam,ratio);
+  const ratio=src.width/src.height,slot=hostSlot(detection,cam,ratio,'auto','slide',nativeAspect);
   return {cam,slot:tightInset?fitInsideSlot(slot,ratio):slot,confidence:detection.confidence};
 }

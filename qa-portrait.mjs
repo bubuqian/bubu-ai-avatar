@@ -6,7 +6,8 @@ import {tmpdir} from 'node:os';
 import {PROFILE,normalizePlan,videoPrompt} from './profile.mjs';
 import {ff,probe,renderScene,finish,sizeFor} from './render.mjs';
 import {portraitCrop} from './dist/output-options.js';
-import {verticalSlots} from './presentation-layout.mjs';
+import {cameraWindow,roundPortrait,verticalSlots} from './presentation-layout.mjs';
+import {technicalQC} from './quality.mjs';
 import {PRESENTATION_VERSION,verticalPresentationSelected,verticalAnchorIssue} from './dist/presentation-options.js';
 import {presentationEnvelope} from './presentation-plan.mjs';
 import {recommend} from './dist/guide.js';
@@ -105,4 +106,76 @@ test('actual MP4 renders use a fixed crop for talk and aspect-fit stack for slid
   const info=await finish(dir,[stacked,narrow],[t,t],'lecture',{outputFormat:'portrait'});
   const final=(await probe(dir,info.out)).streams.find(v=>v.codec_type==='video');
   assert.equal(info.frames,120);assert.equal(final.width,720);assert.equal(final.height,1280);
+});
+
+test('approved native rasters are strict in QC; a wide camera never tracks into the approved frame',()=>{
+  const timing={frames:56,seconds:56/24,tail:{applied:true}};
+  for(const [aspect,width,height] of [['16:9',1184,672],['9:16',672,1184],['4:3',1024,768]]){
+    const clip={streams:[{codec_type:'video',avg_frame_rate:'24/1',nb_frames:'56',width,height}]};
+    assert.equal(technicalQC(clip,timing,aspect),null);
+    assert.equal(technicalQC(clip,timing,aspect==='16:9'?'9:16':'16:9').usable,false);
+    clip.streams[0].nb_frames='57';
+    assert.equal(technicalQC(clip,timing,aspect).usable,false,'an extra frame loses the tail anchor');
+  }
+  for(const face of [[.16,.85,.74],[.18,.23,.2]]){
+    assert.deepEqual(cameraWindow(face,'16:9'),{width:1184,height:666,x:0,y:2});
+    const {span,x,y}=roundPortrait([face],136,'16:9');
+    assert(x+span<=1184&&y+span<=672);
+    assert(Math.abs(x+span/2-1184*face[1])<14,'PIP must use native coordinates');
+  }
+});
+
+test('native wide/vertical retain all four edges and a full-range board joins in the same TV 709 encoding', {timeout:120000},async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'avatar-native-edges-'));
+  const timing={frames:48,seconds:2,aligned:'voice.wav'};
+  await ff(dir,['-f','lavfi','-i','anullsrc=r=48000:cl=mono','-t','2','-c:a','pcm_s16le',timing.aligned]);
+  const fixtures=[['16:9','wide','1184x672',1280,720],['9:16','portrait','672x1184',720,1280]];
+  const pixel=async(file,x,y,fmt='rgb24')=>{
+    const {stdout}=await ff(dir,['-i',file,'-vf',`crop=2:2:${x}:${y}`,'-pix_fmt',fmt,'-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'});
+    return [...stdout.subarray(0,3)];
+  };
+  const borders=async(file,w,h)=>{
+    for(const [x,y] of [[6,h/2],[w-10,h/2],[w/2,6],[w/2,h-10]])
+      assert((await pixel(file,x,y))[0]>205,'missing red edge at '+[x,y]);
+    for(const [x,y] of [[46,h/2],[w-46,h/2],[w/2,46],[w/2,h-46]])
+      assert((await pixel(file,x,y))[1]>205,'padded, blurred or distorted edge at '+[x,y]);
+  };
+  for(const [nativeAspect,outputFormat,size,w,h] of fixtures){
+    const id=outputFormat==='wide'?'01':'02',avatar=outputFormat+'.mp4';
+    await ff(dir,['-f','lavfi','-i',`color=c=lime:s=${size}:r=24:d=2`,
+      '-vf','drawbox=color=red:t=22,scale=out_color_matrix=bt709:out_range=tv',
+      '-pix_fmt','yuv420p','-colorspace','bt709','-color_range','tv','-threads','1','-c:v','libx264',avatar]);
+    const plan=normalizePlan({...draft,outputFormat,nativeAspect,captions:false,aiLabel:false});
+    const file=await renderScene(dir,{...plan.scenes[0],id,avatar},plan,timing);
+    const video=(await probe(dir,file)).streams[0];
+    assert.deepEqual([video.width,video.height,video.nb_frames],[w,h,'48']);
+    await borders(file,w,h);
+    await assert.rejects(renderScene(dir,{...plan.scenes[0],id:'09',avatar},{...plan,nativeAspect:undefined},timing),/1024×768/u);
+  }
+  const stage={...draft,mode:'lecture',nativeAspect:'16:9',aiLabel:false,captions:false,
+    presentation:{...presentation,mode:'director'}};
+  const p=normalizePlan({...stage,scenes:['host','split','board'].map(layout=>
+    ({...draft.scenes[0],layout,broll:'a-0011223344556677.png',pages:[1]}))});
+  // Simulate a full-range 601 browser capture with known red, white and black patches.
+  await ff(dir,['-f','lavfi','-i','color=red:s=1280x720:r=24:d=2',
+    '-vf','drawbox=x=0:y=0:w=80:h=80:color=white:t=fill,drawbox=x=80:y=0:w=80:h=80:color=black:t=fill,scale=out_range=pc:out_color_matrix=bt601',
+    '-c:v','libx264','-pix_fmt','yuvj420p','-color_range','pc','-colorspace','bt470bg','-threads','1','board.mp4']);
+  const files=[];
+  for(const [i,scene] of p.scenes.entries()){
+    const layoutResult={};
+    const file=await renderScene(dir,{...scene,id:'0'+(i+3),avatar:'wide.mp4',broll:'board.mp4'},p,timing,{layoutResult});
+    files.push(file);
+    const v=(await probe(dir,file)).streams[0];
+    assert.deepEqual([v.color_range,v.color_space,v.pix_fmt,v.nb_frames],['tv','bt709','yuv420p','48']);
+    if(scene.layout==='host')assert.deepEqual(layoutResult.cam,cameraWindow(null,'16:9'));
+  }
+  await borders(files[0],1280,720);
+  assert((await pixel(files[1],320,152))[1]<100,'a wide speaker must not be stretched to a 4:3 split slot');
+  assert((await pixel(files[1],320,360))[1]>210);
+  for(const [x,y,luma] of [[32,32,235],[118,32,16],[640,360,63]]){
+    const [value]=await pixel(files[2],x,y,'yuv420p');
+    assert(Math.abs(value-luma)<=4,`converted luma ${value}, expected ${luma}`);
+  }
+  const combined=await finish(dir,files,files.map(()=>timing),p.mode);
+  assert.equal(combined.frames,144);
 });

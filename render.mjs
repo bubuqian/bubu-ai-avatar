@@ -4,11 +4,11 @@ import {access,rename,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {sampleGreen,keyedOverlay} from './key.mjs';
-import {framePlan,PROFILE,withTailAnchor} from './profile.mjs';
+import {framePlan,withTailAnchor} from './profile.mjs';
 import {deckComposition,deckCompositionV2,graphicTake,studioOverlay} from './presentation-render.mjs';
-import {layoutFor} from './presentation-layout.mjs';
+import {layoutFor,fitInsideSlot} from './presentation-layout.mjs';
 import {PRESENTATION_COMPOSITION,PREVIOUS_PRESENTATION_COMPOSITION,presenterSideFor,overlayNoSpace,usesNativeGraphics,isCollectionStyle} from './dist/presentation-options.js';
-import {MOBILE_OUTPUT,VERTICAL_DECK,NATIVE_AVATAR,WIDE_OUTPUT,WIDE_CROP_HEIGHT,validWideTop,portraitCrop} from './dist/output-options.js';
+import {MOBILE_OUTPUT,VERTICAL_DECK,NATIVE_AVATAR,WIDE_OUTPUT,WIDE_CROP_HEIGHT,validWideTop,portraitCrop,nativeVideoSize,nativeWindow} from './dist/output-options.js';
 import {renderMotionLayer} from './studio-motion.mjs';
 import {editorialLayer} from './editorial-render.mjs';
 import {chartBeats} from './editorial-layer.mjs';
@@ -112,6 +112,9 @@ export function compositionPlan(scene,project){
 }
 export async function renderScene(cwd,scene,project,timing,{output,anchorFrame,layoutResult,savedLayout,designOverride}={}){
   const {frames,seconds,aligned}=timing;
+  const {nativeAspect}=project;
+  const nativeFrame=nativeAspect==='16:9'||nativeAspect==='9:16'?nativeWindow(nativeAspect):null;
+  const trimEdge=nativeFrame?`crop=${nativeFrame.width}:${nativeFrame.height}:${nativeFrame.x}:${nativeFrame.y},`:'';
   const [w,h]=sizeFor(project.mode,project.outputFormat),out=output||`take-${scene.id}.mp4`,txt=out.replace(/\.mp4$/u,'.ass');
   if(!/^take-\d\d(?:-a\d\d)?\.mp4$/u.test(out))throw Error('片段输出名无效');
   const {camera,explainer,cornerOnly,v2,animationOverlay,alpha,layered,compositionLayout}=compositionPlan(scene,project);
@@ -121,15 +124,18 @@ export async function renderScene(cwd,scene,project,timing,{output,anchorFrame,l
   const hasAux=Boolean(visualFile)&&project.mode==='lecture';
   if(camera){
     const p=(await probe(cwd,scene.avatar)).streams.find(s=>s.codec_type==='video');
+    const {width,height}=nativeVideoSize(nativeAspect);
     const n=Number(p?.nb_frames),duration=Number(p?.duration);
-    if(!p||p.width!==PROFILE.width||p.height!==PROFILE.height||p.avg_frame_rate!=='24/1'||(Number.isFinite(n)?n<frames:duration<seconds-.042)) throw Error(`片段 ${scene.id}：口播素材必须是 1024×768 / 24 fps，且覆盖整条音轨`);
+    if(!p||p.width!==width||p.height!==height||p.avg_frame_rate!=='24/1'||(Number.isFinite(n)?n<frames:!Number.isFinite(duration)||duration<seconds-.042))
+      throw Error(`片段 ${scene.id}：口播素材必须是 ${width}×${height} / 24 fps，且覆盖整条音轨 / Shot ${scene.id}: use a ${width}×${height} presenter clip at 24 fps covering the entire narration.`);
   }
   const editorial=usesNativeGraphics(project.graphicStyle);
   const theme=(v2||explainer)?showTheme(project):undefined;
-  const layout=(v2||explainer)?(savedLayout||await layoutFor(cwd,{visual:visualFile,avatar:scene.avatar,anchor:anchorFrame,layout:compositionLayout,frames,captions:project.captions,corner:scene.corner,layered:layered||alpha||(explainer&&camera&&!animationOverlay),cornerOnly,tightInset:editorial})):null;
+  const layout=(v2||explainer)?(savedLayout||await layoutFor(cwd,{visual:visualFile,avatar:scene.avatar,anchor:anchorFrame,layout:compositionLayout,frames,captions:project.captions,corner:scene.corner,layered:layered||alpha||(explainer&&camera&&!animationOverlay),cornerOnly,tightInset:editorial,nativeAspect})):null;
   if(theme&&compositionLayout==='split'&&(!layout.slide||!layout.presenter)){
     const slide=(await probe(cwd,visualFile)).streams.find(s=>s.codec_type==='video');
     Object.assign(layout,themedSplit(slide.width,slide.height,presenterSideFor(project.presentation)));
+    if(nativeFrame)layout.presenter=fitInsideSlot(layout.presenter,nativeFrame.width/nativeFrame.height);
   }
   if(layered&&(!scene.graphic||!layout.left&&!layout.right))throw overlayNoSpace();
   if(animationOverlay&&!alpha&&!layout.slot)throw Object.assign(Error('找不到不挡住人物的动画位置，请改用全屏图解'),{uiId:'animation.noSlot'});
@@ -153,11 +159,14 @@ export async function renderScene(cwd,scene,project,timing,{output,anchorFrame,l
   await writeFile(join(cwd,txt),ass(scene,project,w,h,seconds,motion?null:layout,
     !!chrome&&['split','stack'].includes(compositionLayout)),'utf8');
   const stage=`[0:v]fps=24,scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,setpts=PTS-STARTPTS[deck]`;
-  const fitted=(width,height)=>`fps=24,trim=end_frame=${frames},setpts=PTS-STARTPTS,scale=${width}:${height},setsar=1`;
+  const fitted=(width,height)=>`fps=24,trim=end_frame=${frames},setpts=PTS-STARTPTS,${trimEdge}scale=${width}:${height}${nativeFrame?':flags=lanczos':''},setsar=1`;
+  // Browser capture can produce full-range 601 while H3 emits limited-range
+  // 709. Convert actual samples, not just H.264 tags, before stream-copy joins.
+  const deliver=`scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=limited:colorspace=bt709,subtitles=${txt}[v]`;
   let filter;
   if(project.presentation||explainer){
-    filter=v2||explainer?deckCompositionV2(compositionLayout,layout,seconds,{presenterSide:presenterSideFor(project.presentation),
-      animation:animationOverlay?scene.animation:null,theme:chrome?theme:null}):deckComposition(scene.layout,scene.corner,project.captions);
+    filter=v2||explainer?deckCompositionV2(compositionLayout,layout,seconds,{presenterSide:presenterSideFor(project.presentation),nativeAspect,
+      animation:animationOverlay?scene.animation:null,theme:chrome?theme:null}):deckComposition(scene.layout,scene.corner,project.captions,undefined,nativeAspect);
     let base='composed',index=camera?3:2;
     if(motion){
       filter+=`;[composed][${index++}:v]overlay=x=${motion.x}:y=${motion.y}:alpha=straight:format=auto[motion]`;
@@ -167,37 +176,43 @@ export async function renderScene(cwd,scene,project,timing,{output,anchorFrame,l
       filter+=`;[${base}][${index}:v]overlay=x=0:y=${chrome.y}:alpha=straight:format=auto:eof_action=repeat[themed]`;
       base='themed';
     }
-    filter+=`;[${base}]subtitles=${txt},format=yuv420p[v]`;
+    filter+=`;[${base}]${deliver}`;
   }
-  else if(!camera)filter=`${stage};[deck]subtitles=${txt},format=yuv420p[v]`;
+  else if(!camera)filter=`${stage};[deck]${deliver}`;
+  else if(nativeFrame&&(project.mode==='talk'||scene.layout==='host'&&!hasAux)){
+    filter=`[1:v]${fitted(w,h)},${deliver}`;
+  }
   else if(project.mode==='talk'&&project.outputFormat==='portrait'){
     const crop=portraitCrop(project.portraitAlign,project.portraitFraming);
-    filter=`[1:v]fps=24,trim=end_frame=${frames},setpts=PTS-STARTPTS,crop=${crop.width}:${crop.height}:${crop.left}:${crop.top},scale=${w}:${h}:flags=lanczos,setsar=1,subtitles=${txt},format=yuv420p[v]`;
+    filter=`[1:v]fps=24,trim=end_frame=${frames},setpts=PTS-STARTPTS,crop=${crop.width}:${crop.height}:${crop.left}:${crop.top},scale=${w}:${h}:flags=lanczos,setsar=1,${deliver}`;
   }
   else if(project.mode==='talk'&&project.outputFormat==='wide'){
     const start=`[1:v]fps=24,trim=end_frame=${frames},setpts=PTS-STARTPTS`;
     if(project.wideCropTop!==undefined){
       if(!validWideTop(project.wideCropTop))throw Error('宽屏裁切位置无效 / Invalid widescreen crop offset');
-      filter=`${start},crop=iw:${WIDE_CROP_HEIGHT}:0:${project.wideCropTop},scale=${w}:${h}:flags=lanczos,setsar=1,subtitles=${txt},format=yuv420p[v]`;
+      filter=`${start},crop=iw:${WIDE_CROP_HEIGHT}:0:${project.wideCropTop},scale=${w}:${h}:flags=lanczos,setsar=1,${deliver}`;
     }else{
       // The sharp layer always retains the whole frame. Blur the background
       // only, before the overlay, and burn captions once on the final canvas.
       filter=`${start},split[plate][host];[plate]scale=${w}:-2,crop=${w}:${h},setsar=1,gblur=sigma=30:steps=2[soft];`+
-        `[host]scale=-2:${h}:flags=lanczos,setsar=1[sharp];[soft][sharp]overlay=(W-w)/2:0:shortest=1,subtitles=${txt},format=yuv420p[v]`;
+        `[host]scale=-2:${h}:flags=lanczos,setsar=1[sharp];[soft][sharp]overlay=(W-w)/2:0:shortest=1,${deliver}`;
     }
   }
-  else if(project.mode==='talk')filter=`[1:v]${fitted(w,h)},subtitles=${txt},format=yuv420p[v]`;
+  else if(project.mode==='talk')filter=`[1:v]${fitted(w,h)},${deliver}`;
   else if(scene.layout==='key'){
     // Use the approved native-resolution key, despill and alpha handling.
     const {hex}=await sampleGreen((args,opts)=>ff(cwd,args,opts),scene.avatar,[0.1,seconds/2,seconds-.18],['44:44:6:6','44:44:iw-50:6']);
-    filter=`${stage};${keyedOverlay({frames,hex,place:[882,662,422,58]}).replace('[0:v]','[deck]').replace('[1:v]trim','[1:v]fps=24,trim')},subtitles=${txt},format=yuv420p[v]`;
+    const place=nativeFrame?[864,486,416,234]:[882,662,422,58];
+    filter=`${stage};${keyedOverlay({frames,hex,place}).replace('[0:v]','[deck]').replace('[1:v]trim',`[1:v]fps=24,${trimEdge}trim`)},${deliver}`;
   }else{
     const [sw,sh,x,y]=scene.layout==='host'?[902,676,12,22]:scene.layout==='split'?[636,477,24,105]:[320,240,922,382];
-    filter=`${stage};[1:v]${fitted(sw,sh)}[person];[deck][person]overlay=x=${x}:y=${y}:shortest=1,subtitles=${txt},format=yuv420p[v]`;
+    const slot=nativeFrame?fitInsideSlot({x,y,w:sw,h:sh},nativeFrame.width/nativeFrame.height):{x,y,w:sw,h:sh};
+    filter=`${stage};[1:v]${fitted(slot.w,slot.h)}[person];[deck][person]overlay=x=${slot.x}:y=${slot.y}:shortest=1,${deliver}`;
   }
   const pending=`render-${randomBytes(6).toString('hex')}.partial.mp4`;
   await ff(cwd,[...arg,'-filter_complex_threads','2','-filter_complex',filter,'-map','[v]','-map',`${camera?2:1}:a:0`,
     '-frames:v',String(frames),'-c:v','libx264','-preset','fast','-crf','17','-pix_fmt','yuv420p','-threads','4',
+    '-color_range','tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','iec61966-2-1',
     '-ar','48000','-ac','1','-c:a','aac','-b:a','160k','-movflags','+faststart',pending]);
   await rename(join(cwd,pending),join(cwd,out));
   return out;

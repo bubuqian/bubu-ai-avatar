@@ -1,4 +1,5 @@
 import {PROFILE,VIDEO_QC} from './profile.mjs';
+import {nativeVideoSize} from './dist/output-options.js';
 
 export const shotTag=(id,n)=>`scene-${id}${n===1?'':`-a${String(n).padStart(2,'0')}`}`;
 export const shotTake=(id,n)=>`take-${id}${n===1?'':`-a${String(n).padStart(2,'0')}`}.mp4`;
@@ -7,9 +8,10 @@ const finiteFace=a=>Array.isArray(a)&&a.length===3&&a.every(x=>Number.isFinite(x
 const median=xs=>{const s=[...xs].sort((a,b)=>a-b),i=s.length>>1;return (s.length%2?s[i]:(s[i-1]+s[i])/2);};
 const pct=x=>Math.round(x*1000)/10;
 
-export function technicalQC(metadata,timing){
+export function technicalQC(metadata,timing,nativeAspect){
+  const expected=nativeVideoSize(nativeAspect);
   const v=metadata?.streams?.find(s=>s.codec_type==='video'),frames=Number(v?.nb_frames),duration=Number(v?.duration);
-  if(!v||v.width!==PROFILE.width||v.height!==PROFILE.height||v.avg_frame_rate!=='24/1'||
+  if(!v||v.width!==expected.width||v.height!==expected.height||v.avg_frame_rate!=='24/1'||
     (Number.isFinite(frames)?frames<timing.frames:!Number.isFinite(duration)||duration+1/24<timing.seconds)){
     return {status:'fail',usable:false,retry:true,reasons:['片段尺寸、帧率或可用帧数不符合锁定音轨。']};
   }

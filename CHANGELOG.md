@@ -1,5 +1,12 @@
 # Bubu AI Avatar · 更新日志 / Changelog
 
+## v1.0.0-rc.16 · 2026-12-18
+
+- 新拍宽屏与竖屏先按镜位合成定妆，再用接近原 1024×768 像素预算的画面生成。全屏人物不再默认虚化补边。6 个内置场景分别适配 3 种取景，旧项目保留原配方。
+- 安装后可在当前对话开始；Agent 可展示 22 套主题图册。合并创作确认，保留素材授权、定妆验收和真实试听。预检提前发现动画区间过长。
+- New full-frame widescreen and vertical shots use matching portrait compositions and similar pixel budgets. Six backgrounds adapt to three formats. Existing 4:3 projects keep their original recipes.
+- Continue in the current conversation, browse all 22 visual themes or delegate the design. Group creative reviews without bypassing consent, portrait or audio approval. Preflight checks the source animation length.
+
 ## v1.0.0-rc.15 · 2026-12-18
 
 - 胸像、头像可以保留近景。确需补全时可交给有原图编辑能力的 Agent，或单独确认本机 H3 Image 补全。抠图不触发补画和安装。

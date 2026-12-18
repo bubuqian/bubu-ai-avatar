@@ -16,9 +16,9 @@ const fingerprint=values=>{
   let h=2166136261;for(let i=0;i<serialized.length;i++)h=Math.imul(h^serialized.charCodeAt(i),16777619);
   return (h>>>0).toString(16);
 };
-export const presenterFingerprint=(data,s)=>fingerprint([data.mode,data.stage,data.anchor,data.motionRef,data.tailAnchor,s.layout==='board',s.audio,s.avatar,
+export const presenterFingerprint=(data,s)=>fingerprint([...(data.nativeAspect?[data.nativeAspect]:[]),data.mode,data.stage,data.anchor,data.motionRef,data.tailAnchor,s.layout==='board',s.audio,s.avatar,
   pictureChoice(s),s.text,s.language,s.motion,directionMode(s),s.actionPlan,s.performancePlan]);
-export const takeFingerprint=(data,s)=>fingerprint([data.mode,data.presentation||null,data.explainer||null,data.stage,data.anchor,data.motionRef,data.tailAnchor,
+export const takeFingerprint=(data,s)=>fingerprint([...(data.nativeAspect?[data.nativeAspect]:[]),data.mode,data.presentation||null,data.explainer||null,data.stage,data.anchor,data.motionRef,data.tailAnchor,
     data.captions,data.aiLabel,data.outputFormat,data.portraitAlign,data.portraitFraming,
     ...(data.mode==='talk'&&data.outputFormat==='wide'?[data.wideCropTop]:[]),s.text,s.language,s.motion,s.layout,
     s.avatar,pictureChoice(s),s.audio,s.broll,s.animation,s.animationHtml,s.visual,s.pages,s.graphic,s.corner,directionMode(s),s.actionPlan,s.performancePlan,

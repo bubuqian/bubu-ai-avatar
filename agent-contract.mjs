@@ -17,6 +17,8 @@ const editorFallback=choice(['unavailable','local-only']);
 const orientation={...choice(orientations),
  description:'传成片比例，不是定妆照比例：16:9 宽屏（默认）、4:3 横屏（仅口播）、9:16 竖屏（口播或上下分屏演示）。英文枚举仅供旧版兼容。 / Use the final video ratio, not the portrait image: 16:9 widescreen (default), 4:3 landscape (talk only), 9:16 portrait (talk or stacked slides). Non-ratio values are legacy aliases.'};
 const graphicStyle=choice(VISUAL_TEMPLATES.map(t=>t.id));
+const mode=choice([...Object.keys(PRESENTATION_MODES),'lecture','talk']);
+const portraitProject={type:template,mode,orientation};
 const backdropId=choice(BACKDROPS.map(b=>b.id));
 export function portraitStage(input,ui){
  const library=input.backdropId!==undefined,upload=input.background!==undefined;
@@ -69,9 +71,9 @@ const catalog={
  capabilities:['查看本机工作室连接和原生导演能力；不启动服务或模型。','Discover local Studio connectivity and native direction. No service start or inference.'],
  backdrops:['离线列出内置场景。deskForeground 表示桌沿遮挡，autoMic 表示按估计嘴位放置麦克风。将 id 作为 backdropId 传给 portrait，从原照抠图合成，无需 H3 Image。',
    'List built-in scenes offline. deskForeground marks a desk edge in front; autoMic places a boom mic by the estimated mouth position in the still. Pass an id to portrait as backdropId for a local cutout. No H3 Image required.'],
- templates:['离线列出视觉主题。传 id 查看设计和变体，另传 source:true 读取 HTML 范例，可用 variant 指定列出的文件名。创建时将 id 传给 graphicStyle，范围传给 themeScope。',
-   'List visual themes offline. Pass id for design notes and variants, add source:true for sample HTML and optionally variant for a listed filename. Pass the id as graphicStyle and the scope as themeScope on create.',
-   {id:graphicStyle,variant:txt,source:bool}],
+ templates:['离线列出视觉主题。用户想自己挑时传 gallery:true，展示全部图册页。按编号查 id，另传 id 查看设计和变体，加 source:true 读 HTML，variant 指定列出的文件。创建时把 id 传给 graphicStyle，范围传给 themeScope。',
+   'List visual themes offline. For user selection pass gallery:true alone and show all pages. Match the printed number to the id. Separately pass id for design notes, source:true for sample HTML and optionally variant for a listed filename. Pass the id as graphicStyle and the scope as themeScope on create.',
+   {id:graphicStyle,variant:txt,source:bool,gallery:bool}],
  creative_guide:['由你自己编排分镜和创作动效，获取约束和示例，不调用模型。','Get production rules and examples. Author the scenes and artwork yourself, without a second model.',
    {type:choice(['explainer','presentation']),graphicStyle,themeScope}],
  next_step:['读取制作进度、下一步和需要确认的事项，不提交任务。','Read the next action and review gates for this project without submitting work.',{...write},['projectId']],
@@ -96,14 +98,14 @@ const catalog={
    {needsBody:bool,editor:choice(['unknown','local','cloud','unavailable','local-only']),withBackground:bool}],
  extend_portrait:['仅在确认需要补身体、当前助手无可用原图编辑能力、本人同意本机重绘后，用原照提交一次本机 H3 Image 半身定妆草稿。先查 portrait_route，不自动安装或采用。',
    'Only after portrait_route, confirmed need, no usable Agent photo editor and explicit permission for local redraw. Create a single H3 Image waist-up draft from the original. Never installs or approves.',
-   {title:txt,photo:txt,background:txt,backdropId,stage:choice(['plain','studio','green']),position:choice(['center','left','right']),
+   {...portraitProject,title:txt,photo:txt,background:txt,backdropId,stage:choice(['plain','studio','green']),position:choice(['center','left','right']),
      target:choice(framingTargets),wideCropTop:{type:'integer',minimum:0,maximum:WIDE_MAX_TOP},consent:bool,
      needsBody:bool,editor:editorFallback,redrawApproved:bool},['photo','consent','needsBody','editor','redrawApproved']],
  doctor:['检查当前安装和队列，不启动服务','Inspect this installation and queue, without starting a service'],
  media_info:['经授权只读检查一份本机图片、音频或视频。用实测时长，不自行计算。未导入项目。','With consent, measure one local image, audio or video file without importing. Use the reported durations.',
    {file:txt,consent:bool},['file','consent']],
  start:['在本机启动布布 AI 数字人，不打开网页','Start Bubu AI Avatar on loopback without a browser'],
- guide:['按材料、目的和成片比例推荐模板。向用户展示 aspectLabel。','Recommend a template by material, goal and output ratio. Show aspectLabel to the user; no rendering.',
+ guide:['按材料、目的和成片比例选型。展示 aspectLabel；如有 styleChoice，询问推荐、浏览图册或自定义。','Recommend a format by material, goal and output ratio. Show aspectLabel; when styleChoice applies, offer automatic, gallery or custom styling.',
  {material:choice(guideOptions.material),goal:choice(guideOptions.goal),orientation,presenter:bool,topic:txt,graphicStyle,themeScope}],
  presenters:['列出可用数字人，不发送素材','List usable local presenter profiles without opening media'],
  projects:['经用户同意后列出进行中的项目摘要（每页 12 个），不含台词和路径。选定后用 inspect 接续。','With consent list active project summaries (12 per page), excluding scripts and paths. Use inspect on the selected project to resume.',
@@ -114,9 +116,9 @@ const catalog={
  shows:['只读列出栏目；传 showId 和 showRev 读取该版本的创作偏好。用相同编号和版本 create 新一期，仍需确认授权。',
    'List series. Pass showId and showRev to read preferences for one revision. Supply both to create a new episode. Consent still required.',
    {showId:{...txt,pattern:'^show-[a-f0-9]{24}$'},showRev:positive}],
- portrait:['复用合适的定妆照；新建推荐正面到腰，胸像与头像也可用近景。确需补身体先查 portrait_route，本地抠图不重绘。backdropId 或 background 二选一。默认半身；target 选 lecture（16:9 讲解）、wide（16:9 口播）、portrait、native、stack、split、pip。用 inspect 展示 framingPreview 和原图后才验收。',
-   'Reuse a suitable look. Bust portraits and headshots can stay close. Use portrait_route only for missing body detail. Otherwise request a front-facing waist-up photo including shoulders and arms. Local cutout, backdropId OR background. Defaults to waist-up. Choose target lecture (16:9), wide (16:9 talk), portrait, native, stack, split or pip. Review inspect.framingPreview and the original before use.',
- {title:txt,photo:txt,background:txt,backdropId,stage:choice(['plain','studio','green']),shot:choice(['half','wide','medium','close']),position:choice(['center','left','right']),
+ portrait:['先选制作方式和成片比例。nativePortrait:1 时传 guide.portraitDefaults 中的 type、mode（如有）、orientation，勿猜 target。优先复用合适的定妆照；新建推荐正面到腰，胸像与头像可用近景。确需补身体先查 portrait_route。原照本地抠图，backdropId 或 background 二选一。通过 inspect 展示实际取景和讲稿，请用户验收。',
+   'Choose the format first. With nativePortrait:1 pass type, mode (if present) and orientation from guide.portraitDefaults; do not guess target. Reuse a suitable look or request a front-facing waist-up photo with shoulders and arms. Bust portraits and headshots can stay close. Use portrait_route only for missing body detail. Local cutout, backdropId OR background. Show the delivery view from inspect with the script for approval.',
+ {...portraitProject,title:txt,photo:txt,background:txt,backdropId,stage:choice(['plain','studio','green']),shot:choice(['half','wide','medium','close']),position:choice(['center','left','right']),
    target:choice(framingTargets),zoom:{type:'integer',minimum:85,maximum:115},wideCropTop:{type:'integer',minimum:0,maximum:WIDE_MAX_TOP},consent:bool},['photo','consent']],
  create:['新建项目。验收本次定妆后从 inspect 原样传入 portraitDraft、anchorAsset 和 stage，继续同一项目。orientation 传成片比例；知识讲解用 16:9。知识讲解和所有演示版式可从 templates 选择 graphicStyle。themeScope 可选 show（整片主题，需 themePackaging:1）或 graphics（仅图解）。',
  'Create from an approved look and a script, scenes or deck; use absolute paths. For a new portrait pass portraitDraft, anchorAsset and stage from inspect to continue in place. Pass the video ratio in orientation; use 16:9 for explainers. Explainers and all presentation modes accept graphicStyle from templates and themeScope: show (whole video, requires themePackaging:1) or graphics (graphics only).',
@@ -125,8 +127,8 @@ const catalog={
  showId:{...txt,pattern:'^show-[a-f0-9]{24}$'},showRev:positive,
  stage:txt,centered:bool,captions:bool,orientation,
  wideCropTop:{type:'integer',minimum:0,maximum:WIDE_MAX_TOP,multipleOf:2,
-   description:'仅宽屏口播：不传保留全高，传偶数像素则满幅裁切。 / Wide talk only. Omit for full height, or set the even-pixel top of a full-bleed crop.'},script:txt,scenes,
- mode:choice([...Object.keys(PRESENTATION_MODES),'lecture','talk']),deck:txt,...options},['type','title','consent','anchorApproved']],
+   description:'仅旧版 4:3 转宽屏口播用，指定偶数像素裁切位置。新定妆不传。 / Optional even-pixel offset for legacy 4:3 to wide presenter crops only. Omit with native portraits.'},script:txt,scenes,
+ mode,deck:txt,...options},['type','title','consent','anchorApproved']],
  apply:['应用课件讲稿与逐页证据','Apply presentation scenes with exact supporting quotes',{...write,scenes,deck:txt,...options},['projectId','rev']],
  edit:['按最新 rev 修改一段，不生成。省略动作 cues 保留编排，明确传 cues:[] 才清除。素材传本地绝对路径；动画取用 start/end 与展示 at/until 用秒，字幕 cues 用毫秒。改词或动作后须重新试听。',
  'Patch one scene at its latest rev without rendering. Omit gesture cues to keep them, send cues:[] to clear. Use local absolute paths, source start/end and display at/until in seconds, caption cues in ms. Review audio again after speech or performance changes.',
@@ -187,11 +189,16 @@ export function validate(cmd,input){
  };
  walk(input,spec.inputSchema,cmd);
  if(input.voiceClip&&!/\.(mp4|mov|webm)$/iu.test(input.voiceRef||''))throw Error(input.ui==='zh'?'请为音色片段选择一段自拍视频。':'Select a selfie video for the voice clip.');
- if(cmd==='portrait'||cmd==='extend_portrait')portraitStage(input,input.ui);
+ if(cmd==='portrait'||cmd==='extend_portrait'){
+   portraitStage(input,input.ui);
+   if(input.type)projectOrientation(input,input.ui);
+ }
  if(cmd==='extend_portrait'&&(!input.needsBody||!input.consent||!input.redrawApproved))
    throw Error(input.ui==='zh'?'请先确认确需补身体、原照使用权和本机重绘授权。':'Confirm the need, photo rights and permission to redraw locally first.');
  if(cmd==='create')projectTheme(input.type,input,input.ui||input.language);
  if(cmd==='create'&&!input.showId)projectOrientation(input,input.ui||input.language);
+ if(cmd==='templates'&&input.gallery&&(input.id!==undefined||input.source||input.variant!==undefined))
+   throw Error(input.ui==='zh'?'查看全部图册时请只传 gallery:true 和界面语言。':'Request the gallery with just gallery:true and the UI language.');
  if(cmd==='templates'&&(input.source||input.variant!==undefined)&&!input.id)
    throw Error(input.ui==='zh'?'请先从 templates 列表中选择 id。':'Choose an id from templates first.');
  if(['shows','create'].includes(cmd)&&((input.showId===undefined)!==(input.showRev===undefined)))

@@ -25,8 +25,18 @@ def observe(anchor_name, clip_name, wanted, fractions):
         return [fw / w, (x + fw / 2) / w, (y + fh / 2) / h]
 
     anchor = cv2.imdecode(np.fromfile(anchor_name, dtype=np.uint8), cv2.IMREAD_COLOR) if anchor_name != '-' else None
-    anchor = cv2.resize(anchor, (1024, 768), interpolation=cv2.INTER_AREA) if anchor is not None else None
     cap = cv2.VideoCapture(clip_name)
+    # Compare the approved still at the clip's actual inference scale. A
+    # hardcoded 4:3 resize distorts faces (especially on vertical shots).
+    if anchor is not None:
+        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        if anchor_name == clip_name or min(width, height) <= 0:
+            # Static framing checks have no inference clip. Keep the old
+            # 4:3 detector scale while preserving other reference ratios.
+            h, w = anchor.shape[:2]
+            width, height = (1024, 768) if abs(w/h-4/3) < .025 else (round(w*1024/max(w,h)), round(h*1024/max(w,h)))
+        anchor = cv2.resize(anchor, (width, height), interpolation=cv2.INTER_AREA)
     rows = []
     for at in fractions:
         index = min(wanted - 1, round(at * (wanted - 1)))

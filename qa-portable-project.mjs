@@ -163,6 +163,8 @@ test('portable deck moves to fresh storage with ownership, approved clips and al
   assert.deepEqual(await readFile(join(dest.root,'assets',media.final)),video);
   assert.deepEqual(await readFile(join(dest.root,'assets',clip.audio)),wav);
   assert.equal(canReusePortable(copy.draft,clip),true);
+  assert.equal(canReusePortable({...copy.draft,nativeAspect:'9:16'},clip),false);
+  assert.equal(canReusePortable(copy.draft,{...clip,basis:{...clip.basis,nativeAspect:'16:9'}}),false);
   const different=structuredClone(copy.draft);different.scenes[0].motion='point';
   assert.equal(canReusePortable(different,clip),false);
   const restored=await unpack(ctx,await pack(dest,copy));

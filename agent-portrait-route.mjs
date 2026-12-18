@@ -13,10 +13,10 @@ export async function portraitRoute(input,ctx){
     const cloud=input.editor==='cloud';
     return answer(cloud?'ask-before-upload':'ask-before-edit',
       (cloud?'先说明服务商及会传出的照片，单独取得上传许可。':'先确认照片只在本机处理。')+
-      '征得重绘同意后，从原照向下扩到腰部，保留脸、发型和已有衣物；不要用上一张合成结果反复生成。展示 4:3 候选和交付取景，验收后用 create.anchor 导入成品。相似度可能变化。',
+      '征得重绘同意后，从原照向下扩到腰部，保留脸、发型和已有衣物；不要用上一张合成结果反复生成。按人物区域比例展示候选和交付取景，验收后用 create.anchor 导入成品。相似度可能变化。',
       (cloud?'Name the service and photos first. Request separate permission before upload. ':'Confirm local processing. ')+
-      'Obtain redraw approval. Extend the original down to the waist once. Preserve the face, hair and visible clothing. Likeness may drift. Show both 4:3 and delivery framing; only then import the approved result with create.anchor.',
-      {cloud,requiresRedrawApproval:true,output:'4:3, 1536×1152, PNG'});
+      'Obtain redraw approval. Extend the original down to the waist once. Preserve the face, hair and visible clothing. Likeness may drift. Match the presenter area and show the actual delivery preview; only then import the approved result with create.anchor.',
+      {cloud,requiresRedrawApproval:true,output:'PNG, presenter ratio, short edge ≥768 px / 人物区域比例，短边至少 768 像素'});
   }
   if(!['unavailable','local-only'].includes(input.editor))throw Error('未知编辑能力 / Unknown editor');
   if(!ctx.api)return answer('check-studio','未连接工作室，不能判断是否已安装。','Studio is offline; installation status is unknown.');

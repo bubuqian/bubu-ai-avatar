@@ -235,7 +235,7 @@ anchor.confirmCenter¦确认当前定妆照的人物居中¦Confirm the presente
 anchor.source¦定妆照来源¦Reference portrait source
 anchor.reuse¦复用已有定妆照¦Use an existing reference
 anchor.create¦从原照制作¦Create from a source photo
-anchor.reuseHint¦已有清晰的 4:3 定妆照就直接用，不需要再选人物原照。建议 1536×1152，头顶、肩和上身完整。¦Use a clear 4:3 reference without selecting another photo. Recommended: 1536×1152 with the head, shoulders, and upper body fully visible.
+anchor.reuseHint¦已有定妆照可直接用，短边至少 768 像素。请与人物画幅一致，保留头顶、双肩和手势空间。原 4:3 素材可兼容复用。¦Use a finished portrait matching the presenter frame, at least 768 px on its short edge. Leave headroom and space for gestures. Legacy 4:3 portraits are supported.
 anchor.choose¦选择已有定妆照¦Choose an existing reference
 anchor.method¦定妆方式¦Reference creation method
 anchor.cutout¦保留原照，只换背景（推荐）¦Keep the original photo, replace the background (recommended)
@@ -249,7 +249,7 @@ anchor.choosePhoto¦选择原照¦Choose source photo
 body.options¦想把近景补成半身？¦Want a waist-up view from a close-up?
 body.keep¦可以直接保留近景。若需要手势空间，优先换一张露出双肩、手臂和腰部的原照。¦You can keep the close-up. For more gesture space, a source photo showing both shoulders, arms and waist works best.
 body.agent¦给当前 Agent 的提示词¦Prompt for your current Agent
-body.prompt¦请先向我确认肖像使用授权。如果需要云端处理，请说明照片将发送到哪里并征得我的明确同意。仅使用我提供的原照，一次性向外延展到腰部，不要用生成结果反复重绘。保持原有脸部、发型、服装和光线不变，完整保留头顶和双肩，两侧给手臂留出空间。输出一张原生高质量 4:3 横向定妆照（建议 1536×1152），不要放大低清图。请把成品交给我核对，再由我从「复用已有定妆照」导入。¦First confirm that I have permission to use the portrait. If cloud processing is needed, tell me where the photo will go and get my explicit consent first. Extend only the original photo I provide to a waist-up view in one pass. Do not use generated images as new references. Preserve the face, hair, clothing and lighting. Include the full head and both shoulders, with room for the arms. Return one high-quality native 4:3 landscape reference (ideally 1536×1152), not an upscaled low-resolution image. Let me review it and import it through “Use an existing reference”.
+body.prompt¦请先向我确认肖像使用授权。如果需要云端处理，请说明照片将发送到哪里并征得我的明确同意。仅使用我提供的原照，一次性向外延展到腰部，不要用生成结果反复重绘。保持原有脸部、发型、服装和光线不变，完整保留头顶和双肩，两侧给手臂留出空间。输出一张原生高质量 {aspect} 定妆照（建议 {size}），不要放大低清图。请把成品交给我核对，再由我从「复用已有定妆照」导入。¦First confirm that I have permission to use the portrait. If cloud processing is needed, tell me where the photo will go and get my explicit consent first. Extend only the original photo I provide to a waist-up view in one pass. Do not use generated images as new references. Preserve the face, hair, clothing and lighting. Include the full head and both shoulders, with room for the arms. Return one high-quality native {aspect} portrait (ideally {size}), not an upscaled low-resolution image. Let me review it and import it through “Use an existing reference”.
 body.privacy¦仅复制文字，不会发送照片或路径。先确认肖像授权和是否同意云端处理，再自行向 Agent 提供原照。¦Only text is copied. No photo or path is sent. Confirm portrait rights and whether you agree to cloud processing before sharing the original with your Agent yourself.
 body.copy¦复制提示词¦Copy prompt
 body.copied¦提示词已复制，未发送照片。¦Prompt copied. No photo was sent.
@@ -623,7 +623,9 @@ frame.target.lecture¦16:9 主讲镜头¦16:9 presenter shot
 frame.target.pip¦16:9 圆形头像¦16:9 circular inset
 frame.preview¦成片取景预览 · {target}¦Delivery preview · {target}
 frame.adjust¦确认头顶和手势空间。调整景别、位置或缩放后请重新合成。¦Check headroom and gesture space. Recompose after changing the framing, position or scale.
-frame.review¦请核对头顶和手势空间。预览仅用于验收，生成仍用 4:3 原片。¦Check headroom and gesture space. This is a preview only; generation uses the 4:3 original.
+frame.review¦请核对头顶、双肩和手势空间。¦Check headroom, shoulders and room for gestures.
+frame.direct¦按 {aspect} 满幅制作。先选择背景，再调整人物位置和大小，无需补边。¦Full-frame {aspect}. Choose a background, then adjust presenter size and placement. No side fill.
+frame.mismatch¦定妆照与当前画幅或镜位不匹配，请按新构图重新制作或导入。¦Recompose or import a portrait matching this format and camera.
 frame.tight¦请核对头顶和下缘。近景合适可直接采用；需要更多手势空间时，再换拍到腰部的原照。¦Check the top and bottom edges. Keep this close-up if it works, or choose a waist-up photo for more gesture space.
 frame.bust¦原照看起来是胸像，可以按胸像继续。检查双肩和下缘，想展示手势再换半身照。¦This looks like a bust portrait. Keep this framing after checking the shoulders and bottom edge, or use a waist-up photo for gestures.
 frame.head¦原照看起来是大头照，可按近景使用，也适合圆形头像。请核对额头和下巴，不会补画身体。¦This looks like a headshot. A close-up or circular inset can work. Check the forehead and chin. No body is generated.
@@ -633,7 +635,7 @@ frame.noMic¦为避免挡脸，本次未叠加麦克风。¦The microphone was o
 frame.noDesk¦为避免遮挡，本次未叠加桌面前景。¦The desk foreground was omitted to avoid occlusion.
 frame.approx¦取景示意，实际人脸定位、页面或落位可能有差异。¦Framing estimate only. Face detection, slides and placement may vary.
 frame.loading¦正在预览成片取景…¦Preparing the delivery preview…
-frame.unavailable¦无法预览取景，请打开 4:3 候选原图核对。¦Preview unavailable. Check the 4:3 candidate image instead.
+frame.unavailable¦无法预览取景，请打开候选原图核对。¦Preview unavailable. Check the original candidate image.
 frame.wide¦偏远 · 留更多环境¦Wider · more of the setting
 frame.medium¦中景 · 常规口播¦Medium · standard presenter framing
 frame.close¦偏近 · 突出五官¦Closer · emphasize the face
@@ -827,7 +829,7 @@ background.historical¦历史背景图¦Previous background
 background.selected¦已选用¦Selected
 background.pendingAlternate¦待确认 · 当前仍使用上方已选背景¦Awaiting approval · previous selection stays active
 background.requireReview¦确认后才会用于定妆照¦Approval required before using
-background.compositeHint¦已选背景会按 4:3 居中裁切后直接合成，不重绘。¦The selected background is center-cropped to 4:3 and composited without redrawing.
+background.compositeHint¦先按人物画幅取景，再合成人像，不重绘。¦The background is framed for the presenter before compositing, without redrawing.
 background.referenceHint¦已选背景会作为下一张定妆照的环境参考。¦The selected background guides the environment in the next reference.
 background.emptyHint¦只生成空场景，不把原照交给背景模型。预览满意后点「用作定妆背景」。¦Only an empty scene is generated. The background model does not receive the portrait. Review the scene and choose Use as reference background.
 background.uploadHint¦建议选无人物、构图清晰的场景图。¦Choose a clear, well-composed background without people.

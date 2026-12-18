@@ -2,6 +2,8 @@
 
 **22 套内置视觉模板，可直接用，也可交给 Agent 自由创作。** [按用途选模板](#22-templates) · [English](#english)
 
+在助手中，跟它说「帮我选」「我想看全部主题」或直接描述风格。看[图册上页](docs/gallery-zh-1.jpg)和[图册下页](docs/gallery-zh-2.jpg)，告诉它图上的编号即可。
+
 在「知识讲解」或「演示讲解」新建页选择 **视觉主题**，用左右箭头浏览。演示项目可切到「PPT 包装」查看示例版式，示例不读取你的素材。已有项目可在标题旁点当前主题，预览后应用；取消不保存，更改可撤销。新项目默认 Folio · 整片主题，旧项目和旧栏目保持原样。
 
 **整片主题**按实际版式设计，不会把所有装饰同时贴上去：
@@ -27,7 +29,7 @@
 
 用 `inspect` 核对实际挂载的内容。内置图解采用音轨后可用 `preview_graphic` 预演；原创动效按 `scene_brief` 的时长与安全区制作。外部动画或视频存在时优先播放它，移除后再显示图解。PPT 中的数字、单位与所引页面对应。
 
-允许 Agent 自由创作时，推荐使用知识讲解或演示讲解的「智能自由编排」。Agent 可以从零写 HTML 动画，也可以只借鉴模板的字体、动效或配色。将动画用于图解或人物旁注，保留的 PPT 原页单独展示。先用实际旁白预演，由你确认后再采用。
+允许 Agent 自由创作时，推荐使用知识讲解或演示讲解的「智能自由编排」。Agent 可以从零写 HTML 动画，也可以只借鉴模板的字体、动效或配色。将动画用于图解或人物旁注，保留的 PPT 原页单独展示。先用实际旁白预演。你可在采用配音时授权助手检查动效并继续生成；也可要求逐镜确认。
 
 在应用目录运行 `node agent.mjs templates`。MCP 工具为 `avatar_templates`。不需要运行服务或模型。按需传下面的 JSON（CLI 用 `node agent.mjs templates --file request.json` 或 `node agent.mjs templates -` 从标准输入读取）。
 
@@ -35,7 +37,7 @@
 {"ui":"zh","id":"glass-v1","source":true}
 ```
 
-1. 先用 `{}` 列目录，按论证和受众选择。只有需要再设计时才读取源码。用 `variant` 可选返回的示例文件名，不能传任意路径。
+1. 用户想挑选时传 `{"gallery":true,"ui":"zh"}`，展示返回的全部图册；按图上编号匹配 `id`，不要用序号推算。自动推荐时先用 `{}` 列目录，按论证和受众选择。只有需要再设计时才读取源码。用 `variant` 可选返回的示例文件名，不能传任意路径。
 2. 在 `guide`、`creative_guide`、`create` 的其他必填字段外传 `"graphicStyle":"glass-v1","themeScope":"show"`。仅图解使用 `"themeScope":"graphics"`。整片主题需 `capabilities.themePackaging` 为 1；旧服务即使能列出模板也要先在空闲时由用户重启。栏目可保存这两个字段。
 3. 例如讲“为什么删掉文件还能找回”：可取玻璃折射边缘、暗字和浮层的层级关系，用文档从列表移入回收站的动作解释。不要把范例的三栏、文案或数字也照抄过来。需要原创动效时，走 [项目 Skill 的验收流程](skills/avatar-studio/SKILL.md)，逐段依据实际音轨和安全区创作。
 
@@ -47,7 +49,9 @@ Check actual bindings with `inspect`. Use `preview_graphic` after audio approval
 
 **Choose from 22 built-in templates or let your agent design original motion graphics.** [Find a theme by use case](#22-templates).
 
-Use an explainer or a free-form presentation for original animation. Your agent can author HTML from scratch or borrow typography, motion or colors from a template. Use custom art for a diagram or presenter callout and show any original slide separately. Preview with actual narration before approving.
+In chat, ask the agent to choose, show all looks or follow your style brief. Send a number from the gallery: [page 1](docs/gallery-en-1.jpg), [page 2](docs/gallery-en-2.jpg).
+
+Use an explainer or a free-form presentation for original animation. Your agent can author HTML from scratch or borrow typography, motion or colors from a template. Use custom art for a diagram or presenter callout and show any original slide separately. At narration review you can delegate visual checks and authorize rendering, or ask to review each shot.
 
 Select **Visual theme** for an explainer or presentation. Switch to **Framed PPT** to see a sample without sharing your slides. In existing projects click the theme by the title to preview, apply, cancel or undo. New projects use Folio · Whole video. Earlier projects and series keep their settings.
 
@@ -55,7 +59,7 @@ Select **Visual theme** for an explainer or presentation. Switch to **Framed PPT
 
 - Styles affect native boards, safe-area callouts and newly imported text-only web graphics. They do not repaint slide images, adopted custom artwork, exported videos or the presenter background. Manual edits and script-only projects are unchanged.
 - Samples illustrate the visual language. Production adjusts to text length, captions, speech and safe areas. News and finance examples use demo data, not live feeds. Glass uses Mint C; other sample variants are references. Explicit revisions and custom artwork take precedence. Check reuse before rendering. Without a compatible browser runtime, basic text graphics may appear instead.
-- Use `node agent.mjs templates` or MCP `avatar_templates` offline. Browse with `{}`, then request one design with `{"id":"glass-v1","ui":"en","source":true}`. CLI accepts `--file request.json` or `-` for stdin. Optional `variant` must be a returned sample filename.
+- Use `node agent.mjs templates` or MCP `avatar_templates` offline. For user selection pass `{"gallery":true,"ui":"en"}` and show every page. Match the printed number, not the list position. For recommendations browse with `{}`, then request one design with `{"id":"glass-v1","ui":"en","source":true}`. CLI accepts `--file request.json` or `-` for stdin. Optional `variant` must be a returned sample filename.
 - Supply `graphicStyle` and `themeScope` alongside required inputs on `guide`, `creative_guide` and `create`. Use `show` for a video theme (requires `capabilities.themePackaging:1`) and `graphics` for graphics alone. The offline catalog does not imply server support. Save both settings in a series; restart only with permission when idle.
 - Borrow typography, hierarchy and motion, not sample claims. For example, use refractive layers and a moving document to explain a recycle bin rather than copying the sample's three-column comparison. Follow the [bundled Skill](skills/avatar-studio/SKILL.md) to author, review and adopt per-scene animation.
 

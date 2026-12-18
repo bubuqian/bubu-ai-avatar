@@ -1,4 +1,36 @@
-// The mobile delivery recipe is post-processing. FastH3 keeps its native 4:3 framing.
+// Historical shots keep their 4:3 plate. Only an explicitly bound new portrait
+// opts into a different inference raster. Leave this absent on old snapshots.
+export const NATIVE_FRAMING_VERSION='avatar-native-frame@1';
+const frames=Object.freeze({
+  '4:3':[1024,768,1536,1152],
+  '16:9':[1184,672,1536,864],
+  '9:16':[672,1184,864,1536]
+});
+function raster(aspect='4:3'){
+  if(typeof aspect!=='string'||!Object.hasOwn(frames,aspect))throw Error('不支持的人物比例 / Unsupported presenter aspect');
+  return frames[aspect];
+}
+export function nativeVideoSize(aspect){const [width,height]=raster(aspect);return {width,height};}
+export function nativePhotoSize(aspect){const [,,width,height]=raster(aspect);return {width,height};}
+// T8 accepts multiples of 32. 6 pixels of overscan keep all three rasters
+// within 1.2% of the 1024×768 compute budget; align the top-left to chroma.
+export function nativeWindow(aspect){
+  const {width,height}=nativeVideoSize(aspect);
+  const x=aspect==='9:16'?2:0,y=aspect==='16:9'?2:0;
+  return {x,y,width:width-(x?6:0),height:height-(y?6:0)};
+}
+export function frameAspect(target){
+  return ({wide:'16:9',lecture:'16:9',portrait:'9:16'})[target]??'4:3';
+}
+export function anchorAspect(width,height){
+  return Object.keys(frames).find(key=>Math.abs(width/height-frames[key][2]/frames[key][3])<=(key==='4:3' ? .025 : .002));
+}
+export function projectFrameTarget(draft){
+  const presentation=draft.presentation??draft.deckWork;
+  if(presentation)return ({slides:'pip',vertical:'stack','side-by-side':'split'})[presentation.mode]||'lecture';
+  if(draft.explainer||draft.mode==='lecture')return 'lecture';
+  return draft.outputFormat==='portrait'?'portrait':draft.outputFormat==='wide'?'wide':'native';
+}
 export const MOBILE_OUTPUT=Object.freeze({id:'avatar-mobile-layout@1.0.0',width:720,height:1280});
 export const NATIVE_AVATAR=Object.freeze({width:1024,height:768});
 // Wide is a delivery choice only. Never infer it from a missing field:

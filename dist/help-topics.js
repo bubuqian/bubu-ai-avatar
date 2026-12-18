@@ -35,7 +35,7 @@ export const topics={
     ['在「从原照制作」选择「AI 生成背景图」或「H3 重绘人物与背景」后，点「配置 H3 Image」。复制指令给本机 Agent 或按清单手动配置。点「重新检测」后再手动生成。','In Create from a source photo, choose Generate a background or Redraw presenter and background with H3, then Set up H3 Image. Copy the instructions for your local agent or use the manual checklist. Recheck, then click Generate.'],
     ['只换场景，首选原照抠图，搭配内置背景或自带照片，不用 H3 Image。需要新场景，优先只生成空背景。','Keep the original person. Use a cutout with a built-in or uploaded background, no H3 Image required. For custom settings, generate the empty scene only.'],
     ['只有头像却需要半身？先换原照或改近景。确实缺少身体、要换装或改姿势时才考虑重绘，五官可能改变，须重新验收。','Need a torso but only have a headshot? Try another photo or a closer crop. Only consider redrawing for missing anatomy, wardrobe or pose changes. Review likeness again.'],
-    ['原照短边至少 600 像素，脸和肩膀要清楚。已有合适的 4:3 定妆照可以直接验收，不必重新生成。','Use a clear face and shoulders with a short edge of at least 600 px. Approve an existing 4:3 portrait directly if you have one.'],
+    ['原照短边至少 600 像素，脸和肩膀要清楚。有定妆照可直接验收，短边至少 768 像素，取景要与成片中的人物区域匹配。','Use a clear face and shoulders with a short edge of at least 600 px. You can approve an existing portrait that fits the presenter area (short edge ≥768 px).'],
     ['竖屏上下分屏用居中人物。需要手势时给双臂留空间，先看头顶和手指有没有被裁掉。','Center the presenter for stacked portrait video. Leave arm room for gestures and check the crop at the head and fingertips.'],
     ['先确认有权使用本项目的肖像、声音和素材，换项目时需要重新确认。','Confirm rights to this project’s likeness, voice and media. Each new project needs its own confirmation.']
   ],
@@ -138,8 +138,8 @@ export function agentPrompt(firstRun,target,language){
   const limits=tr('不改 ComfyUI、不上传资料、不建项目、不生成。分别报告连接和 Skill 加载状态，未验证就注明未验证。',
     'Do not change ComfyUI, upload data, create a project or render anything. Report connection and Skill loading separately. Mark unverified steps as such.');
   const methodStep=method.choice?
-    tr(`为 ${name} 运行只读预检：${agentPreflight(target,language)}。复用现有 Skill；写入个人 Skill 前单独问我，不覆盖。说明怎样在新对话验证。`,
-       `Run the read-only check for ${name}: ${agentPreflight(target,language)}. Reuse the existing Skill. Ask separately before writing a personal Skill and never overwrite it. Explain how to verify it in a new chat.`):
+    tr(`为 ${name} 运行只读预检：${agentPreflight(target,language)}。复用现有 Skill；写入个人 Skill 前单独问我，不覆盖。告诉我如何在当前对话开始制作。`,
+       `Run the read-only check for ${name}: ${agentPreflight(target,language)}. Reuse the existing Skill. Ask separately before writing a personal Skill and never overwrite it. Explain how to start creating in this chat.`):
     tr(...method.prompt);
   return [request,check,methodStep,consent,
     tr('接入后运行 node agent.mjs doctor --language zh 和 node agent.mjs capabilities --language zh 验证。',

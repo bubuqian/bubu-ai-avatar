@@ -20,7 +20,7 @@ Already installed? Give your agent the original app folder instead of downloadin
 
 > Use Bubu AI Avatar to help me make a presenter video.
 
-You don't need a topic, duration or template in the first message. The agent will guide you. If the new Skill isn't loaded yet, start a fresh chat in that agent.
+Stay in this chat. The agent asks for your topic and duration. For explainers or presentations, let it choose a style, ask to see the full gallery or describe your own look. Usually you review the portrait and plan together, then hear the complete narration and decide whether to render.
 
 **Prefer the editor?** Double-click **Start-Bubu-AI-Avatar.bat** in the app folder. In the browser, select **Projects → New project** and choose a format.
 
@@ -75,7 +75,7 @@ The following commands are for the agent. Run them from the verified app folder 
 
 1. `node install.mjs --check --for portable --language en` inspects without changes. Review the path, service and `actions`. If no actions are pending, proceed to verification.
 2. Ask separately before saving settings, starting the service or remembering the folder. Only after approval of all proposed actions, run `node install.mjs portable --yes --language en`. The file `%LOCALAPPDATA%\Bubu-AI-Avatar\app.json` records the app location without modifying your client. If you prefer not to save a location or the installed version lacks `portable`, use the CLI route in [INSTALL.md](INSTALL.md#english).
-3. Not working in a new chat? Check that the agent loaded the entire Skill and the saved location still exists. If you moved the app, confirm the new folder and follow the setup guide. Manually reading a file and running the CLI does not prove automatic loading.
+3. Not working? Check that the agent loaded the entire Skill and the saved location still exists. Start a new chat only if the Skill failed to load. If you moved the app, confirm the new folder and follow the setup guide. Manually reading a file and running the CLI does not prove automatic loading.
 
 **Manual connection (optional).** Double-click **Connect-Agent.bat**. Verify the client and destination before approving writes. If the menu opens:
 

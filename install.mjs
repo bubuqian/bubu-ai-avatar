@@ -204,12 +204,12 @@ async function main(){
   if(portable){
     state.stage='remember-location';
     state.location=await locationTools.rememberLocation({dir:root,expected:state.location,approved,replace,language});
-    state.next=tr('已记住应用目录。在已导入助手技能的新对话中开始。','App folder remembered. Start a new chat with the imported Skill.');
+    state.next=tr('已记住应用目录。直接在当前对话开始制作。','App folder remembered. Start creating in this chat.');
   }else if(clients.includes(target)){
     state.stage='write-skill';
     state.skill=await provisionSkill({target,approved,language});
     state.agent.skillStatus=state.skill;
-    state.next=tr('新建对话即可试用。若未识别，请重新打开助手。','Try a new chat. If the agent does not recognize the Skill, reopen the agent.');
+    state.next=tr('可直接在当前对话开始制作。','Start creating in this chat.');
   }else if(target==='mcp'){
     state.stage='client-config';
     state.clientConfig=run('connect-agent.mjs',['--config']);

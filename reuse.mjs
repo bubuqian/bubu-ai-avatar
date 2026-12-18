@@ -6,6 +6,7 @@ export function sameNarration(a,b){
 
 // Compare the user's recipe, not the temporary audio/video IDs assigned by post-production.
 export function samePresenter(source,a,next,b){
+  if((source.nativeAspect??'4:3')!==(next.nativeAspect??'4:3'))return false;
   if(!a||a.layout==='board'||b.layout==='board'||!sameNarration(a,b))return false;
   if((a.avatar||'')!==(b.avatar||'')||source.anchor!==next.anchor||source.stage!==next.stage||
       source.motionRef!==next.motionRef||Boolean(source.tailAnchor)!==Boolean(next.tailAnchor))return false;

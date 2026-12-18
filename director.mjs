@@ -149,7 +149,7 @@ export function directorService({root,projects,requireAsset,turn=directorTurn,re
     }
     const cueTrack=scene.captionTrack?renderedCaptions(scene,false,seconds).cues.map(c=>({...c,start:Math.round(c.start*1000),end:Math.round(c.end*1000)})):
       (await mediaTools.alignCaptions(audio,scene)).track.cues;
-    const safe=overlay?await mediaTools.directorSafeAreas({dir,anchor}):null;
+    const safe=overlay?await mediaTools.directorSafeAreas({dir,anchor,nativeAspect:draft.nativeAspect}):null;
     let prior='';
     if(!native&&input.previous){
       const old=await previous(project,input,input.previous);
@@ -184,7 +184,7 @@ export function directorService({root,projects,requireAsset,turn=directorTurn,re
     }
     const render=async(html,round)=>{
       const output=join(dir,'round-'+round+'.mp4');
-      const result=await mediaTools.previewDirectorScene({dir,anchor,audio,scene:{...scene,explainerKind:role},html,seconds,output,
+      const result=await mediaTools.previewDirectorScene({dir,anchor,audio,nativeAspect:draft.nativeAspect,scene:{...scene,explainerKind:role},html,seconds,output,
         captions:draft.captions!==false,aiLabel:draft.aiLabel!==false});
       return {...result,output,rounds:round};
     };

@@ -29,6 +29,7 @@ test('Six offline plates and a custom upload: registration, edge blending and de
   assert.equal((await get('/api/agent/identity')).deskRig,1);
   assert.equal((await get('/api/config')).deskRig,1);
   assert.equal((await get('/api/config')).portraitFraming,1);
+  assert.equal((await get('/api/agent/identity')).nativePortrait,1);
   assert.equal(BACKDROPS.length,6);
   const keys=new Map();
   for(const item of BACKDROPS){
@@ -55,14 +56,23 @@ test('Six offline plates and a custom upload: registration, edge blending and de
   ff(['-f','lavfi','-i','color=c=0x202020:s=800x600,format=rgb24','-frames:v','1',background]);
   const cli=(cmd,data)=>JSON.parse(execFileSync(process.execPath,['agent.mjs',cmd,'-'],
     {cwd,env,windowsHide:true,encoding:'utf8',input:JSON.stringify(data)}));
-  const rgb=f=>ff(['-i',f,'-vf','scale=1536:1152:flags=lanczos','-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-']);
-  const magenta=(data,x,y)=>{const i=3*(x+1536*y);return data[i]>225&&data[i+1]<25&&data[i+2]>225;};
+  const rgb=f=>ff(['-i',f,'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-']);
+  const magenta=(data,x,y,width=1536)=>{const i=3*(x+width*y);return data[i]>225&&data[i+1]<25&&data[i+2]>225;};
+  // The swatch fills a traditional 4:3 frame. Check the original pixels
+  // there; check direct wide and phone cameras separately, without rescaling.
+  const tall=join(dir,'tall.png');
+  ff(['-f','lavfi','-i','color=c=0xff00ff:s=900x1750,format=rgba,pad=920:1770:10:10:color=white@0','-frames:v','1',tall]);
   const tips=[];
   const creator=BACKDROPS.find(b=>b.id==='creator');
-  for(const item of [...BACKDROPS,{...creator,repeat:true},{background}]){
+  const nativeCases=[
+    {...BACKDROPS.find(b=>b.id==='desk'),camera:{},aspect:'16:9',target:'lecture',size:[1536,864],output:[1280,720]},
+    {...creator,camera:{type:'manuscript',orientation:'9:16'},aspect:'9:16',target:'portrait',size:[864,1536],output:[720,1280]}
+  ];
+  for(const item of [...BACKDROPS,{...creator,repeat:true},{background},...nativeCases]){
     const {id,deskY}=item;
-    const position=id==='reading'||item.repeat?'right':'left';
-    const job=cli('portrait',{ui:deskY?'zh':'en',photo,consent:true,backdropId:id,background:item.background,position});
+    const position=item.camera?'center':id==='reading'||item.repeat?'right':'left';
+    const job=cli('portrait',{ui:deskY?'zh':'en',photo:item.camera?tall:photo,consent:true,backdropId:id,
+      background:item.background,position,...(item.camera??{target:'4:3'})});
     const query={projectId:job.projectId,jobId:job.jobId};
     let state;
     for(let n=0;n<150;n++){
@@ -75,12 +85,12 @@ test('Six offline plates and a custom upload: registration, edge blending and de
     assert.equal(review.next,'review');
     assert.equal(review.stage,'studio');
     assert.equal(review.framing.shot,'half');
-    assert.equal(review.framing.target,'lecture');
+    assert.equal(review.framing.target,item.target??'native');
+    assert.equal(review.framing.aspect,item.aspect??'4:3');
     assert.ok(review.framingNotice);
     assert.equal(review.framingPreview,'/media/'+job.jobId+'/framing-preview.png');
     const preview=Buffer.from(await (await fetch(base+review.framingPreview)).arrayBuffer());
-    assert.equal(preview.readUInt32BE(16),1280);
-    assert.equal(preview.readUInt32BE(20),720);
+    assert.deepEqual([preview.readUInt32BE(16),preview.readUInt32BE(20)],item.output??[1024,768]);
     assert.equal(state.stats.maskMethod,'source-alpha');
     assert.equal(state.stats.edgeBlend,'natural-v1',id||'custom upload');
     assert.equal(state.anchorMethod,'cutout');
@@ -90,9 +100,29 @@ test('Six offline plates and a custom upload: registration, edge blending and de
     assert.equal(saved.backdropId,id);
     const anchor=join(lib,review.anchorAsset);
     const bytes=await readFile(anchor);
-    assert.equal(bytes.readUInt32BE(16),1536);
-    assert.equal(bytes.readUInt32BE(20),1152);
+    const [w,h]=item.size??[1536,1152];
+    assert.deepEqual([bytes.readUInt32BE(16),bytes.readUInt32BE(20)],[w,h]);
     const pixels=rgb(anchor);
+    assert.equal(pixels.length,w*h*3);
+    if(item.camera){
+      assert.deepEqual(state.preview.window,{width:w,height:h,x:0,y:0});
+      assert.equal(saved.framing.aspect,item.aspect);
+      const {mouthEstimate:[mx,my],micTip,deskLine,headTop}=state.stats;
+      assert.equal(mx,w/2);
+      assert(headTop>=0&&headTop<.2);
+      assert(magenta(pixels,mx,my,w),'keep the mouth clear in the native shot');
+      const [pw,ph]=item.output,output=rgb(join(dir,'jobs',job.jobId,'framing-preview.png'));
+      assert(magenta(output,Math.round(mx*pw/w),Math.round(my*ph/h),pw),'same placement at delivery size');
+      if(deskY){
+        assert.equal(deskLine,Math.round(h*(deskY-.25)/.75));
+        assert(magenta(pixels,mx,deskLine-4,w)&&!magenta(pixels,mx,deskLine+4,w),'reframe desk with plate');
+      }else{
+        const [tx,ty]=micTip;
+        assert(tx<mx-100&&ty>my&&!magenta(pixels,tx-52,ty+4,w),'phone mic follows the presenter');
+        assert(magenta(pixels,mx,h-6,w),'no floating torso in the phone shot');
+      }
+      continue;
+    }
     assert(magenta(pixels,764,670),(id||'custom upload')+' foreground retained');
     if(item.background){
       assert.deepEqual([...pixels.subarray(0,3)],[32,32,32]);

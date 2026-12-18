@@ -106,6 +106,18 @@ test('director: host rehearsal pads only the validated audio tail; no HTML or ov
   assert.deepEqual(await readFile(output),before);
 });
 
+test('director: native wide rehearsal keeps top, bottom and side landmarks on the approved still',async()=>{
+  const options=await fixture(),{dir,output}=options;
+  const anchor=join(dir,'wide.png');
+  await ff(dir,['-f','lavfi','-i','color=c=lime:s=1536x864','-vf','drawbox=color=red:t=24','-frames:v','1',anchor]);
+  const {frames}=await previewDirectorScene({...options,anchor,nativeAspect:'16:9',
+    scene:{...scene,layout:'host',explainerKind:'host'}});
+  assert.equal(frames,48);
+  const pixel=await verify(dir,output,options.seconds);
+  for(const [x,y] of [[8,340],[1270,340],[620,8],[620,710]])assert(pixel(x,y)[0]>200);
+  for(const [x,y] of [[28,340],[1250,340],[620,28],[620,690]])assert(pixel(x,y)[1]>200);
+});
+
 test('director: composition hints are two square side areas without portrait bytes or source paths',async()=>{
   const {dir,anchor}=await fixture();
   const areas=await directorSafeAreas({dir,anchor});

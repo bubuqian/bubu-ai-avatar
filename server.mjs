@@ -31,6 +31,7 @@ import {listDirectorModels,testDirector,ACTION_PROVIDER_LABELS,DEFAULT_ACTION_MO
 import {watchPhases,watchVoicePhases} from './voice-progress.mjs';
 import {parseVoiceDelivery,resolveVoiceSettings} from './dist/voice-options.js';
 import {normalizeAnchorFraming,normalizeAnchorStyle} from './dist/anchor-options.js';
+import {anchorAspect,nativePhotoSize,frameAspect,projectFrameTarget,NATIVE_FRAMING_VERSION} from './dist/output-options.js';
 import {FINAL_FRAMING,bodyExtensionRequested} from './profile.mjs';
 import {portraitPreview} from './portrait-preview.mjs';
 import {autoRetry,canAdopt,geometryQC,qualityCounts,shotSeed,shotTag,shotTake,technicalQC} from './quality.mjs';
@@ -49,7 +50,7 @@ import {studioMotionStatus} from './studio-motion.mjs';
 import {nativeSetting,pythonFor} from './runtime-paths.mjs';
 import {samePresenter,validateReuse} from './reuse.mjs';
 import {createJobIndex} from './job-index.mjs';
-import {inspectVideoAnimationClip,videoAnimationClip,overlayWindow} from './animation-clip.mjs';
+import {inspectVideoAnimationClip,videoAnimationClip,overlayWindow,htmlSourceEnd} from './animation-clip.mjs';
 import {HTML_ANIMATION_MAX_BYTES,inspectHtml,renderHtmlAnimation} from './animation-html.mjs';
 
 const home=fileURLToPath(new URL('.',import.meta.url)), root=resolve(process.env.AVATAR_STUDIO_DATA||join(home,'local-data'));
@@ -92,11 +93,13 @@ async function requireAsset(name,pattern,label){
   if(!assetPat.test(name)||!pattern.test(name)||!await exists(join(assets,name)))throw Error(`${label} 缺失或格式不支持`);
   return join(assets,name);
 }
-async function imageShape(dir,file,min,label,needFourThree=false){
+async function imageShape(dir,file,min,label,expected=false){
   const stream=(await probe(dir,file)).streams.find(s=>s.codec_type==='video');
   const w=stream?.width,h=stream?.height;
-  if(!Number.isFinite(w)||!Number.isFinite(h)||Math.min(w,h)<min||needFourThree&&Math.abs(w/h-4/3)>ANCHOR_RULES.aspectTolerance){
-    throw Error(`${label}需${needFourThree?' 4:3、':''}短边至少 ${min} 像素；请使用清晰原图。`);
+  const aspect=anchorAspect(w,h);
+  if(!Number.isFinite(w)||!Number.isFinite(h)||Math.min(w,h)<min||expected&&(!aspect||expected!==true&&aspect!==expected)){
+    const required=expected===true?'4:3 / 16:9 / 9:16':expected||'';
+    throw Error(`${label}需 ${required} 短边至少 ${min} 像素，请按目标比例重新构图。 / Check image ratio ${required} and minimum short edge ${min}px.`);
   }
   return {width:w,height:h};
 }
@@ -209,7 +212,7 @@ async function runCutout(s,dir,photo,background,body){
   const weights=nativeSetting('AVATAR_MATTE_MODEL')||(comfy?join(comfy,'models','background_removal','birefnet-hr-matting.safetensors'):'.');
   const argv=[script,photo,out,cutout,comfy||'.',weights,body.anchorStage,body.framing.shot,body.framing.position,...(background?['--background',background]:[])];
   const desk=backdropById(body.backdropId);
-  if(body.framing.target)argv.push('--delivery',Buffer.from(JSON.stringify({...FINAL_FRAMING,...body.framing})).toString('base64'));
+  if(body.framing.target)argv.push('--delivery',Buffer.from(JSON.stringify({...FINAL_FRAMING,...body.framing,backdropId:body.backdropId})).toString('base64'));
   const deskQC=process.env.AVATAR_QC_PYTHON||'';
   if(desk?.framing&&background){
     argv.push('--desk',desk.id,'--rig',Buffer.from(JSON.stringify(body.rig||DESK_RIG[desk.id])).toString('base64'));
@@ -228,7 +231,7 @@ async function runCutout(s,dir,photo,background,body){
   });
   let r;try{r=await pending;}finally{await flush();}
   const stats=JSON.parse(r.stdout.trim().split(/\r?\n/u).at(-1));
-  if(stats.width!==ANCHOR_RULES.width||stats.height!==ANCHOR_RULES.height)throw Error('合成尺寸不符合定妆照标准');
+  if(stats.width!==nativePhotoSize(body.framing.aspect).width||stats.height!==nativePhotoSize(body.framing.aspect).height)throw Error('合成尺寸不符合定妆照标准');
   return {out,stats};
 }
 async function framingResult(s,dir,body,stats={}){
@@ -315,9 +318,7 @@ async function prepareSceneAnimation(dir,scene,timing){
   if(await exists(prepared))return prepared;
   if(!scene.animationHtml){const source=await requireAsset(scene.broll,video,'动画视频');return videoAnimationClip(dir,source,scene.animation,timing,prepared);}
   const {html,meta}=await readAnimationHtml(scene.animationHtml),{start,end,fit}=scene.animation;
-  const stop=end??meta.duration??(start+timing.seconds);
-  if(stop-start<.25||meta.duration!==null&&stop>meta.duration+.00001)throw animationError('rangeInvalid','动画区间超出了素材时长或不足 0.25 秒');
-  if(stop-start>timing.seconds+.001)throw animationError('rangeTooLong','动画区间比该段成片长，请先调整入点或出点');
+  const stop=htmlSourceEnd({start,end},meta.duration,timing.seconds);
   if(alpha){
     await renderHtmlAnimation({html,output:prepared,start,seconds:stop-start,width:1280,height:720,fps:24,alpha:true});
     return prepared;
@@ -326,9 +327,9 @@ async function prepareSceneAnimation(dir,scene,timing){
   if(!await exists(captured))await renderHtmlAnimation({html,output:captured,start,seconds:stop-start,width:1280,height:720,fps:24});
   return videoAnimationClip(dir,captured,{start:0,end:null,fit},timing,prepared);
 }
-async function auditShot(dir,ref,clip,t){
+async function auditShot(dir,ref,clip,t,nativeAspect){
   try{
-    const technical=technicalQC(await probe(dir,clip),t);
+    const technical=technicalQC(await probe(dir,clip),t,nativeAspect);
     if(technical)return technical;
   }catch{return {status:'fail',usable:false,retry:true,reasons:['无法解码输出，或媒体文件不完整。']};}
   try{
@@ -345,7 +346,7 @@ function shotInputs(s,dir,plan){
   return ()=>connected||=(async()=>{
     if(!plan.anchorApproved)throw Error('先验收定妆照，再提交口播');
     const ref=await requireAsset(plan.anchor,picture,'已批准定妆照');
-    await imageShape(dir,ref,ANCHOR_RULES.approvedMin,'定妆照',true);
+    await imageShape(dir,ref,ANCHOR_RULES.approvedMin,'定妆照',plan.nativeAspect??'4:3');
     const image=await upload(ref,`${s.id}-locked${extname(ref)}`);
     let motionClip='';
     if(plan.motionRef){
@@ -370,13 +371,13 @@ async function videoAttempt(s,dir,plan,scene,n,t,inputs,{auto=false}={}){
     const {ref,image,motionClip}=await inputs(),raw=`${tag}-raw.mp4`;
     if(!await exists(join(dir,raw))){
       const drive=await upload(join(dir,t.aligned),`${s.id}-${t.aligned}`);
-      const state=await comet(s,dir,videoGraph({scene,image,audio:drive,length:t.generated,seed:take.seed,
+      const state=await comet(s,dir,videoGraph({nativeAspect:plan.nativeAspect,scene,image,audio:drive,length:t.generated,seed:take.seed,
         prefix:`AvatarStudio/${s.id}/${tag}`,motionClip,promptVersion,tailAnchor:t.tail?.applied===true}),raw,tag);
       take.modelSeconds=state.seconds||0;take.comfyId=state.id;
     }
     presenter=raw;
     await update(s,{step:`第 ${scene.id} 段 · 核对人脸大小、位置和帧数`,...stepUI('jobs.sceneQuality',{scene:scene.id})});
-    qc=await auditShot(dir,ref,raw,t);
+    qc=await auditShot(dir,ref,raw,t,plan.nativeAspect);
   }else if(scene.avatar)presenter=await requireAsset(scene.avatar,video,'复用口播');
   let rendering=0;
   const renderLayout={};
@@ -412,7 +413,7 @@ async function verifyExisting(s,dir,plan){
     const old=await objectFile(join(dir,`${tag}.json`)).catch(()=>({}));
     await update(s,{step:`历史片段 ${scene.id} · 质量复查（不改旧文件）`,...stepUI('jobs.sceneHistory',{scene:scene.id})},{current:i+1,completed:checked});
     const qc=!isFreshShot(scene)?manualQuality():ref&&(await exists(join(dir,raw))||plan.mode==='talk')?
-      await auditShot(dir,ref,await exists(join(dir,raw))?raw:part,t):
+      await auditShot(dir,ref,await exists(join(dir,raw))?raw:part,t,plan.nativeAspect):
       {status:'review',usable:true,retry:false,reasons:['找不到可用于自动对照的原始画面，请人工复核。']};
     row.attempts.push({n:1,seed:shotSeed(1),...qc,part,output:sourceFile(s,part),
       modelSeconds:old.modelSeconds||0,renderSeconds:old.renderSeconds||0,...(t.tail?{tail:t.tail}:{})});
@@ -505,7 +506,7 @@ async function work(s,body){
     if(s.kind==='voice-batch'){await batchVoice(s,dir,body);return;}
     if(s.kind==='background'){
       await update(s,{step:'本地 H3 Image · 生成空场景底图',...stepUI('jobs.imageBackground')});
-      const result=await comet(s,dir,backgroundGraph({brief:body.backgroundBrief,seed:body.backgroundSeed,photoStyle:body.photoStyle,prefix:`AvatarStudio/${s.id}/background`}), 'background-draft.png','background');
+      const result=await comet(s,dir,backgroundGraph({aspect:body.backgroundAspect,brief:body.backgroundBrief,seed:body.backgroundSeed,photoStyle:body.photoStyle,prefix:`AvatarStudio/${s.id}/background`}), 'background-draft.png','background');
       const asset=await registered(join(dir,'background-draft.png'));
       await update(s,{status:'done',phase:'done',step:'背景图可预览，确认后选作定妆背景',...stepUI('jobs.backgroundReady'),output:sourceFile(s,'background-draft.png'),asset,stats:{modelSeconds:result.seconds}});return;
     }
@@ -579,7 +580,11 @@ async function enroll(body,{retryOf='',operationId,operationRev,projectRev,reuse
        (kind!=='voice'&&(body.plan?.mode!=='lecture'||body.plan?.explainer?.version!==EXPLAINER_VERSION)))
       throw Object.assign(new ProjectError('请先确认知识讲解分镜并应用到片段',409),{uiId:'errors.applyPlan'});
   }else if(body.plan?.mode==='lecture'&&body.plan?.explainer)throw Error('知识讲解配方须在所属项目中提交');
-  const plan=normalizePlan(['voice','voice-batch'].includes(kind)?{...body.plan,captions:false}:body.plan);
+  // Single-scene narration uses a temporary talk plan, even for lectures.
+  // Its source project's camera is irrelevant and remains on the saved draft.
+  const jobPlan=['voice','voice-batch'].includes(kind)?{...body.plan,captions:false}:body.plan;
+  if(kind==='voice'){delete jobPlan.nativeAspect;delete jobPlan.wideCropTop;}
+  const plan=normalizePlan(jobPlan);
   if(owner?.type==='manuscript'&&plan.mode!=='talk')throw new ProjectError('稿件口播只能提交纯口播任务',409);
   if(!['background','anchor','voice','voice-batch','test','full'].includes(kind))throw Error('未知工作操作');
   if(kind!=='background'&&!plan.consent)throw uiFailure('先确认肖像、音色和第三方素材有权使用','errors.consent');
@@ -605,8 +610,8 @@ async function enroll(body,{retryOf='',operationId,operationRev,projectRev,reuse
   const backgroundSeed=kind==='background'&&body.backgroundVariation===true?randomBytes(4).readUInt32BE(0):PROFILE.imageSeed;
   const framing=kind==='anchor'?normalizeAnchorFraming(body.framing):undefined;
   if(framing&&!retryOf&&owner?.type==='presentation'&&(verticalPresentationSelected(owner.draft)||verticalPresentationSelected(body.plan)))framing.position='center';
-  const imageFields=kind==='background'?{backgroundBrief:body.backgroundBrief,backgroundSeed,photoStyle,sceneProfile:BACKGROUND_SCENE_PROFILE,
-    imagePrompt:backgroundPrompt(body.backgroundBrief,photoStyle)}:anchorMethod==='cutout'?{anchorMethod,anchorStage:plan.stage,framing,...(DESK_RIG[body.backdropId]?{sceneProfile:DESK_COMPOSITE_PROFILE,rig:DESK_RIG[body.backdropId]}:{sceneProfile:ANCHOR_COMPOSITE_PROFILE})}:kind==='anchor'?{anchorMethod,anchorStage:plan.stage,anchorSeed,framing,photoStyle,...(retryOf?{retryOf}:{}),sceneProfile:ANCHOR_SCENE_PROFILE,
+  const imageFields=kind==='background'?{backgroundBrief:body.backgroundBrief,backgroundSeed,photoStyle,...(body.backgroundAspect?{backgroundAspect:body.backgroundAspect}:{}),sceneProfile:BACKGROUND_SCENE_PROFILE,
+    imagePrompt:backgroundPrompt(body.backgroundBrief,photoStyle,body.backgroundAspect)}:anchorMethod==='cutout'?{anchorMethod,anchorStage:plan.stage,framing,...(DESK_RIG[body.backdropId]?{sceneProfile:DESK_COMPOSITE_PROFILE,rig:DESK_RIG[body.backdropId]}:{sceneProfile:ANCHOR_COMPOSITE_PROFILE})}:kind==='anchor'?{anchorMethod,anchorStage:plan.stage,anchorSeed,framing,photoStyle,...(retryOf?{retryOf}:{}),sceneProfile:ANCHOR_SCENE_PROFILE,
     ...(extendBody?{extendBody:true}:{}),
     imagePrompt:imagePrompt(plan.stage,{background:Boolean(body.background),backgroundDetails:body.backgroundDetails,framing,photoStyle,extendBody})}:{};
   // Check the exact requested still path before registering a job or sending
@@ -641,7 +646,7 @@ async function enroll(body,{retryOf='',operationId,operationRev,projectRev,reuse
   }
   if(active)throw uiFailure('已有制作任务正在运行','errors.busy');
   const ownership={...(owner?{projectId:owner.id}:{}),...(operationId?{queuedRevision:operationRev,queuedDraftHash:queuedDraftHash(owner.draft)}:{}),...(kind==='full'&&body.partial===true?{partial:true}:{})};
-  if(framing?.target)imageFields.framingProfile=FINAL_FRAMING.id;
+  if(framing?.target)imageFields.framingProfile=framing.aspect?NATIVE_FRAMING_VERSION:FINAL_FRAMING.id;
   const j=id('j');startJob(j,owner?.id);
   try{
     const dir=join(jobs,j);await mkdir(dir);
@@ -735,7 +740,7 @@ const server=http.createServer(async(req,res)=>{
       return await serve(req,res,join(home,'dist',basename(path)));
     if(path!=='/api/operations')trackOperation(req,res,path);
     if(post&&path==='/api/agent/guide')return response(res,200,recommend(await readBody(req,16384)));
-    if(path==='/api/agent/identity')return response(res,200,{protocol:1,instance:sha(home+'\n'+root),profile:PROFILE.id,nativeDirector:1,visualTemplates:1,themePackaging:1,backdrops:1,deskRig:1,graphics:1,portraitFraming:1,bodyExtension:1,talkFormats:1,portraitDraft:1,releaseVersion:RELEASE_VERSION});
+    if(path==='/api/agent/identity')return response(res,200,{protocol:1,instance:sha(home+'\n'+root),profile:PROFILE.id,nativeDirector:1,visualTemplates:1,themePackaging:1,backdrops:1,deskRig:1,graphics:1,portraitFraming:1,nativePortrait:1,bodyExtension:1,talkFormats:1,portraitDraft:1,releaseVersion:RELEASE_VERSION});
     if(path==='/api/author-film')return response(res,200,{
       available:await exists(join(root,'author','intro.mp4')),english:await exists(join(root,'author','intro.en.vtt'))
     });
@@ -939,11 +944,19 @@ const server=http.createServer(async(req,res)=>{
     }
     if(post&&path==='/api/prompts/preview')return response(res,200,previewVideoPrompt(await readBody(req)));
     if(post&&path==='/api/anchor/check'){
-      const {asset,preview}=await readBody(req),file=await requireAsset(asset,picture,'待验收定妆照');
+      const {asset,preview,legacyCrop}=await readBody(req),file=await requireAsset(asset,picture,'待验收定妆照');
       const shape=await imageShape(root,file,ANCHOR_RULES.approvedMin,'定妆照',true);
+      const actual=anchorAspect(shape.width,shape.height);
+      if(actual!=='4:3')shape.nativeAspect=actual;
       if(preview){
-        const framing=normalizeAnchorFraming(preview);
+        const framing=normalizeAnchorFraming(actual==='4:3'&&legacyCrop!==undefined?
+          {...preview,aspect:undefined,wideCropTop:legacyCrop}:preview);
         if(!framing.target)throw Error('请指定成片画幅 / Specify a delivery frame');
+        if(actual!=='4:3'){
+          if(frameAspect(framing.target)!==actual||framing.wideCropTop!==undefined)
+            throw Error('该定妆照和当前镜位不匹配，请重新构图。 / Reframe this portrait for the selected shot.');
+          framing.aspect=actual;
+        }else delete framing.aspect;
         shape.preview=await portraitPreview(root,file,framing);
       }
       return response(res,200,shape);
@@ -1150,7 +1163,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(post)return response(res,404,{error:'未知操作'});
     if(!['GET','HEAD'].includes(req.method))return response(res,405,{error:'不支持该请求'});
-    if(path==='/api/config')return response(res,200,{profile:PROFILE,serviceVersion:RELEASE_VERSION,serviceInstance,motion:MOTION,stage:STAGE,manuscript:MANUSCRIPT_PROFILE,videoTail:VIDEO_TAIL,presentationComposition:PRESENTATION_COMPOSITION,presentationModes:Object.keys(PRESENTATION_MODES),projectTrash:true,studioVersions:true,studioStyleFreeform:true,visualTemplates:true,themePackaging:true,backdrops:true,deskRig:1,graphics:1,portraitFraming:1,bodyExtension:1,talkFormats:1,...studioMotionStatus(),uiLanguageDefault:process.env.AVATAR_SETUP_UI_LANGUAGE==='en'?'en':'zh',actionPlanner:{version:ACTION_VERSION,kinds:ACTIONS,moments:MOMENTS,max:MAX_CUES,providers:ACTION_PROVIDER_LABELS,defaultModel:DEFAULT_ACTION_MODEL}});
+    if(path==='/api/config')return response(res,200,{profile:PROFILE,serviceVersion:RELEASE_VERSION,serviceInstance,motion:MOTION,stage:STAGE,manuscript:MANUSCRIPT_PROFILE,videoTail:VIDEO_TAIL,presentationComposition:PRESENTATION_COMPOSITION,presentationModes:Object.keys(PRESENTATION_MODES),projectTrash:true,studioVersions:true,studioStyleFreeform:true,visualTemplates:true,themePackaging:true,backdrops:true,deskRig:1,graphics:1,portraitFraming:1,nativePortrait:1,bodyExtension:1,talkFormats:1,...studioMotionStatus(),uiLanguageDefault:process.env.AVATAR_SETUP_UI_LANGUAGE==='en'?'en':'zh',actionPlanner:{version:ACTION_VERSION,kinds:ACTIONS,moments:MOMENTS,max:MAX_CUES,providers:ACTION_PROVIDER_LABELS,defaultModel:DEFAULT_ACTION_MODEL}});
     if(path==='/api/health'){
       try{const sys=(await api('/system_stats')).system;const idle=await queueIdle();return response(res,200,{online:true,idle,version:sys.comfyui_version,torch:sys.pytorch_version,active});}
       catch(e){return response(res,200,{online:false,message:`请核对并启动本机现有 ComfyUI（${ORIGIN}）`,active});}

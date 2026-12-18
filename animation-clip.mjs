@@ -38,6 +38,14 @@ export function parseAnimationClip(input){
 }
 
 // Destination timeline [at,until) is independent of the original material's [start,end).
+export function htmlSourceEnd({start,end},duration,seconds){
+  const stop=end??duration??(start+seconds);
+  if(stop-start<.25||duration!=null&&stop>duration+EPS)
+    throw localized('rangeInvalid','动画区间超出了素材时长或不足 0.25 秒 / Invalid animation range or shorter than 0.25 s');
+  if(stop-start>seconds+EPS)
+    throw localized('rangeTooLong','动画区间比该段成片长，请先调整入点或出点 / Shorten the animation range to fit the scene');
+  return stop;
+}
 export function overlayWindow({at=0,until=null},seconds){
   const end=until===null?seconds:until;
   if(!Number.isFinite(seconds)||!Number.isFinite(at)||!Number.isFinite(end)||at<0||

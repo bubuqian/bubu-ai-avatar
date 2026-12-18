@@ -50,14 +50,14 @@ Skill 负责引导，不包含应用或模型。读本文不代表授权。安�
 | 找到程序 | 区分复用和新下载，核对本地文件与[版本](CHANGELOG.md)，不是网页上的目录列表。 |
 | 已连接本机服务 | `connection.running:true`。若执行接入，还要退出码 0、`ok:true`、`stage:connected`、`target` 正确。用 `node agent.mjs capabilities --language zh` 核对 `clientVersion`、`serverVersion` 及 `next`；`ready` 只代表协议。版本不一致先说明；须重启时等队列空闲、用户同意后只重启本应用。 |
 | Skill 已安装或复用 | 由客户端核实安装记录和实际文件；代装时再核对 `skill` 为 `installed` 或 `unchanged`。`portable` 只记应用位置，不负责安装 Skill。直接读随包 Skill 不算客户端已注册。 |
-| 助手会使用 | 新对话实际加载 Skill，成功调用本应用才算验证。可用下一次真实请求核对；不要求用户先发诊断口令。 |
+| 助手会使用 | 助手实际加载 Skill 并成功调用本应用才算验证。可用下一次真实请求核对；不要求用户先发诊断口令。 |
 | 已验证出片 | 另获授权后，由该助手提交、跟踪并核实可播放的成片。记下任务号。其他人代跑须注明，不能算该助手完成。 |
 
 **只要求接入就到此为止。** 不创建项目、不读取素材、不调用其他模型、不提交生成。用一句话说明实际结果：没完成就先说影响和下一步；仅能手动使用时不要声称助手已接入。未测过出片，不要承诺所有功能已就绪。
 
 **接入成功后，主动告诉用户怎么开始。** 优先用自然语言转达 `firstVideo`，没有该项时也给出以下指引，不贴字段名或示例题材：
 
-- **让当前助手带着做**：只需说「用 Bubu AI Avatar 帮我做一条数字人视频。」若新技能未加载，在同一助手新开对话。主题、时长和画幅由助手按需询问。
+- **让当前助手带着做**：在当前对话说「用 Bubu AI Avatar 帮我做一条数字人视频。」主题、时长和画幅由助手按需询问。
 - **自己操作**：双击应用目录的 **Start-Bubu-AI-Avatar.bat**，在网页点 **项目库 → 新建项目**。
 - **用自己的形象和声音**：准备一张清晰正面半身照和一段 4–15 秒本人单独清晰讲话的自拍视频或音频（推荐 6–10 秒）。已有合适的数字人可以复用，不要在安装时索要私人素材。
 
@@ -118,14 +118,14 @@ Run these from the **verified app folder**, not a standalone Skill folder. **For
 | App located | Distinguish reuse from download. Verify local files and [version](CHANGELOG.md), not a web listing. |
 | Local service connected | `connection.running:true`. A connection command also requires exit 0, `ok:true`, `stage:connected` and the intended `target`. Check `clientVersion`, `serverVersion` and `next` with `node agent.mjs capabilities --language en`. `ready` only covers the protocol. Disclose any mismatch; if a restart is needed, wait for idle, get approval and restart only this app. |
 | Skill installed or reused | Check client records and actual files; for a client-specific copy also check `skill` is `installed` or `unchanged`. `portable` remembers the app folder; it does not install a Skill. Reading a bundled file is not client registration. |
-| Agent integration verified | Confirm actual Skill loading and successful app use in a new chat. You can check this on the next real request. Don't require a diagnostic prompt before creation. |
+| Agent integration verified | Confirm the agent loaded the Skill and used the app successfully. You can check this on the next real request. Don't require a diagnostic prompt before creation. |
 | Rendering verified | With separate approval, that agent submitted, tracked and verified a playable output. Record the job ID. Attribute any manual handoff; never credit it to the agent. |
 
 **Stop here for setup only.** No projects, media access, other models or rendering. Summarize the verified outcome in one sentence. If incomplete, give the impact and one next step. Manual access is not agent integration; connecting does not prove rendering works.
 
 **After a successful connection, tell the user how to start.** Paraphrase `firstVideo` when available, or give these instructions. Don't print field names or ask for a sample scenario.
 
-- **Use this agent:** “Use Bubu AI Avatar to help me make a presenter video.” If the new Skill hasn't loaded, start a fresh chat in the same agent. Ask about the topic, duration and format as needed.
+- **Use this agent:** In this chat say “Use Bubu AI Avatar to help me make a presenter video.” Ask about the topic, duration and format as needed.
 - **Edit manually:** Double-click **Start-Bubu-AI-Avatar.bat** in the app folder, then choose **Projects → New project** in the browser.
 - **Use your own face and voice:** Prepare a clear front-facing, waist-up photo and a 4–15 second selfie video or audio recording of just you speaking clearly (6–10 seconds is ideal). Reuse a suitable presenter if available. Don't request private media during setup.
 

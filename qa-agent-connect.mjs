@@ -119,6 +119,8 @@ for(const language of ['zh','en']){
     assert.deepEqual(await readdir(dest),['SKILL.md']);
     assert((await readFile(join(dest,'SKILL.md'),'utf8')).includes(join(dir,'agent.mjs').replaceAll("'","''")));
     assert.match(body,language==='zh'?/不代表客户端已加载/u:/do not confirm the client has loaded/u);
+    assert.match(body,language==='zh'?/当前对话/u:/this chat/iu);
+    assert.doesNotMatch(body,/新开|新对话|new chat|fresh chat/iu);
     assertFirstVideo(body,language);
     assert.deepEqual(currentAgent(env),{target:'cli',reason:'unknown'});
     assert.match(await run(language,'6'),language==='zh'?/无需重复安装/u:/already installed/u);

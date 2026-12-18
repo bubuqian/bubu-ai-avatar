@@ -247,7 +247,7 @@ async function capture(ctx,record,mediaPaths){
 }
 function basis(plan,scene){
   const pick=(source,keys)=>Object.fromEntries(keys.filter(k=>source[k]!==undefined).map(k=>[k,source[k]]));
-  return {...pick(plan,['mode','stage','anchor','motionRef','tailAnchor']),
+  return {...pick(plan,['mode','stage','anchor','motionRef','tailAnchor','nativeAspect']),
     scene:pick(scene,['text','audio','avatar','language','motion','directionMode','actionPlan','performancePlan','videoSource'])};
 }
 

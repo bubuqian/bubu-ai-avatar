@@ -195,6 +195,7 @@
       <section id="talk-output-panel" class="reference-box talk-output" aria-labelledby="talk-output-title" hidden>
         <h3 id="talk-output-title"><!--i18n:output.orientation-->成片方向</h3>
         <label><!--i18n:output.direction-->方向<select id="talk-format"><option value="wide"><!--i18n:output.wide-->16:9 宽屏 · 1280 × 720（推荐）</option><option value="landscape"><!--i18n:output.landscape-->4:3 横屏 · 1024 × 768</option><option value="portrait"><!--i18n:output.portrait-->9:16 竖屏 · 720 × 1280</option></select></label>
+        <p class="quiet" id="native-frame-hint" hidden></p>
         <div id="talk-wide-settings" hidden>
           <div>
             <label><!--i18n:output.wideFit-->宽屏构图<select id="talk-wide-fit"><option value="contain"><!--i18n:output.wideSafe-->保留全高 · 两侧虚化延展</option><option value="crop"><!--i18n:output.wideFill-->铺满画面 · 裁切上下</option></select></label>
@@ -226,7 +227,7 @@
           <button id="anchor-tab-existing" type="button" role="tab" aria-controls="anchor-existing" aria-selected="true"><!--i18n:anchor.reuse-->复用已有定妆照</button><button id="anchor-tab-make" type="button" role="tab" aria-controls="anchor-make" aria-selected="false" tabindex="-1"><!--i18n:anchor.create-->从原照制作</button>
         </div>
         <div id="anchor-existing" role="tabpanel" aria-labelledby="anchor-tab-existing">
-          <p class="quiet"><!--i18n:anchor.reuseHint-->已有清晰的 4:3 定妆照就直接用，不需要再选人物原照。建议 1536×1152，头顶、肩和上身完整。</p>
+          <p class="quiet"><!--i18n:anchor.reuseHint-->已有定妆照可直接用，短边至少 768 像素。请与人物画幅一致，保留头顶、双肩和手势空间。原 4:3 素材可兼容复用。</p>
           <label class="file"><!--i18n:anchor.choose-->选择已有定妆照<input type="file" id="anchor" accept="image/png,image/jpeg,image/webp"></label>
           <div id="anchor-review-existing"></div>
         </div>

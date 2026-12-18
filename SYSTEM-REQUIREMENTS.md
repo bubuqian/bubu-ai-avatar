@@ -12,7 +12,7 @@
 | 用现成画面和声音剪辑 | 纯后期不需要 ComfyUI。配好 FFmpeg 和 ffprobe；HTML 动效另需 HyperFrames、GSAP 和 Edge 或 Chrome。 |
 | 生成配音 | VoxCPM2 需要兼容的 NVIDIA CUDA 环境。配音不用 H3 权重，但工作室会先检查共享队列，因此 ComfyUI 必须已启动且空闲。也可直接上传录好的旁白。 |
 | 准备定妆照 | 复用成品，或[从原照合成新定妆照](#backdrops)。普通照片用 BiRefNet HR 抠图（可用 CPU，较慢）；透明 PNG 只需合成组件。两者都不用启动 ComfyUI。 |
-| 在本机生成人物视频 | 复用一套本机 ComfyUI，配齐工作流所需的节点和权重。默认使用 FastH3 OmniRef INT8、Qwen3-VL NVFP4 AWQ 文本与视觉编码器、1024×768、24 fps、8 步。 |
+| 在本机生成人物视频 | 复用一套本机 ComfyUI，配齐工作流所需的节点和权重。默认使用 FastH3 OmniRef INT8、Qwen3-VL NVFP4 AWQ 文本与视觉编码器，24 fps、8 步。人物原片按构图选用 1024×768（4:3）、1184×672（宽屏）或 672×1184（竖屏）；固定画中画和分屏的人物区域仍用 4:3。 |
 
 **显卡与内存。** 建议优先评估支持 CUDA 的 NVIDIA GeForce RTX 40 / 50 系列。部分量化工作流可将权重分批移到系统内存，12–16 GB 专用显存是这类方案的评估起点，**不保证能运行默认 INT8 工作流**。24 GB 以上余量更大。不要把共享内存算作专用显存。目前没有经过验证的统一系统内存（RAM）下限；卸载越多，通常越需要可用 RAM。对照 [H3 本地运行配置](https://github.com/MiniMax-AI/awesome-minimax-h3-integration/blob/main/docs/run-h3-locally.md)时，请注意工作流、精度与驱动差异。
 
@@ -24,7 +24,7 @@
 
 **第一次做定妆照，先看原照够不够**
 
-1. **能复用就复用。** 已验收、符合本次构图的 4:3 定妆照可直接用。要换背景时，选「从原照制作 → 保留原照，只换背景」，优先保留原片里的人脸、衣着和姿势。普通照片用 BiRefNet HR；已有透明 PNG 用合成组件即可。
+1. **能复用就复用。** 已验收、符合本次画幅和构图的定妆照可直接用。要换背景时，选「从原照制作 → 保留原照，只换背景」，优先保留原片里的人脸、衣着和姿势。普通照片用 BiRefNet HR；已有透明 PNG 用合成组件即可。
 2. **先选场景。** 可以上传自己的空背景，或从 6 个内置机位中选一个，不用联网或启动 ComfyUI。明亮书房（`study`）、极简科技棚（`tech`）和新闻演播室（`news`）适合普通口播。以下三种机位建议使用能看清脸、双肩和上身的坐姿半身照。抠图不改姿势，也不补画手部。
    - 商务汇报用办公桌（`desk`），笔记本电脑从左下入画；读书分享用阅读书桌（`reading`），书本和杯子在右下。两者都有桌沿前景，检查是否挡住想展示的手势。
    - 个人 Vlog 用创作者电脑桌（`creator`），近景不露桌沿。合成定妆照时，系统根据脸部估计嘴位，自动摆放独立的悬臂麦克风；检测不到脸时，按人物轮廓估算。请核对距离和遮挡。此功能不逐帧跟踪视频。
@@ -83,7 +83,7 @@ nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
 | Edit existing clips and audio | Post-production alone does not need ComfyUI. Set up FFmpeg and ffprobe. HTML motion also uses HyperFrames, GSAP and Edge or Chrome. |
 | Synthesize speech | VoxCPM2 needs a compatible NVIDIA CUDA environment. Speech does not use H3 weights, but Studio checks the shared queue, so ComfyUI must be running and idle. You can supply recorded narration instead. |
 | Prepare a portrait | Reuse a finished portrait or [make one from a source photo](#backdrops-en). Use BiRefNet HR for matting (slower on CPU) or just the compositing tools for a transparent PNG. Neither requires a running ComfyUI. |
-| Generate presenter video locally | Connect an existing local ComfyUI installation with compatible nodes and weights. The default uses FastH3 OmniRef INT8, a Qwen3-VL NVFP4 AWQ text/vision encoder, 1024×768, 24 fps and eight steps. |
+| Generate presenter video locally | Connect an existing local ComfyUI installation with compatible nodes and weights. The default uses FastH3 OmniRef INT8, a Qwen3-VL NVFP4 AWQ text/vision encoder, 24 fps and eight steps. Presenter footage uses 1024×768 (4:3), 1184×672 (wide) or 672×1184 (vertical). Fixed insets and split layouts keep a 4:3 presenter. |
 
 **GPU and memory.** Consider CUDA-capable NVIDIA GeForce RTX 40 or 50 series GPUs. For some quantized workflows that offload weights to system RAM, 12–16 GB of dedicated VRAM is a starting point to evaluate, **not a guarantee that the default INT8 workflow will run**. A GPU with 24 GB or more offers more headroom. Do not count shared memory as dedicated VRAM. No universal system RAM minimum has been verified. Offloading more weights generally requires more free RAM. Compare the workflows, precision and drivers in the [H3 local hardware guide](https://github.com/MiniMax-AI/awesome-minimax-h3-integration/blob/main/docs/run-h3-locally.md).
 
@@ -95,7 +95,7 @@ nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
 
 **Is my source photo suitable?**
 
-1. **Reuse an approved 4:3 portrait** if it fits the shot. To replace just the background, choose **Create from a source photo → Keep the original photo, replace the background**. This preserves the face, clothes and pose. Use BiRefNet HR for a regular photo or just the compositing tools for a cutout PNG with transparency.
+1. **Reuse an approved portrait** if it fits the shot. To replace just the background, choose **Create from a source photo → Keep the original photo, replace the background**. This preserves the face, clothes and pose. Use BiRefNet HR for a regular photo or just the compositing tools for a cutout PNG with transparency.
 2. **Choose a scene.** Use your own or pick one of six built-in setups. These work offline without a running ComfyUI. For a standard shot, try Bright study (`study`), Minimal tech studio (`tech`) or Newsroom (`news`). For the following three, use a seated waist-up photo showing the face, shoulders and torso. A cutout cannot change posture or add hands.
    - For a briefing, Office desk (`desk`) places a laptop in the lower left. For a book review, Reading desk (`reading`) puts books and a cup in the lower right. Both have a desk edge in front. Check that important gestures remain visible.
    - For a personal vlog, Creator desk (`creator`) frames the presenter more tightly, with no desk edge in front. The compositor positions a separate boom mic using the estimated mouth position in the still, falling back to the cutout outline if it cannot detect a face. Check the distance and face clearance. This is not video tracking.

@@ -3,9 +3,14 @@ import {ff} from './render.mjs';
 import {cameraWindow,roundPortrait,verticalSlots,previewFace} from './presentation-layout.mjs';
 import {FINAL_FRAMING} from './profile.mjs';
 import {portraitCrop} from './dist/output-options.js';
+import {nativePhotoSize} from './dist/output-options.js';
 
 export function previewPlan(framing,face){
   const {target,wideCropTop}=framing;
+  if(framing.aspect&&framing.aspect!=='4:3'){
+    const tall=framing.aspect==='9:16';
+    return {window:{x:0,y:0,...nativePhotoSize(framing.aspect)},w:tall?720:1280,h:tall?1280:720,native:true};
+  }
   const full={x:0,y:0,width:1024,height:768};
   if(target==='lecture')return {window:cameraWindow(face),w:1280,h:720};
   if(target==='portrait'){
@@ -29,10 +34,10 @@ export function previewPlan(framing,face){
 
 export async function portraitPreview(dir,file,framing,stats={},save=false){
   const {target}=framing;
-  const usesFace=target==='lecture'||target==='pip';
+  const usesFace=target==='lecture'&&!framing.aspect||target==='pip';
   const geometry=usesFace?await previewFace(dir,file):null;
   const p=previewPlan(framing,geometry?.face),{x,y,width,height}=p.window;
-  const crop='[0:v]scale=1024:768:flags=lanczos,setsar=1,crop='+[width,height,x,y].join(':');
+  const crop=p.native?'[0:v]setsar=1':'[0:v]scale=1024:768:flags=lanczos,setsar=1,crop='+[width,height,x,y].join(':');
   let filter=crop+',scale='+p.w+':'+p.h+':flags=lanczos';
   if(p.blur)filter=crop+',split[plate][host];[plate]scale=1280:-2,crop=1280:720,setsar=1,gblur=sigma=30:steps=2[soft];[host]scale=960:720:flags=lanczos[sharp];[soft][sharp]overlay=(W-w)/2:0';
   if(p.layer){
@@ -46,8 +51,9 @@ export async function portraitPreview(dir,file,framing,stats={},save=false){
     {encoding:'buffer',maxBuffer:5*1024*1024,timeout:15000});
   const faceWidth=geometry?.anchorDetected?geometry.face[0]:stats.faceWidth;
   const tight=framing.shot==='half'&&target!=='pip'&&(stats.limited||stats.sourceLimited||
-    (faceWidth*1024/height>FINAL_FRAMING.maxHeadFraction));
-  const clipped=Number.isFinite(stats.headTop)&&(stats.headTop*768<y+5||stats.headTop*768>y+height*.32);
+    (faceWidth*(p.native?width:1024)/height>FINAL_FRAMING.maxHeadFraction));
+  const headY=stats.headTop*(p.native?height:768);
+  const clipped=Number.isFinite(headY)&&(headY<y+5||headY>y+height*.32);
   return {target,window:p.window,approximate:['stack','split','pip'].includes(target)||Boolean(usesFace&&!geometry.anchorDetected),
     ...(['head','bust','waist','unknown'].includes(stats.sourceFraming)?{sourceFraming:stats.sourceFraming}:{}),
     ...(['microphone','desk'].includes(stats.propOmitted)?{propOmitted:stats.propOmitted}:{}),

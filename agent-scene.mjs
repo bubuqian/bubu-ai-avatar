@@ -16,7 +16,7 @@ import {portraitStage,projectTheme} from './agent-contract.mjs';
 import {projectOrientation} from './agent-aspect.mjs';
 import {studioDesign} from './dist/studio-design.js';
 import {hasProjectType} from './dist/project-types.js';
-import {validWideTop,WIDE_MAX_TOP} from './dist/output-options.js';
+import {validWideTop,WIDE_MAX_TOP,frameAspect,projectFrameTarget,anchorAspect} from './dist/output-options.js';
 import {voiceContext,keepVoiceCandidate,hasApprovedAudio} from './dist/audio-review.js';
 import {applyMedia,requireInput} from './agent-media.mjs';
 import {importVoiceRef} from './agent-media-info.mjs';
@@ -359,6 +359,10 @@ export async function makeDraft(ctx,input){
     '竖屏演示请先核实定妆照居中，再传 centered:true。','For vertical presentations confirm the presenter is centered (centered:true).');
   const anchor=look?.anchor||input.anchorAsset||await ctx.asset(input.anchor);
   const {width,height}=await ctx.api('anchor/check',{asset:anchor});
+  const actual=anchorAspect(width,height);
+  const expected=frameAspect(projectFrameTarget({mode,outputFormat:orientation??'wide',deckWork:deckMode?{mode:deckMode}:null}));
+  if(actual&&actual!=='4:3')requireInput(ctx,actual===expected&&input.wideCropTop===undefined,
+    '这张定妆照不符合选定镜位，请先重新构图。','Reframe the portrait for the selected shot before proceeding.');
   const voiceRef=look?.voiceRef||(input.voiceRef?await importVoiceRef(ctx,input):'');
   if(voiceRef)await checkVoiceRef(ctx,voiceRef);
   const draft={profile:PROFILE.id,title,stage,mode,voiceRef,anchor,anchorApproved:true,consent:true,
@@ -367,6 +371,7 @@ export async function makeDraft(ctx,input){
     ...(look?.shot?{anchorApprovedShot:look.shot}:{}),
     motionRef:'',tailAnchor:true,voiceApproved:false,audioReviewMode:'per-scene',captions:input.captions!==false,aiLabel:true};
   Object.assign(draft,theme);
+  if(actual&&actual!=='4:3')draft.nativeAspect=actual;
   if(mode==='talk'&&orientation!=='landscape')draft.outputFormat=orientation??'wide';
   if(input.wideCropTop!==undefined)draft.wideCropTop=input.wideCropTop;
   if(deckMode){
@@ -382,6 +387,29 @@ export async function makeDraft(ctx,input){
 
 // A portrait is a reusable asset, not an implicit approval for a video.
 // Keep its source project in the library so the user can reopen/reframe it.
+export function intendedPortrait(ctx,input){
+  const {type,mode}=input;
+  requireInput(ctx,type||!mode,'指定版式时请同时提供制作类型。','Specify the project type with its layout.');
+  const orientation=projectOrientation(type?input:{...input,type:'manuscript'},ctx.lang);
+  let target;
+  if(type){
+    requireInput(ctx,hasProjectType(type)&&(!mode||(type==='presentation'?Object.hasOwn(PRESENTATION_MODES,mode):
+      type==='free'?['lecture','talk'].includes(mode):mode===(type==='manuscript'?'talk':'lecture'))),
+      '制作类型与版式不匹配。','Choose a layout supported by this project type.');
+    target=projectFrameTarget({
+      mode:type==='free'?mode??'talk':type==='manuscript'?'talk':'lecture',
+      outputFormat:orientation??'wide',
+      deckWork:type==='presentation'?{mode:mode??(orientation==='portrait'?'vertical':'slides')}:null});
+  }else if(orientation&&!input.target)target=orientation==='landscape'?'native':orientation;
+  if(input.target){
+    const explicit=normalizeAnchorFraming({target:input.target}).target;
+    requireInput(ctx,(!target||explicit===target||input.target===frameAspect(target))&&
+      (type||!orientation||frameAspect(explicit)===frameAspect(orientation==='landscape'?'native':orientation)),
+      '镜位与制作类型或比例不匹配。','Camera, project and format disagree.');
+    target??=explicit;
+  }
+  return target??'lecture';
+}
 export async function portraitDraft(ctx,input){
   requireInput(ctx,input.consent===true&&input.photo,
     '请提供有权使用的原照并确认素材授权。','Supply an authorized photo and confirm consent.');
@@ -399,8 +427,12 @@ export async function portraitDraft(ctx,input){
   const finalFrame=ctx.portraitFraming?.()===1;
   requireInput(ctx,finalFrame||input.shot!=='half'&&input.zoom===undefined&&input.target===undefined&&input.wideCropTop===undefined,
     '请在空闲时重启工作室以使用成片取景。尚未上传原照。','Restart Studio when idle to enable final framing. No photo uploaded.');
+  const native=ctx.nativePortrait?.()===1&&input.wideCropTop===undefined;
+  if(input.type||input.orientation||input.mode)requireInput(ctx,native,
+    '请先更新并重启工作室，或移除旧版裁切设置。','Update and restart Studio or remove the legacy crop setting.');
+  const target=finalFrame?intendedPortrait(ctx,input):input.target;
   const anchorFraming=normalizeAnchorFraming({position:input.position,shot:input.shot??(finalFrame?'half':undefined),
-    target:input.target??(finalFrame?'lecture':undefined),zoom:input.zoom,wideCropTop:input.wideCropTop});
+    target,...(native?{aspect:frameAspect(target)}:{}),zoom:input.zoom,wideCropTop:input.wideCropTop});
   const title=bounded(ctx,input.title,60)||(ctx.lang==='en'?'Portrait draft':'定妆草稿');
   // Resolve the bundled scene before reading the portrait. Never put a library
   // asset in the custom-upload slot or silently render against a plain wall.
@@ -415,6 +447,7 @@ export async function portraitDraft(ctx,input){
   requireInput(ctx,[photo,backgroundUpload].filter(Boolean).every(f=>/\.(png|jpg|webp)$/u.test(f)),
     '原照和背景须为静态图片。','Photo and background must be still images.');
   const draft={profile:PROFILE.id,title,mode:'talk',stage,draftStage:stage,photo,anchorFraming,anchorTab:'make',anchorMethod:'cutout',
+    ...(native&&input.type?{portraitIntent:{type:input.type,mode:input.mode,orientation:input.orientation}}:{}),
     ...(ctx.portraitDraft?.()===1?{agentPortraitDraft:true}:{}),
     ...(backdropId?{backgroundMode:'library',backdropId}:{backgroundMode:backgroundUpload?'upload':'preset'}),
     backgroundUpload,consent:true,anchorApproved:false,

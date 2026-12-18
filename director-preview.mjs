@@ -6,10 +6,11 @@ import {EXPLAINER_VERSION,EXPLAINER_LAYOUTS} from './dist/explainer-options.js';
 import {PROFILE,withTailAnchor,normalizePlan} from './profile.mjs';
 import {ff,probe,normalizeAudio,renderScene,finish} from './render.mjs';
 import {layoutFor} from './presentation-layout.mjs';
+import {nativeVideoSize,nativeWindow} from './dist/output-options.js';
 
 // Callers resolve approved media and create a private per-request folder. No prompt,
 // browser code, or scene field may select a file on this machine.
-const {fps,width,height,lectureWidth,lectureHeight}=PROFILE;
+const {fps,lectureWidth,lectureHeight}=PROFILE;
 const invalid=()=>Error('预演画面或时长配置无效。 / Invalid preview source or timing.');
 const absolute=file=>typeof file==='string'&&isAbsolute(file);
 function frameCount(seconds){
@@ -21,14 +22,14 @@ function frameCount(seconds){
 
 const rate=4,cols=96,rows=54,pixels=cols*rows,stride=pixels*4;
 
-// The production portrait crop tracks the face on the native 4:3 plate.
+// Circle detection and the visible camera both use the inference raster.
 // Convert its centre to the 16:9 composite, excluding the surrounding shoulders.
 // Only area fractions leave the renderer; never emit face coordinates.
-async function presenterZone(dir,avatar,anchor,layout,frames){
+async function presenterZone(dir,avatar,anchor,layout,frames,nativeAspect){
   if(layout.confidence==='sampled'){
-    const {crop,confidence}=await layoutFor(dir,{avatar,anchor,frames,visual:avatar,layout:'pip'});
+    const {crop,confidence}=await layoutFor(dir,{avatar,anchor,frames,visual:avatar,layout:'pip',nativeAspect});
     if(confidence==='sampled'){
-      const unit=cols/width,cx=(crop.x+crop.span/2)*unit,cy=(crop.y+crop.span*.55-layout.cam.y)*unit;
+      const unit=cols/layout.cam.width,cx=(crop.x+crop.span/2-layout.cam.x)*unit,cy=(crop.y+crop.span*.55-layout.cam.y)*unit;
       const half=crop.span*unit*.245;
       return {cx,cy,half,measured:true};
     }
@@ -111,12 +112,14 @@ async function narration(dir,audio,frames,board){
   return {...padded,aligned};
 }
 
-async function portraitClip(dir,anchor,frames){
+async function portraitClip(dir,anchor,frames,nativeAspect){
   const video='portrait.mp4';
-  // Freeze the first still at native H3 size. The production compositor then
-  // estimates the portrait crop just as it would for a generated video.
+  const {width,height}=nativeVideoSize(nativeAspect),box=nativeWindow(nativeAspect);
+  // Fit to the visible window and pad only the inference overscan. Production
+  // removes those same pixels so the approved framing is never rescaled twice.
+  const fit=`scale=${box.width}:${box.height}:flags=lanczos,pad=${width}:${height}:${box.x}:${box.y}`;
   await ff(dir,['-framerate',String(fps),'-i',anchor,'-an','-vf',
-    `scale=${width}:${height}:flags=lanczos,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop=${frames}`,
+    `${fit},setsar=1,format=yuv420p,tpad=stop_mode=clone:stop=${frames}`,
     '-frames:v',String(frames),'-c:v','libx264','-threads','2','-preset','ultrafast','-crf','14',video]);
   return video;
 }
@@ -130,7 +133,7 @@ export async function previewGraphic({dir,anchor,draft,scene,timing}){
   if(!take.graphic||!['board','layered'].includes(take.layout))throw invalid();
   if(take.layout==='layered'){
     if(!absolute(anchor))throw invalid();
-    take.avatar=await portraitClip(dir,anchor,timing.frames);
+    take.avatar=await portraitClip(dir,anchor,timing.frames,project.nativeAspect);
   }
   const part=await renderScene(dir,take,project,timing,{anchorFrame:anchor});
   const {out}=await finish(dir,[part],[timing],project.mode);
@@ -139,11 +142,11 @@ export async function previewGraphic({dir,anchor,draft,scene,timing}){
 
 // Share the same face observer, crop and protected body bounds as the final
 // cut. Only return safe boxes in the final 1280×720 canvas, never face data.
-export async function directorSafeAreas({dir,anchor}){
+export async function directorSafeAreas({dir,anchor,nativeAspect}){
   if(!absolute(dir)||!absolute(anchor))throw invalid();
   const work=await mkdtemp(join(dir,'safe-areas-')),frames=12;
-  const avatar=await portraitClip(work,anchor,frames);
-  const {left,right,confidence}=await layoutFor(work,{avatar,anchor,layout:'layered',frames,layered:true});
+  const avatar=await portraitClip(work,anchor,frames,nativeAspect);
+  const {left,right,confidence}=await layoutFor(work,{avatar,anchor,layout:'layered',frames,layered:true,nativeAspect});
   const square=slot=>{
     if(!slot?.safe)return null;
     const size=Math.min(slot.w,slot.h);
@@ -152,7 +155,7 @@ export async function directorSafeAreas({dir,anchor}){
   return {left:square(left),right:square(right),confidence};
 }
 
-export async function previewDirectorScene({dir,anchor,audio,scene,html,seconds,output,captions=true,aiLabel=true}){
+export async function previewDirectorScene({dir,anchor,audio,scene,html,seconds,output,captions=true,aiLabel=true,nativeAspect}){
   const frames=frameCount(seconds),kind=scene?.explainerKind;
   if(!Object.hasOwn(EXPLAINER_LAYOUTS,kind)||![dir,audio,output].every(absolute)||
     !/\.mp4$/iu.test(output)||kind!=='board'&&!absolute(anchor))throw invalid();
@@ -160,7 +163,7 @@ export async function previewDirectorScene({dir,anchor,audio,scene,html,seconds,
   const timing=await narration(work,audio,frames,kind==='board');
   const take={id:'01',layout:EXPLAINER_LAYOUTS[kind],language:scene.language,text:scene.text,
     audio:scene.audio,captionTrack:scene.captionTrack};
-  const project={mode:'lecture',explainer:{version:EXPLAINER_VERSION},captions,aiLabel};
+  const project={mode:'lecture',explainer:{version:EXPLAINER_VERSION},captions,aiLabel,nativeAspect};
   let captureMode='still',checks=null;
   if(kind!=='host'){
     const alpha=kind==='overlay';
@@ -170,11 +173,11 @@ export async function previewDirectorScene({dir,anchor,audio,scene,html,seconds,
       width:lectureWidth,height:lectureHeight,fps});
     captureMode=captured.captureMode;
   }
-  if(kind!=='board')take.avatar=await portraitClip(work,anchor,frames);
+  if(kind!=='board')take.avatar=await portraitClip(work,anchor,frames,nativeAspect);
   const layoutResult={};
   const part=await renderScene(work,take,project,timing,{anchorFrame:anchor,layoutResult});
   if(kind!=='host'){
-    const zone=kind==='overlay'?await presenterZone(work,take.avatar,anchor,layoutResult,frames):null;
+    const zone=kind==='overlay'?await presenterZone(work,take.avatar,anchor,layoutResult,frames,nativeAspect):null;
     checks=await layerChecks(work,take.broll,zone);
   }
   const {out}=await finish(work,[part],[timing],project.mode);

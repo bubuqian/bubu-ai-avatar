@@ -1,4 +1,5 @@
-import {readFileSync} from 'node:fs';
+import {lstatSync,readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {VISUAL_TEMPLATES,visualTemplate} from './dist/presentation-options.js';
 
 // These are bundled resources, never paths provided by a client. No project or model access.
@@ -26,9 +27,30 @@ export function templateDirection(id,ui){
     palette:{paper:t.colors[0],ink:t.colors[1],accent:t.colors[2]},seconds:t.seconds,
     defaultVariant:sources(t)[0]};
 }
-export function templateLibrary({id,ui='en',variant,source=false}={}){
+// Pre-rendered at release time from the same boards as production. Use the
+// published theme numbers (including gaps), not indices or caller paths.
+export function galleryPages(ui){
+  const pages=[];
+  const language=ui==='zh'?'zh':'en';
+  for(let i=0;i<VISUAL_TEMPLATES.length;i+=12){
+    const page=pages.length+1;
+    pages.push({page,file:fileURLToPath(new URL('./docs/gallery-'+language+'-'+page+'.jpg',import.meta.url)),
+      numbers:VISUAL_TEMPLATES.slice(i,i+12).map(t=>t.number)});
+  }
+  return pages;
+}
+export function templateLibrary({id,ui='en',variant,source=false,gallery=false}={}){
   const zh=ui==='zh';
-  if(typeof source!=='boolean'||!['en','zh'].includes(ui))invalid(zh,'Expected a boolean source and en or zh.');
+  if(typeof source!=='boolean'||typeof gallery!=='boolean'||!['en','zh'].includes(ui))invalid(zh,'Expected boolean source / gallery and en or zh.');
+  if(gallery){
+    if(id!==undefined||variant!==undefined||source)invalid(zh,'Request the complete gallery separately from an individual theme.');
+    const pages=galleryPages(ui);
+    if(pages.some(({file})=>!lstatSync(file,{throwIfNoEntry:false})?.isFile()))
+      throw Error(zh?'未找到完整图册，改用 templates 列出所有主题。':'The gallery is incomplete. Use templates to list all themes instead.');
+    return {gallery:pages,templates:VISUAL_TEMPLATES.map(t=>({id:t.id,number:t.number,name:t[ui]})),
+      usage:zh?'展示所有图册页，按图中编号匹配对应 id，并将 id 传给 graphicStyle。图册展示示例内容，不代表会重绘原 PPT。':
+        'Show every gallery page. Match the printed number to its id and use it as graphicStyle. Sample artwork does not redraw original slides.'};
+  }
   if(id===undefined){
     if(variant!==undefined||source)invalid(zh,'Choose one template ID before requesting a variant or source.');
     return {templates:VISUAL_TEMPLATES.map(t=>templateDirection(t.id,ui)),

@@ -3,7 +3,7 @@ import {assessGraphs,workBudget} from './dist/work-check.js';
 // the web app. No private scheduler, automatic approvals, or nested AI calls.
 import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {bindScenes,makeDraft,portraitDraft,checkVoiceRef,editScene,requireInput} from './agent-scene.mjs';
+import {bindScenes,makeDraft,portraitDraft,intendedPortrait,checkVoiceRef,editScene,requireInput} from './agent-scene.mjs';
 import {previewAnimation,checkPlacement} from './agent-media.mjs';
 import {importVoiceRef} from './agent-media-info.mjs';
 import {validate} from './agent-contract.mjs';
@@ -199,7 +199,7 @@ async function inspect(ctx,p,input){
       result.anchorAsset=job.asset;
       if(ctx.portraitDraft?.()===1&&p.draft.agentPortraitDraft===true&&p.rev===2&&p.draft.stillTasks?.anchor?.id===job.id){
         result.portraitDraft={...ref(p),jobId:job.id};
-        result.createDefaults={portraitDraft:result.portraitDraft,anchorAsset:job.asset,stage:job.anchorStage};
+        result.createDefaults={...p.draft.portraitIntent,portraitDraft:result.portraitDraft,anchorAsset:job.asset,stage:job.anchorStage};
       }
     }
     if(job.preview&&!job.reviewRejected){
@@ -213,7 +213,7 @@ async function inspect(ctx,p,input){
         sourceFraming==='bust'?(zh?'疑似胸像。可以按胸像继续，请展示预览；需要展示手势才建议换半身照。':'Likely a bust portrait. Show the preview and offer to keep it. Recommend a waist-up photo only for visible gestures.'):
         job.preview.tight?(zh?'原照或裁幅可能限制手势。展示预览，近景合适可以采用；需要手势再建议正面到腰的照片。':'Show the preview. A close-up is fine; suggest a waist-up photo for gestures.'):
         job.preview.approximate?(zh?'示意图，实际页面和出镜位置可能不同。请核对取景和手势空间。':'Approximation; actual slides and positioning vary. Check framing and gesture space.'):
-        (zh?'展示成片取景和 4:3 原图，确认身体和手势空间后再采用。':'Show the delivery crop and 4:3 original. Verify torso and gesture space before adoption.');
+        (zh?'展示成片构图，确认上身和手势空间后再采用。':'Show the final framing and check torso and gesture space before adoption.');
       if(propOmitted==='microphone')result.framingNotice+=zh?' 为避免挡脸，已省略麦克风。':' Microphone omitted to avoid covering the face.';
       if(propOmitted==='desk')result.framingNotice+=zh?' 为避免遮挡，已省略桌面前景。':' Desk foreground omitted to avoid occlusion.';
     }
@@ -494,6 +494,9 @@ async function execute(action,input,ctx){
       requireInput(ctx,job.kind==='anchor'&&portraitReceipt(job)&&job.anchorMethod===prior.draft.anchorMethod&&job.status==='done'&&!job.reviewRejected&&
         job.asset===input.anchorAsset&&(!input.stage||job.anchorStage===input.stage),
         '请使用本次定妆验收的素材和背景类型。','Use the approved asset and stage from this portrait job.');
+      if(job.framing?.aspect)requireInput(ctx,job.framing.target===intendedPortrait(ctx,input)&&
+        (!prior.draft.portraitIntent?.type||prior.draft.portraitIntent.type===input.type),
+        '制作类型或镜位已改变，请先重新确认定妆。','Project or camera changed. Review the portrait before continuing.');
       portraitMethod=job.anchorMethod;
       input={...input,stage:job.anchorStage};
     }
