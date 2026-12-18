@@ -1,6 +1,6 @@
 # Bubu AI Avatar · 本地数字人视频生成
 
-[English](README.en.md) · [Agent 安装](INSTALL.md) · [手动安装](FIRST-RUN.md#手动安装) · [系统要求](SYSTEM-REQUIREMENTS.md) · [使用指南](START.md) · [v1.0.0-rc.18](CHANGELOG.md)
+[English](README.en.md) · [Agent 安装](INSTALL.md) · [手动安装](FIRST-RUN.md#手动安装) · [系统要求](SYSTEM-REQUIREMENTS.md) · [使用指南](START.md) · [v1.0.0-rc.19](CHANGELOG.md)
 
 用自己的形象和声音，把讲稿、PPT 或一个选题做成视频。**在 Windows 本机生成数字人，无需付费云视频 API 或视频额度。**
 

@@ -24,20 +24,113 @@ test('queued time, actual sampler and elapsed time are independent of the comple
   j.stepId='jobs.videoRender';j.stepArgs={scene:'01',secret:'private'};p.change(j);
   advance(10);p.sample(j,{value:2,max:8,node:'125'});
   assert.equal(read().etaSeconds,106);assert.equal(read().elapsedSeconds,260);
-  assert.equal(read().completed,0);assert.equal(read().percent,0);
+  assert.equal(read().completed,0);
+  const early=read().percent;
+  assert.ok(early>0&&early<25);
   assert.equal(read().sample.value,2);assert(!JSON.stringify(read()).includes('private'));
   assert.match(read().labelEn,/Segment 01/);
   p.sample(j,{value:8,max:8,node:'125'});p.sample(j,null);
   assert.equal(read().stepId,'jobs.afterSampling');
-  assert.equal(read().percent,0);
+  assert.ok(read().percent>early&&read().percent<100);
   done=true;p.change(j,{completed:1,current:2});p.checkpoint(j);
-  assert.equal(read().percent,50);assert.equal(read().etaSeconds,6);
+  assert.ok(read().percent>75&&read().percent<100);assert.equal(read().etaSeconds,6);
   advance(8);assert.equal(read().reason,'overdue');
   advance(150);assert.equal(read().reason,'stalled');
-  j.stepId='jobs.joining';p.change(j,{completed:2});assert.equal(read().percent,null);
+  j.stepId='jobs.joining';p.change(j,{completed:2});assert.ok(read().percent<100);
   j.stepId='jobs.verifyFinal';p.change(j);assert.equal(read().phase,'checking');assert.equal(read().etaSeconds,null);
   j.status='done';p.change(j);assert.equal(read().percent,100);
   const end=read();advance(90);assert.deepEqual(read(),end);assert.equal(p.snapshot().recent.length,0);
+});
+
+test('two long presenters separated by two short animations: steps move the meter, local H3 timing wins over history',()=>{
+  const {j,p,advance,read}=fixture();
+  for(let i=0;i<6;i++)p.remember({...prior,id:'prior'+i});
+  const finished=new Set(),prep=[];
+  const units=[7.29,4,4,5.875].map((seconds,i)=>{
+    const fresh=i===0||i===3;
+    return {seconds,fresh,animation:!fresh,done:()=>finished.has(i),prepared:()=>prep[i],
+      measured:()=>fresh?{model:29,render:1}:{model:0,render:2.5}};
+  });
+  const stage=(step,current)=>{j.stepId=step;j.stepArgs={scene:current};p.change(j,{current,completed:finished.size});};
+  const finish=i=>{finished.add(i);p.checkpoint(j);p.change(j,{completed:finished.size});};
+  p.begin(j,{total:4});p.layout(j,units,'1024x768');
+  stage('animation.preparingScene',2);
+  assert.equal(read().etaSeconds,null,'no animation history');
+  assert.match(read().labelZh,/动画/);assert.match(read().labelEn,/animation/);
+  advance(6);prep[1]=6;stage('animation.preparingScene',3);
+  const before=read();
+  advance(6);prep[2]=6;p.checkpoint(j);stage('jobs.videoRender',1);
+  assert.equal(before.etaSeconds-read().etaSeconds,6,'pre-render charged once');
+  let previous=read().percent;
+  for(let step=1;step<=8;step++){
+    advance(26);
+    assert.equal(read().percent,previous,'no clock-driven progress');
+    p.sample(j,{node:'125',value:step,max:8});
+    const view=read();
+    assert.equal(view.completed,0);assert.ok(view.percent>previous&&view.percent<60);
+    previous=view.percent;
+  }
+  assert.equal(read().reason,'overdue');assert.equal(read().etaSeconds,null);
+  p.sample(j,null);assert.equal(read().percent,previous);
+  stage('jobs.sceneQuality',1);advance(3);stage('jobs.sceneRender',1);advance(8);
+  finish(0);stage('jobs.sceneRender',2);
+  const first=read();
+  assert.equal(first.etaSeconds,187,'two 4s composites + 5.875s at the new H3 rate + 2s join');
+  assert.ok(first.percent>previous&&first.percent<65);
+  for(const i of [1,2]){advance(4);finish(i);stage(i===1?'jobs.sceneRender':'jobs.videoRender',i+2);}
+  assert.equal(read().completed,3);assert.ok(read().percent<65,'not 75% before the second H3 render');
+  assert.equal(read().etaSeconds,179);
+  p.sample(j,{node:'125',value:4,max:8});
+  assert.ok(read().percent>65&&read().percent<95);
+  finish(3);stage('jobs.joining',4);
+  assert.equal(read().reason,'finishing');assert.equal(read().etaSeconds,null);
+  assert.ok(read().percent>=95&&read().percent<100);
+  j.status='done';j.stats={...prior.stats,videoSeconds:21.165};p.change(j);
+  assert.equal(read().percent,100);
+  assert.equal(j.runClock.videoRates.animated,1,'animation prep is not a second composite');
+  assert.equal(j.runClock.videoRates.model,29);
+  const next=fixture();
+  next.p.remember(structuredClone(j));
+  next.p.begin(next.j,{total:1});
+  next.p.layout(next.j,[{seconds:4,fresh:true,done:()=>false}],'1024x768');
+  assert.equal(next.read().etaSeconds,122,'mixed history is usable after restart');
+});
+
+test('single-shot rerun keeps real sampler evidence, skips the join and drops stale forecasts',()=>{
+  const {j,p,advance,read}=fixture('test');
+  p.remember(prior);p.begin(j,{total:1,operation:'rerun'});
+  p.layout(j,[{seconds:15,fresh:true,done:()=>false}],'1024x768');
+  j.stepId='jobs.videoRender';p.change(j);
+  assert.equal(read().etaSeconds,165);
+  p.sample(j,{node:'125',value:3,max:8});
+  const view=read();assert.ok(view.percent>0&&view.percent<50);
+  advance(121);
+  p.sample(j,{node:'125',value:2,max:8});
+  assert.equal(read().percent,view.percent);assert.equal(read().reason,'stalled');
+  assert.equal(read().etaSeconds,null);
+  j.stepId='jobs.reconnect';p.change(j);advance(100);
+  assert.equal(read().percent,view.percent);assert.equal(read().sample,null);
+  j.stepId='jobs.videoRender';p.change(j);assert.equal(read().etaSeconds,44);
+  p.sample(j,{node:'125',value:8,max:8});assert.ok(read().percent<100);
+  j.stepId='jobs.autoRetry';p.change(j);
+  assert.equal(read().sample,null);assert.equal(read().percent,0);
+  assert.equal(read().etaSeconds,165);
+  j.status='review';p.change(j);assert.notEqual(read().percent,100);
+});
+
+test('post-only and resumed parts do not borrow H3 speed or train on previously selected takes',()=>{
+  const {j,p,advance,read}=fixture();
+  let done=false;
+  p.begin(j,{total:3,completed:1});
+  p.layout(j,[{fresh:true,seconds:6,done:()=>true,measured:()=>({model:50,render:100})},
+    {reuse:true,seconds:3,done:()=>done,measured:()=>({model:100,render:2})},
+    {reuse:true,seconds:5,done:()=>false}],'1024x768');
+  j.stepId='jobs.sceneRender';p.change(j,{current:2});
+  assert.equal(read().etaSeconds,null);
+  advance(6);done=true;p.checkpoint(j);p.change(j,{current:3,completed:2});
+  assert.equal(read().etaSeconds,10);
+  assert.ok(read().percent>80&&read().percent<100);
+  advance(11);assert.equal(read().reason,'overdue');assert.equal(read().etaSeconds,null);
 });
 
 test('batch counts saved tracks, learns in the first run and resets clocks on resume',()=>{
@@ -51,6 +144,30 @@ test('batch counts saved tracks, learns in the first run and resets clocks on re
   p.change(j,{current:2});assert.equal(read().elapsedSeconds,0);
   assert.equal(read().completed,1);assert.equal(read().etaSeconds,null);
   assert.equal(p.snapshot().recent.length,0);
+});
+
+test('batch voice ETA separates a single cold start, warm lines and resumed work',()=>{
+  const {j,p,advance,read}=fixture('voice-batch');
+  p.remember({id:'old',status:'done',kind:'voice-batch',tracks:{
+    a:{stats:{load_seconds:17,synth_seconds:7}},b:{stats:{load_seconds:17,synth_seconds:7}}
+  }});
+  p.begin(j,{total:4});p.change(j,{phase:'load',current:1});
+  assert.equal(read().etaSeconds,45);
+  advance(15);p.change(j,{phase:'synth'});assert.equal(read().etaSeconds,28);
+  advance(6);j.tracks={a:{asset:'one.wav'}};p.change(j,{phase:'save'});p.checkpoint(j);
+  assert.equal(read().etaSeconds,18);
+  p.change(j,{phase:'synth',current:2});advance(2);assert.equal(read().etaSeconds,16);
+  j.status='error';p.change(j);advance(200);
+  j.status='running';p.begin(j,{total:4,completed:1});p.change(j,{phase:'load',current:2});
+  assert.equal(read().etaSeconds,38);
+  p.remember({id:'new',status:'done',kind:'voice-batch',tracks:{
+    a:{stats:{load_seconds:17,synth_seconds:7,model_reused:false}},
+    b:{stats:{load_seconds:0,synth_seconds:7,model_reused:true}},
+    c:{stats:{load_seconds:0,synth_seconds:7,model_reused:true}},
+    d:{stats:{load_seconds:0,synth_seconds:7,model_reused:true}}
+  }});
+  const single={kind:'voice',id:'solo',status:'running'};p.begin(single);
+  assert.equal(p.describe(single).etaSeconds,24);
 });
 
 test('static jobs separate matting and H3, never advance on disconnect and never share assets',()=>{

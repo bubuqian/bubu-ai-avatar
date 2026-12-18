@@ -1,6 +1,20 @@
 import {UI_MESSAGES} from './ui-messages.js';
 
 // Also imported in Node. Select a locale explicitly, never from browser state.
+export const staleProgressSeconds=120;
+// A late client can see an older server's last known ETA or a rounded
+// percentage. Use the same display limits in the web views, CLI and MCP.
+export function progressMetrics(task,now){
+  const {phase,status,reason}=task;
+  const waiting=task.kind==='queue'||status==='queued'||reason==='waiting'||['waiting','queued'].includes(phase);
+  const reconnect=phase==='reconnect'||reason==='reconnect';
+  const finishing=reason==='finishing'||phase==='joining'||task.stepId==='jobs.verifyFinal'||phase==='checking'&&task.kind==='studio';
+  const stalled=status==='running'&&!waiting&&!reconnect&&Boolean(task.stalled||reason==='stalled'||now-task.updatedAt>staleProgressSeconds*1000);
+  const reliable=status==='running'&&!waiting&&!reconnect&&!stalled&&!finishing&&!reason;
+  const etaSeconds=(reliable&&Number.isFinite(task.etaSeconds)&&task.etaSeconds>0)||(status==='done'&&task.etaSeconds===0)?task.etaSeconds:null;
+  const percent=Number.isFinite(task.percent)?Math.min(status==='done'?100:99,Math.max(0,task.percent)):null;
+  return {waiting,reconnect,stalled,finishing,etaSeconds,percent};
+}
 const requestNames={
   seriesExport:['导出栏目版','Exporting series edition'],
   upload:['上传素材','Asset upload'],preflight:['兼容性检查','Compatibility check'],
@@ -22,6 +36,7 @@ const requestNames={
 };
 const phases={
   preparing:['准备中','Preparing'],rendering:['合成片段','Compositing segments'],
+  animating:['准备动画素材','Preparing animation'],
   generating:['正在生成','Generating'],checking:['正在验收','Verifying output'],
   waiting:['等待共享 ComfyUI 空闲','Waiting for shared ComfyUI'],
   queued:['已提交到 ComfyUI，等待开始','Queued in ComfyUI'],

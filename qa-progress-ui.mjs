@@ -54,6 +54,24 @@ test('clocks tick independently; unknown progress never becomes a fake percentag
   }
 });
 
+test('weighted video percent, real sampling, and stale or missing ETAs stay distinct in both languages',()=>{
+  for(const language of ['zh','en']){
+    selectUiLanguage(language,{remember:false});
+    const first={...render,completed:0,current:1,percent:12,total:4};
+    const view=taskView(first,now);
+    assert.match(view.count,/0\/4/);assert.match(view.sampling,/2\/8/);
+    assert.equal(view.percent,12);assert.match(view.remaining,/01:00/);
+    for(const patch of [{reason:'learning'},{reason:'overdue'},{phase:'reconnect'},{reason:'waiting'},
+      {phase:'joining'},{reason:'finishing'},{updatedAt:now-121000},{observedAt:now-20000}]){
+      const stale=taskView({...first,...patch,percent:100},now);
+      assert.ok(stale.percent<100);
+      assert.doesNotMatch(stale.remaining,/\d+:\d+/);
+      assert.equal(/\p{Script=Han}/u.test(stale.remaining),language==='zh');
+    }
+    assert.equal(taskView({...first,status:'done',percent:100},now).percent,100);
+  }
+});
+
 // Headless browser, intercepted fixtures only. No server, real work, or model access.
 test('global progress: refresh, keyboard, locale, multiple tasks, reconnect and short operations',
   {skip:!process.env.AVATAR_QA_BROWSER,timeout:40000},async context=>{

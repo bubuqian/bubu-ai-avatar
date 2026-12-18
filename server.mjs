@@ -28,7 +28,7 @@ import {exec,ff,finish,normalizeAudio,probe,renderScene,sizeFor} from './render.
 import {inspectMotionReference,makeVideoReference,referenceModes} from './reference-media.mjs';
 import {ACTIONS,ACTION_VERSION,MAX_CUES,MOMENTS,actionCues} from './actions.mjs';
 import {listDirectorModels,testDirector,ACTION_PROVIDER_LABELS,DEFAULT_ACTION_MODEL,planManuscript,planPresentation,planPerformance,recommendActions,translatePromptActions} from './openai-actions.mjs';
-import {watchPhases,watchVoicePhases} from './voice-progress.mjs';
+import {streamVoiceBatch,watchPhases,watchVoicePhases} from './voice-progress.mjs';
 import {parseVoiceDelivery,resolveVoiceSettings} from './dist/voice-options.js';
 import {normalizeAnchorFraming,normalizeAnchorStyle} from './dist/anchor-options.js';
 import {anchorAspect,nativePhotoSize,frameAspect,projectFrameTarget,NATIVE_FRAMING_VERSION} from './dist/output-options.js';
@@ -183,27 +183,38 @@ function importBackdrop(scene){
     backdropImports.set(scene.id,registerBackdrop(scene).finally(()=>backdropImports.delete(scene.id)));
   return backdropImports.get(scene.id);
 }
-async function runVoice(dir,ref,text,{settings,delivery,phase}){
+async function checkVoiceQueue(){
+  if(!await queueIdle())throw Error('ComfyUI 正忙；为避免争抢显存，等共享队列空闲再做试音 / Wait for the shared ComfyUI queue to clear.');
+}
+async function runVoice(dir,ref,text,{settings,delivery,phase,batch}){
   const bin=pythonFor('vox');
   const engine=nativeSetting('AVATAR_ENGINE_ROOT'),voiceModel=nativeSetting('AVATAR_VOX_MODEL');
   nativeSetting('AVATAR_VOX_RUNTIME');
   if(!engine&&!voiceModel)throw Error('先在本机配置中指定 VoxCPM2 权重目录（AVATAR_VOX_MODEL）。');
-  const wav=join(dir,'voice-preview.wav'), script=join(home,'voice.py'), line=join(dir,'voice-line.txt');
-  await writeFile(line,text,'utf8');
+  const script=join(home,'voice.py'),line=join(dir,batch?'voice-lines.json':'voice-line.txt');
+  const wav=batch?dir:join(dir,'voice-preview.wav');
+  await writeFile(line,batch?JSON.stringify(text.map(({id,text})=>({id,text}))):text,'utf8');
   await ff(dir,['-i',ref,'-map','0:a:0','-vn','-ac','1','-ar','48000','-c:a','pcm_s16le','voice-reference.wav']);
   const reference=join(dir,'voice-reference.wav');const a=(await probe(dir,reference)).streams[0];
   if(Number(a.duration)<4||Number(a.duration)>15)throw Error('音色参考需 4–15 秒，建议 6–10 秒单人干净原声');
   const argv=[script,engine||home,reference,line,wav];
-  if(!await queueIdle())throw Error('ComfyUI 正忙；为避免争抢显存，等共享队列空闲再做试音');
+  await checkVoiceQueue();
   if(phase)await phase('runtime','正在启动本地语音环境');
   const {seed,cfg,steps}=settings;
   const encoded=delivery.instruction?Buffer.from(delivery.instruction,'utf8').toString('base64'):'';
-  const running=exec(bin,[...argv,String(seed),String(cfg),String(steps),...(encoded?[encoded]:[])],{cwd:dir,timeout:300000,windowsHide:true,maxBuffer:2*1024*1024});
+  const args=[...argv,String(seed),String(cfg),String(steps),...(encoded?[encoded]:[])];
+  const checked=report=>{
+    if(report.seed!==seed||report.cfg_value!==cfg||report.inference_timesteps!==steps||report.style_instruction!==delivery.instruction)
+      throw Error('语音实际参数与任务设置不一致 / Voice settings do not match the job.');
+    return report;
+  };
+  if(batch)return streamVoiceBatch(bin,args,{cwd:dir,items:text,phase,checkNext:checkVoiceQueue,
+    commit:(scene,report)=>batch(scene,join(dir,`voice-${scene.id}.wav`),checked(report))});
+  const running=exec(bin,args,{cwd:dir,timeout:300000,windowsHide:true,maxBuffer:2*1024*1024});
   const flush=watchVoicePhases(running.child?.stdout,phase||(()=>{}));
   let r;try{r=await running;}finally{await flush();}
   const report=JSON.parse(r.stdout.trim().split(/\r?\n/u).at(-1));
-  if(report.seed!==seed||report.cfg_value!==cfg||report.inference_timesteps!==steps||report.style_instruction!==delivery.instruction)throw Error('语音实际参数与任务设置不一致');
-  return {file:wav,report};
+  return {file:wav,report:checked(report)};
 }
 async function runCutout(s,dir,photo,background,body){
   const script=join(home,'matte.py'),out=join(dir,'anchor-draft.png'),cutout=join(dir,'cutout-foreground.png');
@@ -269,22 +280,32 @@ async function comet(s,dir,graph,out,slot){
 }
 async function batchVoice(s,dir,body){
   const scenes=body.plan.scenes.filter(p=>body.voiceBatchScenes.includes(p.id)),tracks={...s.tracks};
-  const ref=await requireAsset(body.plan.voiceRef,audio,'音色参考');
+  const pending=[];
   for(const [i,scene] of scenes.entries()){
     if(tracks[scene.id]?.asset&&await exists(join(assets,tracks[scene.id].asset)))continue;
-    const label=`音轨 ${i+1}/${scenes.length} · 片段 ${scene.id}`;
-    const batchUI=(labelId,text)=>stepUI('jobs.audioBatchStep',{current:i+1,total:scenes.length,scene:scene.id,labelId,label:text});
-    await update(s,{current:i+1,total:scenes.length,phase:'reference',step:`${label} · 准备语音参考`,...batchUI('jobs.prepareVoice')});
-    const take=await mkdtemp(join(dir,`voice-${scene.id}-`));
-    const r=await runVoice(take,ref,scene.text,{settings:body.voiceSettings,delivery:body.voiceDelivery,
-      phase:(phase,step)=>update(s,{phase,step:`${label} · ${step}`,...batchUI(voiceSteps[phase],step)})});
-    const seconds=Number(r.report.seconds);
-    if(!Number.isFinite(seconds)||seconds<=0)throw Error(`片段 ${scene.id} 的语音长度无效`);
+    delete tracks[scene.id];
+    pending.push({id:scene.id,text:scene.text,current:i+1});
+  }
+  const phase=(phase,label,index=0)=>{
+    const {current,id:scene}=pending[index],total=scenes.length;
+    return update(s,{current,total,phase,step:`音轨 ${current}/${total} · 片段 ${scene} · ${label}`,
+      ...stepUI('jobs.audioBatchStep',{current,total,scene,labelId:voiceSteps[phase],label})});
+  };
+  const commit=async(scene,file,report)=>{
+    const seconds=Number(report.seconds);
+    if(!Number.isFinite(seconds)||seconds<=0)throw Error(`片段 ${scene.id} 的语音长度无效 / Invalid audio duration`);
     let alignedSeconds=null;
     try{alignedSeconds=framePlan(Math.round(seconds*PROFILE.sampleRate)).seconds;}catch{}
-    tracks[scene.id]={asset:await registered(r.file),seconds,alignedSeconds,stats:r.report};
+    tracks[scene.id]={asset:await registered(file),seconds,alignedSeconds,stats:report};
     await update(s,{tracks:{...tracks}});
     progress.checkpoint(s);
+  };
+  if(pending.length){
+    s.tracks={...tracks};
+    await phase('reference','准备语音参考');
+    const ref=await requireAsset(body.plan.voiceRef,audio,'音色参考');
+    const take=await mkdtemp(join(dir,'voice-batch-'));
+    await runVoice(take,ref,pending,{settings:body.voiceSettings,delivery:body.voiceDelivery,phase,batch:commit});
   }
   const attention=Object.values(tracks).filter(t=>t.alignedSeconds===null).length;
   await update(s,{status:'done',phase:'done',current:scenes.length,...stepUI(attention?'jobs.audioBatchNeedsReview':'jobs.audioBatchReady',{count:attention}),step:attention?
@@ -459,7 +480,9 @@ async function workVideo(s,dir,plan){
   if(op?.type==='rerun'){
     const scene=scenes.find(sc=>sc.id===op.scene);
     if(!scene||!isFreshShot(scene))throw Error('此片段不能由 FastH3 重跑');
-    await videoAttempt(s,dir,plan,scene,op.n,await timingFor(dir,scene,plan),inputs);
+    const timing=await timingFor(dir,scene,plan);
+    progress.layout(s,[{fresh:true,seconds:timing.seconds,done:()=>false}],sizeFor(plan.mode,plan.outputFormat).join('x'));
+    await videoAttempt(s,dir,plan,scene,op.n,timing,inputs);
     const status=qualityCounts(s.quality).pending?'review':'done';
     await update(s,{status,qualityOperation:null,step:`第 ${scene.id} 段新候选已保存 · 试听确认后再采用，原成片不变`,...stepUI('jobs.sceneCandidate',{scene:scene.id})});
     return;
@@ -475,6 +498,7 @@ async function workVideo(s,dir,plan){
   }
   progress.layout(s,scenes.map((scene,i)=>({
     fresh:isFreshShot(scene),seconds:timings[i].seconds,
+    animation:Boolean(scene.animation),reuse:Boolean(scene.avatar),prepared:()=>timings[i].animationSeconds,
     done:()=>Boolean(s.quality?.rows?.[scene.id]?.selected),
     measured:()=>{
       const row=s.quality?.rows?.[scene.id],t=row?.attempts.find(a=>a.n===row.selected);
@@ -484,7 +508,7 @@ async function workVideo(s,dir,plan){
   // Resolve external visuals before spending any time on the presenter model.
   for(const [index,scene] of scenes.entries()){
     if(!scene.animation)continue;
-    await update(s,{step:'准备第 '+scene.id+' 段动画素材',...stepUI('animation.preparingScene',{scene:scene.id})});
+    await update(s,{step:'准备第 '+scene.id+' 段动画素材',...stepUI('animation.preparingScene',{scene:scene.id})},{current:index+1});
     const at=performance.now();await prepareSceneAnimation(dir,scene,timings[index]);timings[index].animationSeconds=(performance.now()-at)/1000;
   }
   for(const [index,scene] of scenes.entries()){

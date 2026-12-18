@@ -16,6 +16,13 @@ export function capabilities(lang,running,version){
       'Author directly, no second LLM required. Use doctor and report to verify local production readiness. Restart a legacy server only when idle.'};
 }
 
+// Direction for explainers only. This is not a layout policy or a render gate.
+export function visualIntent(lang){
+  return lang==='zh'
+    ?'每个镜头想让观众看懂、好奇或记住什么？人物出镜不等于纯口播。表情、手势或停顿本身能传意时用 host；若一句关键词、图示或同步动作能点明关系，可用 overlay 在人物旁演示；细节需要更多空间时可用 board。开头和结尾也按内容选，尊重指定的版式，不机械重复标题或为装饰而加卡片。'
+    :'What should viewers understand, wonder about or remember from this shot? Showing the presenter does not imply host-only. Use host when expression, gesture or a pause carries the point; consider overlay when a timely keyword, diagram or movement beside the presenter clarifies it, or board when details need room. Decide by content even at the opening and close. Respect explicit layouts. Avoid repetitive titles and decorative cards.';
+}
+
 export function creativeGuide(lang,type='explainer'){
   const deck=type==='presentation',zh=lang==='zh';
   const text=(cn,en)=>zh?cn:en;
@@ -41,8 +48,8 @@ export function creativeGuide(lang,type='explainer'){
         'Demonstrate a change. Keep any supplied script verbatim; otherwise write accurate narration. Separate dialogue from direction, one layout per 6–11 s beat.'),
       deck?text('先创建 presentation + studio，阅读返回的页文，再 apply。可重排、拆页或合并 1–4 页。每页附 4–110 字连续引文，保留数字与单位。至少一段有真实图解。用原图时只引用一页，不加自定义动效。',
         'Create presentation + studio, read the returned pages, then apply. Reorder, split or group 1–4 pages. Include a 4–110 character exact quote per page, preserving data and units. Design at least one graphic. Original images use a single page and no custom art.'):
-        text('选择 host（人物）、overlay（人物叠层）或 board（全屏图解）。后两者提供 title 和 directorBrief。保持前后视觉一致，别在提问段泄题。',
-          'Use host, overlay or board. Give each overlay/board a title and directorBrief. Use consistent visual motifs. Do not spoil a later answer.'),
+        visualIntent(lang)+text('叠层和全屏图解需提供 title 和 directorBrief。保持视觉一致，别在提问段泄题。',
+          ' Give each overlay/board a title and directorBrief. Use consistent visual motifs. Do not spoil a later answer.'),
       text('先确定观众要看见什么，再决定使用结构化图解、原创动画或已有素材。主题是视觉参考，不是内容限制。导演描述不会自动成图，不要用标题代替演示。按旁白核对可见的数量、关系和变化，不匹配就修改或自创。',
         'Start with what the viewer needs to see. Choose structured graphics, original artwork or existing media by fit. Themes are inspiration. A brief is not an animation. Verify visible counts, relationships and changes against narration, not just headings. Revise or author the visual when needed.'),
       text('配音确认后可用 preview_graphic 看实际内置效果。原创按 scene_brief 的时间与空间创作，submit_art 传 briefId 和 html 源码或 animationHtml 本机绝对路径。review_art 后再 adopt_art。不要把用户选主题误解为只准套模板。',
@@ -56,6 +63,12 @@ export function visualReview(d,lang,indices=d.scenes.map((_,i)=>i)){
   const zh=lang==='zh',rows=[];
   for(const i of indices){
     const s=d.scenes[i],role=artRole(d,s);
+    if(d.explainer&&!d.presentation&&s.explainerKind==='host'){
+      rows.push({scene:i+1,role:'host',source:'presenter',notice:zh?
+        '仅人物出镜。若本意是人物边讲边演示，可在制作前选择 overlay；纯人物也可按原样制作。':
+        'Presenter alone. If a demonstration should appear beside them, consider overlay before production. A presenter-only shot is valid as is.'});
+      continue;
+    }
     if(!role)continue;
     const source=s.animationHtml?'html':s.broll?'media':s.graphic?'graphic':'text-card';
     const row={scene:i+1,role,source};

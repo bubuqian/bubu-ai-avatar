@@ -33,6 +33,20 @@ test('progress is read-only and accepts task ids without weakening inspect',()=>
 });
 
 for(const lang of ['zh','en']){
+  test(lang+' scoped sampler progress never reports a stale ETA or an uncommitted 100%',async()=>{
+    const current={...task,completed:0,current:1,total:4,percent:12,reason:'',etaSeconds:180};
+    const ctx={lang,api:async()=>({serverTime,tasks:[current],recent:[]})};
+    const poll=async()=>(await pipeline('progress',{projectId,jobId},ctx)).tasks[0];
+    const live=await poll();
+    assert.equal(live.percent,12);assert.equal(live.etaSeconds,180);
+    assert.equal(live.completed,0);assert.equal(live.sample.value,1);
+    current.percent=100;current.updatedAt=serverTime-121000;
+    const stale=await poll();
+    assert.ok(stale.percent<100);assert.equal(stale.etaSeconds,null);
+    assert.equal(stale.reason,'stalled');assert.equal(/\p{Script=Han}/u.test(stale.reasonText),lang==='zh');
+    current.updatedAt=serverTime;current.phase='joining';
+    assert.equal((await poll()).etaSeconds,null);
+  });
   test(lang+' scoped progress and job inspection share one localized view without cross-project data',async()=>{
     const calls=[];
     const job={id:jobId,projectId,status:'running',kind:'full',step:'准备中',stepId:'jobs.prepare',progress:task};

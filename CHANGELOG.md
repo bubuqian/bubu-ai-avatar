@@ -1,5 +1,16 @@
 # Bubu AI Avatar · 更新日志 / Changelog
 
+## v1.0.0-rc.19 · 2026-12-18
+
+- 知识讲解的导演指南按叙事需要选择人物表演、叠层和图解。纯人物镜头仍可使用，手动编排不变。
+- 制作现场可以对比已选音轨和新候选、切换单段与整片预览。查看不会改动采用记录。
+- 进度结合采样步数和分段耗时，区分新生成人物、动画、素材复用和后期。估时依据不足或已超时时不显示倒计时。
+- 批量配音在同一批次内复用 VoxCPM2，逐段保存，批次结束即退出。单独试听和已采用音轨不变。
+- Explainer direction now links the choice of performance, overlay or full-frame graphic to the story. Presenter-only shots remain valid; manual editing is unchanged.
+- Live studio lets you compare selected audio with new candidates and switch between segment previews and full cuts without changing selections.
+- Progress uses sampling steps and measured shot times, distinguishing new presenters, animation, reused footage and edits. Unreliable or overdue countdowns are hidden.
+- Batch narration reuses VoxCPM2 within one batch, saves each take and releases the worker afterward. Single auditions and adopted tracks are unchanged.
+
 ## v1.0.0-rc.18 · 2026-12-18
 
 - 「制作现场」与工作室共用页头和页脚。选模板、看定妆、试听配音、跟踪进度和查看成片仍在同一页完成。

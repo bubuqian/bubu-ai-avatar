@@ -48,9 +48,9 @@ description: "Set up or use Bubu AI Avatar for local presenter videos, knowledge
 
 ## Video work · 开始创作
 
-先按成片比例和镜位看定妆，通常请用户提供正面半身照。逐镜想清楚观众需要看懂什么，再决定图解、原创动画或现成素材；同片可混用。模板提供视觉语言，不是制作限制。以运行中服务的能力为准。
+先按成片比例和镜位看定妆，通常请用户提供正面半身照。知识讲解要想清楚每一镜如何引发好奇、讲清关系或留下记忆点。人物出镜不等于只拍人；表演、图解、原创动画和现成素材可按内容混用。模板提供视觉语言，不是制作限制。以运行中服务的能力为准。
 
-Frame for the actual delivery first, usually from a front-facing waist-up photo. Decide what the viewer needs to see in each shot, then choose or mix diagrams, original animation and existing media. Templates are visual language, not production limits. Check the running server's capabilities.
+Frame for the actual delivery first, usually from a front-facing waist-up photo. In explainers, ask how each shot can spark curiosity, clarify a relationship or make an idea memorable. Showing the presenter need not mean showing only the presenter. Mix performance, diagrams, original animation and supplied media as the story warrants. Templates are visual language, not production limits. Check the running server's capabilities.
 
 From the verified app folder use `node agent.mjs help --language en` (中文用 `node agent.mjs help --language zh`), then `capabilities`. No need to repeat setup. For video or project work, read [production workflow](references/production.md) before planning or submitting anything. Use the current conversation for creative direction. Respect the user's limits on access and generation.
 

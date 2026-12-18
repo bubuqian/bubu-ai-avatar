@@ -8,13 +8,40 @@ import {normalizePlan,PROFILE} from './profile.mjs';
 import {checkGraphic,validateStudioEvidence} from './presentation-plan.mjs';
 import {VISUAL_TEMPLATES} from './dist/presentation-options.js';
 import {GRAPHIC_KINDS,normalizeGraphic} from './dist/graphic-options.js';
-import {visualReview} from './native-director.mjs';
+import {visualReview,visualIntent,creativeGuide} from './native-director.mjs';
 import {directorService} from './director.mjs';
 import {ff} from './render.mjs';
 import {directPlan} from './director-plan.mjs';
 import {validate,publicDirectorScene} from './agent-contract.mjs';
 
 const ctx={lang:'zh',graphics:()=>1};
+test('explainer direction is advisory: preserve host, overlay and board choices and identify what will actually render',async()=>{
+  const scenes=['host','overlay','board','host'].map((kind,i)=>({
+    kind,text:['你听到这段停顿了吗？','一条线在最后一个字停下。','看两种不同的节奏。','现在再听一次。'][i],
+    title:kind==='host'?'':'节奏',motion:'steady',body:'',source:'',graphic:null,directorBrief:'停顿时留白。'
+  }));
+  const script=scenes.map(s=>s.text).join('');
+  const plan=await directPlan({script,language:'zh'},async(_r,_i,spec)=>{
+    assert.ok(spec.instructions.includes(visualIntent('en')));
+    return {text:JSON.stringify({concept:'停顿',scenes})};
+  });
+  assert.equal(plan.scenes.map(s=>s.text).join(''),script);
+  const draft={mode:'lecture',stage:'studio',profile:PROFILE.id};
+  await bindScenes(ctx,'explainer',draft,{scenes:plan.scenes.map(publicDirectorScene)});
+  const before=structuredClone(draft);
+  for(const lang of ['zh','en']){
+    assert.ok(creativeGuide(lang).planning.some(line=>line.includes(visualIntent(lang))));
+    assert.ok(!creativeGuide(lang,'presentation').planning.some(line=>line.includes(visualIntent(lang))));
+    const {rows}=visualReview(draft,lang).visualReview;
+    assert.deepEqual(rows.map(r=>r.role),scenes.map(s=>s.kind));
+    assert.deepEqual(rows.map(r=>r.source),['presenter','text-card','text-card','presenter']);
+    assert.equal(/\p{Script=Han}/u.test(rows[0].notice),lang==='zh');
+    assert.equal(visualReview(draft,lang,[2]).visualReview.rows.length,1);
+    assert.deepEqual(visualReview({mode:'talk',scenes:[{layout:'host'}]},lang),{});
+  }
+  assert.deepEqual(draft,before);
+  assert.deepEqual(normalizePlan(draft).scenes.map(s=>s.explainerKind),scenes.map(s=>s.kind));
+});
 test('web AI director mixes original motion with typed diagrams without rewriting the script',async()=>{
   const scenes=['伞骨围绕固定铰点转动，滑套一动，撑杆就把伞骨推开。','操作只有三步，松开束带，推起滑套，再检查锁扣。'].map((text,i)=>({
     kind:i?'overlay':'board',title:i?'打开雨伞':'连杆怎样转动',text,body:'',source:'',motion:'steady',

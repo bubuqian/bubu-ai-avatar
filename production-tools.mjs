@@ -8,6 +8,8 @@ import {verticalAnchorIssue} from './dist/presentation-options.js';
 import {overlayWindow,htmlSourceEnd} from './animation-clip.mjs';
 import {validateStudioEvidence} from './presentation-plan.mjs';
 import {hasGraphicRuntime,inspectHtml} from './animation-html.mjs';
+import {videoCosts,videoTiming} from './task-progress.mjs';
+import {sizeFor} from './render.mjs';
 export {analyzeSeams} from './seam-tools.mjs';
 export {createPresenterShelf} from './presenter-shelf.mjs';
 
@@ -15,19 +17,24 @@ const median=values=>{
   const list=values.filter(n=>Number.isFinite(n)&&n>0).sort((a,b)=>a-b);
   return list.length?(list[Math.floor(list.length/2)]+list[Math.floor((list.length-1)/2)])/2:null;
 };
-export function estimateWork(recent,rows){
-  const completed=recent.filter(j=>j.status==='done'&&j.stats?.videoSeconds>0&&['test','full'].includes(j.kind));
-  // Mixed jobs cannot tell us how many seconds went through H3. Learn the rate only from fully generated footage.
-  const gen=completed.filter(j=>{
-    const shots=Object.values(j.quality?.rows||{});
-    return shots.length&&shots.every(row=>row.attempts?.some(a=>a.n===row.selected&&a.modelSeconds>0));
-  }).map(j=>j.stats.modelSeconds/j.stats.videoSeconds).filter(n=>Number.isFinite(n)&&n>0);
-  const post=completed.map(j=>(j.stats.compositionSeconds+j.stats.joinSeconds)/j.stats.videoSeconds);
-  const render=median(post),model=median(gen),known=rows.every(r=>r.seconds>0);
+export function estimateWork(recent,rows,size){
+  const completed=recent.map(videoTiming).filter(Boolean).reverse();
+  const cost=videoCosts(completed,{},size),known=rows.every(r=>r.seconds>0);
   const total=known?rows.reduce((n,r)=>n+r.seconds,0):null;
-  const fresh=rows.filter(r=>r.mode==='new').reduce((n,r)=>n+(r.seconds||0),0);
-  return {total,modelSamples:gen.length,postSamples:post.filter(n=>Number.isFinite(n)&&n>0).length,
-    estimate:known&&render&&(!fresh||model)?Math.ceil(model*fresh+render*total):null,
+  const joinRate=median(completed.map(t=>t.join/t.seconds).slice(-6))||0;
+  function estimate(postOnly){
+    if(!known)return null;
+    let seconds=joinRate*total;
+    for(const row of rows){
+      const fresh=!postOnly&&row.mode==='new',animation=row.animation;
+      const render=cost.render({fresh,animation,reuse:!fresh&&row.mode!=='board'});
+      if(!render||fresh&&!cost.model||animation&&!cost.animation)return null;
+      seconds+=row.seconds*(render+(fresh?cost.model:0)+(animation?cost.animation:0));
+    }
+    return Math.ceil(seconds);
+  }
+  return {total,modelSamples:cost.modelSamples,postSamples:cost.postSamples,
+    estimate:estimate(false),postEstimate:estimate(true),
     reserveMiB:known?Math.ceil(total*RULE.storageMiBPerSecond):null};
 }
 const video=/\.(mp4|webm|mov)$/u;
@@ -52,7 +59,8 @@ export async function productionReport({plan,owner,root,probe,decks,requireAsset
     let normalized;
     try{normalized=normalizePlan({...plan,scenes:[scene]}).scenes[0];}catch{errors.push('recipe');}
     const mode=plan.mode==='lecture'&&scene.layout==='board'?'board':scene.videoSource==='reuse'||(!scene.videoSource&&scene.avatar)?'reuse':'new';
-    const row={index,errors,mode,audioState:hasApprovedAudio(scene)?'approved':scene.audio?'review':'missing'};
+    const row={index,errors,mode,animation:Boolean(normalized?.animation||scene.animation||scene.animationHtml),
+      audioState:hasApprovedAudio(scene)?'approved':scene.audio?'review':'missing'};
     rows.push(row);
     if(!scene.text?.trim())errors.push('text');
     if(!hasApprovedAudio(scene))errors.push('approve');
@@ -115,7 +123,7 @@ export async function productionReport({plan,owner,root,probe,decks,requireAsset
     if(plan.presentation?.mode==='vertical'&&verticalAnchorIssue(plan))problems.push('center');
     if(plan.motionRef)try{await requireAsset(plan.motionRef,video,'motion');}catch{problems.push('motion');}
   }
-  const estimate=estimateWork(recent,rows);
+  const estimate=estimateWork(recent,rows,sizeFor(plan.mode,plan.outputFormat).join('x'));
   const freeMiB=await statfs(root).then(s=>Math.floor(s.bavail*s.bsize/1048576),()=>null);
   if(freeMiB!==null&&freeMiB<estimate.reserveMiB)problems.push('space');
   return {...estimate,rows,freeMiB,problems,budget:workBudget(rows),requiredWorkflows:graphNeeds(plan,rows)};

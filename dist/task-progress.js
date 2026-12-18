@@ -1,5 +1,5 @@
 import {uiLanguage,t} from './ui-language.js';
-import {progressLabel,requestName} from './progress-label.js';
+import {progressLabel,progressMetrics,requestName} from './progress-label.js';
 import {requestKind} from './request-kinds.js';
 
 const copy=(zh,en)=>uiLanguage()==='en'?en:zh;
@@ -40,10 +40,9 @@ export function taskView(task,now,offline=false){
   const elapsed=finite(task.elapsedSeconds)?task.elapsedSeconds+(end?0:since):
     Math.max(0,((end?task.updatedAt:now)-task.startedAt)/1000);
   const age=Math.max(0,Math.floor((now-task.updatedAt)/1000));
-  const lost=!end&&offline,reconnect=!end&&(task.phase==='reconnect'||reason==='reconnect');
-  const stalled=!end&&(task.stalled||reason==='stalled');
-  const waiting=queue||task.status==='queued'||reason==='waiting'||['waiting','queued'].includes(task.phase);
-  const eta=finite(task.etaSeconds)?task.etaSeconds-since:null;
+  const lost=!end&&(offline||since>15);
+  const {waiting,reconnect,stalled,finishing,etaSeconds,percent}=progressMetrics(task,now);
+  const eta=finite(etaSeconds)?etaSeconds-since:null;
   const late=!end&&!waiting&&(reason==='overdue'||eta!==null&&eta<=0);
   const held=queue&&['held','uncertain'].includes(task.queueState);
   const tone=task.status==='error'?'error':lost||reconnect||stalled||late||held||
@@ -65,15 +64,14 @@ export function taskView(task,now,offline=false){
     else if(eta!==null){
       remaining=copy('预计剩余 ','Est. left ')+clock(Math.ceil(eta));
       if(task.samples>0)hint=copy('参考 '+task.samples+' 个耗时样本','Based on '+task.samples+' timing sample'+(task.samples===1?'':'s'));
-    }else if(task.phase==='joining'||task.stepId==='jobs.verifyFinal'||task.phase==='checking'&&task.kind==='studio')
+    }else if(finishing)
       remaining=copy('收尾中 · 暂无预估','Finishing · ETA unavailable');
     else remaining=copy('样本不足 · 暂无预估','Not enough data for ETA');
   }
   const count=finite(task.total)&&task.total>0&&finite(task.completed)?
     (task.kind==='voice-batch'?copy('已完成音轨 ','Audio tracks done '):copy('已完成片段 ','Segments done '))+task.completed+'/'+task.total:'';
-  const percent=finite(task.percent)?Math.min(100,Math.max(0,task.percent)):null;
   const sample=task.sample;
-  const sampling=!end&&finite(sample?.value)&&finite(sample?.max)&&sample.max>0&&sample.value>=0&&sample.value<=sample.max?
+  const sampling=!end&&!waiting&&!reconnect&&finite(sample?.value)&&finite(sample?.max)&&sample.max>0&&sample.value>=0&&sample.value<=sample.max?
     copy('当前节点采样 ','Node sampling ')+sample.value+'/'+sample.max:'';
   const label=stage(task);
   const position=!end&&task.current>0&&task.total>0&&!['joining','checking'].includes(task.phase)?

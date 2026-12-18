@@ -530,10 +530,13 @@ test('report and render agree on pending jobs, post-only edits and changed prese
   assert.equal(post.postOnly,true);assert.equal(post.ready,true);
   assert.equal(post.report.estimate,null);
   const calls=[];
-  const context={...f.ctx,api:(path,b)=>{
+  const context={...f.ctx,api:async(path,b)=>{
+    if(path==='production/report')return {...await f.ctx.api(path,b),estimate:159,postEstimate:7};
     if(path==='jobs/'+jobId+'/recompose'){calls.push(path);return {...f.job,id:'j-'+('1'.repeat(16))};}
     return f.ctx.api(path,b);
   }};
+  const estimate=await pipeline('report',ref(q),context);
+  assert.equal(estimate.report.estimate,7,'post-only edit must not use the original H3 estimate');
   const result=await pipeline('render',ref(q),context);
   assert.equal(result.postOnly,true);assert.equal(calls.length,1);
   assert.equal(f.submitted,1);

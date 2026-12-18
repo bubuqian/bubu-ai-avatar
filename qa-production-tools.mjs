@@ -62,6 +62,22 @@ test('no guessed estimate on cold start, no model cost for board and reuse, stab
   assert.equal(estimateWork([],rows).estimate,null);
   assert.equal(estimateWork(history,rows.slice(1)).estimate,5);
 });
+test('preflight prices mixed H3, animation, reuse and post-only work separately without guessing missing rates',()=>{
+  const rates={model:29,animation:3,render:1,fresh:1,reuse:.5,board:.25,animated:2};
+  const mixed={kind:'full',status:'done',stats:{videoSeconds:20,joinSeconds:2},runClock:{videoRates:rates}};
+  const rows=[{mode:'new',seconds:5},{mode:'reuse',seconds:4},{mode:'board',animation:true,seconds:6},
+    {mode:'board',seconds:1},{mode:'new',animation:true,seconds:4}];
+  const estimate=estimateWork([mixed],rows);
+  assert.equal(estimate.estimate,Math.ceil(5*30+4*.5+6*5+.25+4*34+2));
+  assert.equal(estimate.postEstimate,Math.ceil(5*.5+4*.5+6*5+.25+4*5+2));
+  for(const patch of [{operation:'rerun'},{retried:true},{videoRates:{...rates,animation:null}}]){
+    assert.equal(estimateWork([{...mixed,runClock:{videoRates:rates,...patch}}],rows).estimate,null);
+  }
+  const oldMixed={...mixed,runClock:{},stats:{...mixed.stats,modelSeconds:261,compositionSeconds:30},
+    quality:{rows:{a:{selected:1,attempts:[{n:1,modelSeconds:261}]},b:{selected:1,attempts:[{n:1,modelSeconds:0}]}}}};
+  assert.equal(estimateWork([oldMixed],[rows[0]]).estimate,null);
+  assert.equal(estimateWork([oldMixed],[rows[0]]).postEstimate,8);
+});
 function sound(level){
   const buf=Buffer.alloc(12000);for(let i=0;i<buf.length;i+=2)buf.writeInt16LE(level,i);return buf;
 }

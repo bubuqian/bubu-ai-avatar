@@ -16,6 +16,7 @@ import {samePresenter,sameNarration} from './reuse.mjs';
 import {PROJECT_ID} from './dist/project-types.js';
 import {visualTemplate} from './dist/presentation-options.js';
 import {UI_MESSAGES} from './dist/ui-messages.js';
+import {progressMetrics} from './dist/progress-label.js';
 import {trackStillTask} from './dist/still-review.js';
 import {presenterFingerprint,takeFingerprint} from './dist/edit-state.js';
 import {adoptAudio,hasApprovedAudio,keepVoiceCandidate,sameVoiceContext,sceneWithoutVoiceReview,
@@ -49,9 +50,11 @@ const reasonText={
 
 // Progress is a small, media-free view even when no project is selected.
 // Do not forward a full job, arbitrary step arguments, paths or diagnostics.
-function taskView(task,lang){
-  const {id,projectId,kind,status,phase,stepId,anchorMethod,requestType,queueState,scheduledAt,startedAt,updatedAt,elapsedSeconds,etaSeconds,
-    reason,completed,total,current,percent,sample,stalled,samples,partial,postOnly,linkedJobId}=task;
+function taskView(task,lang,serverTime){
+  const {id,projectId,kind,status,phase,stepId,anchorMethod,requestType,queueState,scheduledAt,startedAt,updatedAt,elapsedSeconds,
+    completed,total,current,sample,samples,partial,postOnly,linkedJobId}=task;
+  const {etaSeconds,percent,stalled}=progressMetrics(task,serverTime);
+  const reason=stalled?'stalled':task.reason;
   const stepArgs={};
   for(const key of ['current','total','scene','count','previous','slot','labelId']){
     const value=task.stepArgs?.[key];
@@ -59,7 +62,7 @@ function taskView(task,lang){
   }
   const zh=lang==='zh',label=(zh?task.labelZh:task.labelEn)||caption(stepId,stepArgs,lang)||caption('jobs.'+status,{},lang)||status;
   return {id,projectId,kind,status,phase,stepId,stepArgs,label,anchorMethod,requestType,queueState,scheduledAt,
-    startedAt,updatedAt,elapsedSeconds,etaSeconds:etaSeconds??null,partial,postOnly,linkedJobId,
+    startedAt,updatedAt,elapsedSeconds,etaSeconds,partial,postOnly,linkedJobId,
     reason,reasonText:reasonText[reason]?.[zh?0:1]||'',completed,total,current,percent,
     sample:sample?{value:sample.value,max:sample.max,node:sample.node}:null,stalled,samples};
 }
@@ -79,7 +82,7 @@ async function readProgress(ctx,{projectId,jobId}){
   requireInput(ctx,Array.isArray(data?.tasks)&&Array.isArray(data.recent)&&Number.isFinite(data.serverTime),
     '进度数据无效，请稍后再查。','Invalid progress response. Check again later.');
   const select=rows=>rows.filter(t=>t&&typeof t.id==='string'&&(projectId===undefined||t.projectId===projectId)&&
-    (jobId===undefined||t.id===jobId)).map(t=>taskView(t,ctx.lang));
+    (jobId===undefined||t.id===jobId)).map(t=>taskView(t,ctx.lang,data.serverTime));
   const tasks=select(data.tasks),recent=select(data.recent);
   return {tasks,recent,serverTime:data.serverTime,...(!tasks.length&&!recent.length?
     {note:ctx.lang==='zh'?'没有匹配的进行中或近期任务。':'No matching active or recent tasks.'}:{})};
@@ -386,9 +389,8 @@ async function render(ctx,p,input,submit){
       return {...result,ready:false,next:'review',reason:'mixedTakes'};
     if(!postCompatible(source,target,old,takes,single))
       return {...result,ready:false,next:'review',reason:'changedTake'};
-    // The production report estimated a fresh inference. Do not present
-    // those numbers as an estimate for a different, post-only operation.
-    report.estimate=null;
+    // An older server may only have estimated fresh inference.
+    report.estimate=report.postEstimate??null;
     for(const row of report.rows)if(row.mode==='new')row.mode='reuse';
     route='jobs/'+id+(single?'/recompose-scene':'/recompose');
     if(single)body.scene=takes[0].scene;

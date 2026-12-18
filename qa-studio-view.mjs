@@ -229,9 +229,24 @@ test('studio page: bilingual gallery, preference, reload, scoped project tabs an
   const finished={id:'j-'+'a'.repeat(16),projectId:pid,kind:'full',status:'done'};
   finished.output='/media/'+finished.id+'/final.mp4';
   const other={...finished,projectId:second,id:'j-'+'b'.repeat(16),output:'/media/j-'+'b'.repeat(16)+'/final.mp4'};
-  const running={projectId:pid,id:finished.id,status:'running',kind:'full',phase:'generating',percent:37,etaSeconds:11.2};
+  const running={projectId:pid,id:finished.id,status:'running',kind:'full',phase:'generating',percent:37,
+    elapsedSeconds:65,etaSeconds:11.2,sample:{value:3,max:8}};
   const jobs={items:[other]},progress={tasks:[{...running,projectId:second,percent:97}],recent:[]};
   const photo='a-'+'c'.repeat(16)+'.webp',wav='a-'+'d'.repeat(16)+'.wav';
+  const generated='a-'+'e'.repeat(16)+'.wav',draft='a-'+'f'.repeat(16)+'.wav',ref='a-'+'0'.repeat(16)+'.wav';
+  const batch={projectId:pid,id:'j-'+'1'.repeat(16),kind:'voice-batch',status:'running',tracks:{}};
+  const video=(hex,props={})=>{
+    const id='j-'+hex.repeat(16);
+    return {...finished,id,output:'/media/'+id+'/final.mp4',...props};
+  };
+  const single=video('2',{kind:'test'}),partial=video('3',{partial:true}),prior=video('4');
+  prior.studioAdopted='/studio-media/'+pid+'/'+prior.id+'/v-'+'5'.repeat(16)+'/final.mp4';
+  const fullPage={items:[finished,prior]};
+  // An in-memory 8 kHz mono PCM fixture exercises actual playback across polls.
+  const pcm=Buffer.alloc(44+8000*16,128);
+  pcm.write('RIFF');pcm.writeUInt32LE(pcm.length-8,4);pcm.write('WAVEfmt ',8);pcm.writeUInt32LE(16,16);
+  pcm.writeUInt16LE(1,20);pcm.writeUInt16LE(1,22);pcm.writeUInt32LE(8000,24);pcm.writeUInt32LE(8000,28);
+  pcm.writeUInt16LE(1,32);pcm.writeUInt16LE(8,34);pcm.write('data',36);pcm.writeUInt32LE(pcm.length-44,40);
   const image=await readFile(join(import.meta.dirname,'dist','backdrops','creator.webp'));
   const driver=createRequire(import.meta.url)(process.env.AVATAR_QA_PUPPETEER||
     join(process.env.LOCALAPPDATA,'AvatarStudio','Motion','node_modules','puppeteer-core'));
@@ -267,10 +282,12 @@ test('studio page: bilingual gallery, preference, reload, scoped project tabs an
     }
     if(pathname==='/api/projects/'+pid)return json(project);
     if(pathname+search==='/api/jobs?project='+pid)return json(jobs);
+    if(pathname+search==='/api/jobs?project='+pid+'&view=full')return json(fullPage);
     if(pathname+search==='/api/progress?projectId='+pid)return json(progress);
     if(pathname==='/assets/'+photo)return req.respond({contentType:'image/webp',body:image});
-    // Test resource selection and DOM continuity only; no decoding or production.
-    if(pathname==='/assets/'+wav||pathname===finished.output||pathname==='/favicon.ico')
+    if([wav,generated,draft].some(a=>pathname==='/assets/'+a))return req.respond({contentType:'audio/wav',body:pcm});
+    // Video resource selection and DOM continuity only; no rendering or production.
+    if([finished.output,single.output,partial.output,prior.studioAdopted,'/favicon.ico'].includes(pathname))
       return req.respond({status:204});
     if(pathname.startsWith('/api/')&&pathname!=='/api/templates/lab-v1/preview')return reject();
     if(/^\/(assets|media|studio-media)\//u.test(pathname))return reject();
@@ -317,26 +334,60 @@ test('studio page: bilingual gallery, preference, reload, scoped project tabs an
   assert.equal(cli({viewId:view.viewId}).graphicStyle,'lab-v1');
   await page.reload();
   await wait(lab+'[data-selected="true"]');
+  await page.click('header [data-ui-language=en]');
+  await page.waitForFunction(()=>document.documentElement.lang==='en-US');
   assert.deepEqual(writes,[{graphicStyle:'lab-v1'}]);
   assert.equal((await api(route)).selectionRevision,1);
   project.draft.anchor=photo;
-  project.draft.scenes=[{text:'First <b>line</b>',audio:wav},{text:'Second line'}];
+  const firstLine={text:'First <b>line</b>',language:'en'},adopted={...firstLine,asset:wav};
+  project.draft.voiceRef=ref;
+  project.draft.scenes=[{...firstLine,audio:wav,audioApproval:adopted,voiceSelected:wav,manuscriptKey:'first',
+    voiceDrafts:[adopted,{...firstLine,asset:draft,ref},{...firstLine,asset:photo,ref},
+      {...firstLine,asset:ref,ref:wav},{...firstLine,asset:ref,language:'zh'},{...firstLine,asset:ref,text:'Old copy'},
+      {...firstLine,asset:'https://example.invalid/voice.wav'}]},
+    {text:'Second line',language:'en',manuscriptKey:'second',timelineTake:{id:single.id}}];
+  project.draft.voiceBatch={id:batch.id,slots:{
+    '01':{...firstLine,key:'first',ref},'02':{text:'Second line',language:'en',key:'wrong',ref}}};
+  jobs.items.push({...batch,status:'done',id:'j-'+'6'.repeat(16),tracks:{'01':{asset:ref},'02':{asset:ref}}});
+  jobs.tracked=[batch];
   progress.tasks.push(running);
   await api('/api/agent/views',{viewId:view.viewId,projectId:pid,focus:'portrait'});
   await page.waitForFunction(()=>document.querySelector('#content img')?.naturalWidth>0);
   assert.equal(await text('#project'),record.draft.title);
   assert.equal(await page.$('#project b'),null);
   assert.equal(await page.$eval('#progress',bar=>bar.value),37);
-  assert.match(await text('#eta'),/12/u);
+  assert.match(await text('#eta'),/37%.*3\/8.*01:05.*00:12/u);
   assert.equal(await page.$eval('#editor',el=>el.getAttribute('href')),'/?project='+pid);
   assert.equal(await page.$('button[data-tab="video"].ready'),null);
   await page.click('button[data-tab="voice"]');
   await wait('#content audio');
-  assert.equal(await page.$eval('#content audio',a=>a.getAttribute('src')),'/assets/'+wav);
+  const sources=()=>page.$$eval('#content audio',nodes=>nodes.map(a=>a.getAttribute('src')));
+  assert.deepEqual(await sources(),['/assets/'+wav,'/assets/'+draft]);
+  assert.match(await text('#content'),/Adopted audio.*Latest candidate · not adopted/u);
   assert.match(await text('#content'),/First <b>line<\/b>/u);
+  const saved=await page.$('#content audio');
+  await saved.evaluate(a=>a.play());
+  batch.tracks={'01':{asset:generated},'02':{asset:ref}};
   running.percent=68;
   await page.waitForFunction(()=>document.querySelector('#progress').value===68);
-  assert(await page.$('#content audio'),'Polling must not reset the manually chosen tab');
+  assert.deepEqual(await sources(),['/assets/'+wav,'/assets/'+generated,'/assets/'+draft]);
+  assert(await saved.evaluate(a=>a===document.querySelector('#content audio')&&!a.paused&&a.currentTime>0));
+  const newest=await page.$('audio[src="/assets/'+generated+'"]');
+  await newest.evaluate(a=>a.play());
+  assert(await saved.evaluate(a=>a.paused));
+  project.draft.scenes[0].voiceDrafts.push({...firstLine,asset:generated,ref,batch:true});
+  project.draft.voiceBatch.received=[generated];
+  batch.status='done';
+  await page.click('header [data-ui-language=zh]');
+  await page.waitForFunction(()=>document.documentElement.lang==='zh-CN');
+  assert.match(await text('#content'),/已采用的配音.*最新候选 · 未采用/u);
+  assert.match(await text('#eta'),/采样.*3\/8/u);
+  await page.setViewport({width:360,height:800});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  running.percent=71;
+  await page.waitForFunction(()=>document.querySelector('#progress').value===71);
+  assert.deepEqual(await sources(),['/assets/'+wav,'/assets/'+generated,'/assets/'+draft]);
+  assert(await newest.evaluate(a=>a.isConnected&&!a.paused&&a.currentTime>0));
   jobs.items.push(finished);
   progress.tasks.pop();
   await api('/api/agent/views',{viewId:view.viewId,focus:'video'});
@@ -344,10 +395,34 @@ test('studio page: bilingual gallery, preference, reload, scoped project tabs an
   assert.equal(await page.$eval('#content video',v=>v.getAttribute('src')),finished.output);
   assert(await page.$eval('#progress',bar=>bar.hidden));
   const player=await page.$('#content video');
+  // Simulate enough new jobs for both full videos to leave the first page.
+  jobs.items=[other,single,partial,video('7',{output:other.output}),video('8',{output:'https://example.invalid/video.mp4'})];
+  jobs.total=11;
   running.percent=81;
   progress.tasks.push(running);
   await page.waitForFunction(()=>document.querySelector('#progress').value===81);
   assert(await player.evaluate(v=>v===document.querySelector('#content video')),'Do not reset a video on progress changes');
+  const checkVideo=async src=>{
+    assert.equal(await player.evaluate(v=>v.getAttribute('src')),src);
+    assert.equal(await page.$eval('.player-tools a',a=>a.getAttribute('href')),src);
+    assert.equal(await page.$eval('.video-choices [aria-pressed=true]',b=>b.dataset.src),src);
+  };
+  await checkVideo(finished.output);
+  assert.equal(await page.$$eval('.video-choices button',nodes=>nodes.length),4);
+  assert.match(await text('.video-choices'),/第 2 段预览.*选段预览.*最新完整成片.*上一版完整成片/u);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  for(const src of [partial.output,prior.studioAdopted,finished.output,single.output]){
+    await page.click('.video-choices [data-src="'+src+'"]');
+    await checkVideo(src);
+  }
+  assert.match(await text('.player-tools'),/非完整成片/u);
+  await page.click('header [data-ui-language=en]');
+  await page.waitForFunction(()=>document.documentElement.lang==='en-US');
+  assert.match(await text('.video-choices'),/Segment 2 preview.*Selected segments preview.*Latest full video.*Previous full video/u);
+  assert.match(await text('.player-tools'),/not the full video.*Open original/u);
+  running.percent=87;
+  await page.waitForFunction(()=>document.querySelector('#progress').value===87);
+  await checkVideo(single.output);
   dropped=true;
   await page.waitForFunction(()=>document.querySelector('#status').classList.contains('warn')&&!document.querySelector('#content video'));
   assert.equal(await text('#project'),'');
